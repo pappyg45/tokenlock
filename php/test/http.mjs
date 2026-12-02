@@ -184,7 +184,7 @@ try {
     const t = await r.text();
     assert.match(t, /Sign in with your Token/);
     assert.match(t, /We do the Token check/);
-    assert.match(t, /proveitonchain\.com\/gate\.js/);
+    assert.match(t, /tokenlock\.ai\/gate\.js/);
     assert.match(t, new RegExp('data-site-key="' + PK + '"'));
     assert.doesNotMatch(t, /sk_/);
   });

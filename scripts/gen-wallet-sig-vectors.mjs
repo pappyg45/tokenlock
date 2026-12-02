@@ -320,7 +320,7 @@ for (const t of ['p2wpkh', 'p2sh', 'p2tr']) {
 }
 add({ id: 'bad-address', kind: 'negative-malformed', valid: false, address: 'bc1qnotanaddress', message: M, signature: b64(legacy(A, M, 31)), notes: 'Unparseable address.' });
 
-// Reserved slots for real wallet captures (Garrett fills these; tests skip them until then).
+// Reserved slots for real wallet captures (maintainers fill these; tests skip them until then).
 for (const [id, w, note] of [
   ['slot-electrum-real', ['Electrum'], 'Reserved: a real Electrum signature (likely a segwit address with header 31-34). Fill address/message/signature/valid and set source to "real".'],
   ['slot-sparrow-real', ['Sparrow'], 'Reserved: a real Sparrow signature (BIP-322 simple and/or full, or legacy if that is what its UI emits). Fill and set source to "real".'],

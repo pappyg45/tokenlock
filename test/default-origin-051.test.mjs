@@ -87,7 +87,7 @@ test('O6 README and PHP README: no Prove It Onchain prose (the package name is f
   assert.doesNotMatch(read('src/core.ts'), /Prove It On ?chain/i);
   const pkg = JSON.parse(read('package.json'));
   assert.equal(pkg.name, '@tokenlock/sdk');
-  assert.equal(pkg.author, 'Prove It Onchain <gotproof@oplanbtc.com>', 'author unchanged (question for Garrett)');
+  assert.equal(pkg.author, 'Prove It Onchain <gotproof@oplanbtc.com>', 'author unchanged');
   assert.match(read('src/self-verify/index.ts'), /export function proveitonchainProvider\b/);
   assert.match(read('src/self-verify/index.ts'), /name: 'proveitonchain'/);
 });
