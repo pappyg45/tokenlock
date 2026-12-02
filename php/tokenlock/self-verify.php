@@ -278,7 +278,65 @@ function tokenlock_sv_tokenlock_provider($o = array())
     return tokenlock_sv_proveitonchain_provider($o);
 }
 
-/** Public explorer tokenscan.io (no key): asset owner, then address balances. */
+/**
+ * 0.5.5: a TokenScan quantity ("254423.94205019", "5", 5) → integer units x 1e8 as a digit string, exactly like the hosted
+ * reader (server/holdings-quorum.js decToUnits): trimmed, ^\d+(\.\d{1,8})?$, no floats. Anything else → null.
+ */
+function tokenlock_sv_dec_to_units($v)
+{
+    if (is_int($v)) {
+        $s = $v >= 0 ? (string) $v : '';
+    } elseif (is_float($v)) {
+        $s = (is_finite($v) && $v >= 0) ? json_encode($v) : ''; // shortest round-trip form, like JavaScript's String(n)
+    } elseif (is_string($v)) {
+        $s = trim($v);
+    } else {
+        $s = '';
+    }
+    if (!is_string($s) || !preg_match('/^(\d+)(?:\.(\d{1,8}))?$/', $s, $m)) {
+        return null;
+    }
+    $u = ltrim($m[1] . str_pad($m[2] ?? '', 8, '0'), '0');
+    return $u === '' ? '0' : $u;
+}
+
+/** 0.5.5: add two non-negative integer digit strings (no floats, no extensions needed). */
+function tokenlock_sv_units_add($a, $b)
+{
+    $a = strrev($a);
+    $b = strrev($b);
+    $n = max(strlen($a), strlen($b));
+    $out = '';
+    $carry = 0;
+    for ($i = 0; $i < $n; $i++) {
+        $d = (int) ($a[$i] ?? '0') + (int) ($b[$i] ?? '0') + $carry;
+        $out .= (string) ($d % 10);
+        $carry = intdiv($d, 10);
+    }
+    if ($carry) {
+        $out .= (string) $carry;
+    }
+    $r = ltrim(strrev($out), '0');
+    return $r === '' ? '0' : $r;
+}
+
+/** Integer units (digit string) → decimal ("150000000" → "1.5"). */
+function tokenlock_sv_units_to_dec($u)
+{
+    $s = str_pad($u, 9, '0', STR_PAD_LEFT);
+    $frac = rtrim(substr($s, -8), '0');
+    $int = ltrim(substr($s, 0, -8), '0');
+    return ($int === '' ? '0' : $int) . ($frac !== '' ? '.' . $frac : '');
+}
+
+/**
+ * Public explorer tokenscan.io (no key): asset owner, then address balances.
+ * 0.5.5: the same rules as the hosted reader. A page must be an object with a `data` list and every row must have a string
+ * asset (else lookup_failed). Unconfirmed rows (confirmed false, unconfirmed true, status "unconfirmed") are skipped.
+ * Quantities are read exactly (^\d+(\.\d{1,8})?$, integer units, no floats); several rows of one asset add up; a malformed
+ * quantity of the asset asked about is lookup_failed, never "held". A `total` must be a non-negative integer, and more
+ * rows promised than read, or a full 4th page (2,000 rows), is lookup_failed (incomplete), never a silent stop.
+ */
 function tokenlock_sv_tokenscan_provider($o = array())
 {
     $base = rtrim($o['base'] ?? 'https://tokenscan.io/api', '/');
@@ -303,7 +361,10 @@ function tokenlock_sv_tokenscan_provider($o = array())
                 continue;
             }
             if ($bal === null) {
-                $bal = array();
+                $bal = array(); // asset name => units digit string, or false (a quantity that could not be read exactly)
+                $got = 0;
+                $total = null;
+                $complete = false;
                 for ($page = 1; $page <= 4; $page++) {
                     try {
                         list($st, $r) = tokenlock_sv_get($o, $base . '/balances/' . rawurlencode($address) . '/' . $page . '/500');
@@ -313,25 +374,60 @@ function tokenlock_sv_tokenscan_provider($o = array())
                     if ($st < 200 || $st >= 300) {
                         throw tokenlock_sv_lookup_failed('tokenscan', 'status ' . $st);
                     }
-                    $list = (is_array($r) && isset($r['data']) && is_array($r['data'])) ? $r['data'] : array();
-                    foreach ($list as $x) {
-                        $q = (float) ($x['quantity'] ?? 0);
-                        if ($q > 0) {
-                            if (!empty($x['asset'])) {
-                                $bal[(string) $x['asset']] = $q;
-                            }
-                            if (!empty($x['asset_longname'])) {
-                                $bal[(string) $x['asset_longname']] = $q;
-                            }
+                    if (!is_array($r) || !array_key_exists('data', $r) || !is_array($r['data']) || ($r['data'] !== array() && array_keys($r['data']) !== range(0, count($r['data']) - 1))) {
+                        throw tokenlock_sv_lookup_failed('tokenscan', 'malformed');
+                    }
+                    if (array_key_exists('total', $r) && $r['total'] !== null) {
+                        $t = $r['total'];
+                        if (is_string($t)) {
+                            $t = trim($t);
+                        }
+                        if (is_int($t) && $t >= 0) {
+                            $total = $t;
+                        } elseif (is_string($t) && preg_match('/^\d{1,15}$/', $t)) {
+                            $total = (int) $t;
+                        } elseif (is_float($t) && is_finite($t) && $t >= 0 && floor($t) === $t && $t <= 9007199254740991) {
+                            $total = (int) $t;
+                        } else {
+                            throw tokenlock_sv_lookup_failed('tokenscan', 'malformed');
                         }
                     }
-                    if (count($list) < 500) {
+                    foreach ($r['data'] as $x) {
+                        if (!is_array($x) || !isset($x['asset']) || !is_string($x['asset'])) {
+                            throw tokenlock_sv_lookup_failed('tokenscan', 'malformed');
+                        }
+                        if (($x['confirmed'] ?? null) === false || ($x['unconfirmed'] ?? null) === true || ($x['status'] ?? null) === 'unconfirmed') {
+                            continue;
+                        }
+                        $u = tokenlock_sv_dec_to_units($x['quantity'] ?? null);
+                        foreach (array($x['asset'], $x['asset_longname'] ?? null) as $k) {
+                            if (!is_string($k) || $k === '') {
+                                continue;
+                            }
+                            if (array_key_exists($k, $bal) && $bal[$k] === false) {
+                                continue;
+                            }
+                            $bal[$k] = $u === null ? false : tokenlock_sv_units_add($bal[$k] ?? '0', $u); // address-held + UTXO-attached add up
+                        }
+                    }
+                    $got += count($r['data']);
+                    if (count($r['data']) < 500) {
+                        if ($total !== null && $total > $got) {
+                            throw tokenlock_sv_lookup_failed('tokenscan', 'incomplete');
+                        }
+                        $complete = true;
                         break;
                     }
                 }
+                if (!$complete) {
+                    throw tokenlock_sv_lookup_failed('tokenscan', 'incomplete'); // a full 4th page: more than 2,000 rows
+                }
             }
-            $q = $bal[$a] ?? 0;
-            $out[$a] = $q > 0 ? array('held' => true, 'how' => 'balance', 'quantity' => (string) $q, 'exists' => true) : array('held' => false, 'how' => null, 'exists' => true);
+            $u = array_key_exists($a, $bal) ? $bal[$a] : '0';
+            if ($u === false) {
+                throw tokenlock_sv_lookup_failed('tokenscan', 'malformed quantity');
+            }
+            $out[$a] = $u !== '0' ? array('held' => true, 'how' => 'balance', 'quantity' => tokenlock_sv_units_to_dec($u), 'exists' => true) : array('held' => false, 'how' => null, 'exists' => true);
         }
         return $out;
     };

@@ -19,7 +19,7 @@
 if (defined('TOKENLOCK_PHP')) {
     return;
 }
-define('TOKENLOCK_PHP', '0.5.4');
+define('TOKENLOCK_PHP', '0.5.5');
 
 class TokenlockException extends Exception
 {

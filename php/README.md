@@ -8,9 +8,16 @@ This drop-in works on PHP 7.4 or newer (shared hosting and cPanel are fine). It 
 
 Which tokens unlock the site is set in your [TOKENLOCK dashboard](https://tokenlock.ai/dashboard), not in this code.
 
-## Upgrading to 0.5.4 (current)
+## Upgrading to 0.5.5 (current)
 
-Current release: **0.5.4**, to match TOKENLOCK SDK `@tokenlock/sdk` 0.5.4. Self-verify accepts the same wallet signatures
+Current release: **0.5.5** (TOKENLOCK SDK `@tokenlock/sdk` stays 0.5.4). `tokenlock_sv_tokenscan_provider()` now reads
+balances with the hosted rules: unconfirmed rows are skipped, quantities are read exactly (no rounding), a malformed
+quantity, a missing `data` list or an incomplete balance list (more rows promised than read, or more than 2,000 rows) is a
+lookup failure instead of "held" or "not held", and several rows of one Token add up. No API change.
+
+## Upgrading to 0.5.4
+
+0.5.4 matched TOKENLOCK SDK `@tokenlock/sdk` 0.5.4. Self-verify accepts the same wallet signatures
 as the hosted check: Freewallet's CRLF signatures, BIP-322 "full" signatures, wrapped base64 and hex. BIP-137 headers
 outside 27-42, high-S or non-SIGHASH_ALL BIP-322 witnesses, and padded or upper-case addresses are rejected; the sign-in
 result then carries `signature_format` and a reason naming the problem (`tokenlock_signature_format_problem()`). Run `php test/wallet-sig-vectors.php` (needs GMP) to check.
