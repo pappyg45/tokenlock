@@ -1,13 +1,19 @@
 # TOKENLOCK self-verify, spec v1
 
-Status: preview (SDK 0.5.0, self-verify since 0.3.0; PHP drop-in 0.5.0; 0.4.2 adds policy validation: malformed policies are `policy_invalid`; 0.4.3 adds the strict request schema: malformed `resource` or unknown options are `bad_resource`, identity-only is explicit; 0.4.4 enforces every policy's validity window wherever it is used and validates `evaluate()` input before any mode branch; 0.4.5 requires explicit `routes` and `methods` on every registered key). Enterprise. Web version: https://tokenlock.ai/docs/self-verify
+Status: preview (SDK 0.5.0, self-verify since 0.3.0; PHP drop-in 0.5.0; 0.4.2 adds policy validation: malformed policies are `policy_invalid`; 0.4.3 adds the strict request schema: malformed `resource` or unknown options are `bad_resource`, identity-only is explicit; 0.4.4 enforces every policy's validity window wherever it is used and validates `evaluate()` input before any mode branch; 0.4.5 requires explicit `routes` and `methods` on every registered key; 0.6.0 adds Approved wallets: signed policy v:2, no Token check). Enterprise or a pilot. Web version: https://tokenlock.ai/docs/self-verify
 
 Self-verify lets **your server** run "Sign in with your Token" from start to finish. You issue the challenge and keep
 the nonce. You check the wallet signature locally, and you read holdings from a source you pick. For the sign-in itself,
 nothing has to call our API. Our API is only involved if you choose our holdings provider or pull a signed policy
 bundle for registered keys.
 
-A pass proves a wallet signed a claim and held a token at sign-in time. It does not prove legal ownership of anything.
+Self-verify works in all three access modes: Token only, Approved wallets + TOKEN and Approved wallets. In Approved
+wallets (SDK and PHP drop-in 0.6.0 or later) no Token is checked and no holdings are read: your server checks the wallet
+signature and the signed list of approved wallets from our API (Enterprise or a pilot), and every other check still runs.
+
+A pass proves a wallet signed a claim at sign-in time and, except in Approved wallets, that it held a Token then. It does
+not prove legal ownership of anything. TOKENLOCK does not log self-verify decisions; if you need an audit trail, keep your
+own log of the sign-in and pass-check results.
 
 ## 1. Modes and what you still trust
 
@@ -17,6 +23,7 @@ A pass proves a wallet signed a claim and held a token at sign-in time. It does 
 | Self-verify + our holdings | your server | our `/holdings` endpoint | your policy, or our signed bundle | the holdings reading only (plus the bundle, if used) |
 | Self-verify + tokenscan / your node | your server | tokenscan.io, your node, or any HTTP JSON source | your policy, or our signed bundle | nothing, or the bundle signer (if used) |
 | Self-verify + `localPolicy` + your node | your server | your node/indexer | you | nothing |
+| Self-verify, Approved wallets (0.6.0) | your server | nobody (no Token is checked) | our signed bundle (policy v:2) | the bundle signer |
 
 Whatever mode you use, you also trust:
 - **The holdings source** you pick. A wrong balance means a wrong decision. `requireAgreement([a, b])` asks two
@@ -39,6 +46,10 @@ Issued: <ISO-8601 UTC, milliseconds>
 Expires: <ISO-8601 UTC, milliseconds>
 Signing proves you control this address. It moves no funds.
 ```
+
+In Approved wallets (0.6.0, `createChallenge({ approvedWallets: true })`) the challenge names no assets and no name, and
+the line is `Requires: an approved wallet`, the same words as the hosted sign-in. The title and `Via: self-verify` are
+unchanged. The challenge record carries `approved_wallets: true`.
 
 `any name on Bitcoin` (0.5.0, same as hosted): the visitor names a registered name (`^[B-Z][A-Z]{3,11}$` after ASCII
 trim and uppercase) and the holdings source must report that the address OWNS it (`how: "owner"`). Other names answer
@@ -101,17 +112,39 @@ error, and a throw is always read as "deny" (`lookup_failed`).
 - `httpJsonProvider({ url, quantity, owner?, notFound? })`: your node, your indexer or another explorer.
 - `staticProvider(map)`, `firstAvailable([…])` (the first source that answers wins), and `requireAgreement([…])` (every source must answer and agree).
 
-## 5. Policy bundles (registered keys)
+## 5. Policy bundles (approved wallets)
 
-You need this only if you use registered keys: per-wallet permissions, orgs and revocation.
+You need this only if you use approved wallets (Approved wallets + TOKEN or Approved wallets): per-wallet permissions,
+orgs and revocation.
 
 ```
 bundle  = { v:1, typ:"tokenlock.policy-bundle", alg:"BIP340", kid, payload, sig }
 payload = base64url(JSON policy)          sig = hex(BIP-340 Schnorr over taggedHash("TOKENLOCK/policy/v1", payload bytes))
 policy  = { v:1, typ:"tokenlock.policy", site_id, seq, state_version, issued_at, expires_at, mode, assets, any_name,
             origins, settings, orgs:[{id,status}], revoked_assets, keys:[{id,address,status,owner_type,org_id,assets,
-            permissions:{routes,methods,environments}, expires_at, pass_ttl_s}] }
+            permissions:{routes,methods,environments}, expires_at, pass_ttl_s}] }      (Token only, Approved wallets + TOKEN)
+policy  = { v:2, typ:"tokenlock.policy", site_id, seq, state_version, change_seq, issued_at, expires_at,
+            mode:"registered_keys", token_required:false, assets, any_name, origins, settings, orgs, revoked_assets,
+            keys }                                                                  (Approved wallets, 0.6.0)
 ```
+
+- **Policy v:2 (Approved wallets, 0.6.0).** `mode` is always `"registered_keys"` and `token_required` is the boolean
+  `false`; any other combination is `policy_invalid`, and a v:1 policy that carries `token_required` (any value) is
+  `policy_invalid` too. A v:2 policy skips only the Token step of `evaluate()`: `held` must still be a list of asset names,
+  and the validity window, the wallet's listing, status and expiry, its organization and a resource's explicit grant are
+  all checked; `keys[].assets` and `revoked_assets` have no effect. There is no per-call option that skips the Token step.
+  `change_seq` (optional on read, a whole number ≥ 0) counts the site's admin changes and is never used for a decision.
+  Clients that know only v:1 (SDK 0.5.4, PHP drop-in 0.5.5 and older) refuse a v:2 policy with `policy_invalid`
+  ("Unknown policy version"), so they deny instead of asking for a Token.
+- **Relaxation guard (0.6.0).** A v:2 policy that follows an accepted policy that is not v:2 removes the Token
+  requirement, so it is accepted only with a strictly higher `state_version` (a missing one counts as -1); otherwise
+  `policy_relaxation` (502). Going from v:2 back to v:1 is a tightening and is accepted (the registered-keys downgrade rule
+  and rollback by `seq` still apply). Limit: the first bundle a new process loads (PHP: with an empty cache) has nothing
+  to compare with and is accepted on its signature. The PHP cache record keeps `v` for this check; a record without it
+  counts as v:1, and a refused relaxation is never answered from the cache. Node keeps the previous policy in memory.
+- **Size (0.6.0).** A bundle whose decoded payload is over 2 MiB (2,097,152 bytes) is `policy_invalid` ("Policy bundle is
+  too large."), before the signature is checked. PHP also refuses a fetched answer over 2 MiB + 64 KiB before decoding it.
+  The API refuses to sign more than 1 MiB (413 `policy_too_large`).
 
 - **Key permissions (0.4.5):** `routes` and `methods` must each be an explicit list of strings. If `permissions` is missing,
   `null` or not an object, or `routes` / `methods` is missing, `null` or not a list, a request with a resource for that key
@@ -122,8 +155,9 @@ policy  = { v:1, typ:"tokenlock.policy", site_id, seq, state_version, issued_at,
   `permissions` is a closed object: any other field (e.g. a misspelled `route`) makes the key `policy_invalid` (RC3).
   Identity-only checks do not read permissions. Normative rule: `AUTHORIZATION-CONTRACT.md` (contract 1.1).
 
-- Get it with `GET /api/v1/tokenlock/access/policy?ttl=60..3600` (default 600) and `Authorization: Bearer sk_…`.
-  It needs Enterprise or a pilot; otherwise the answer is 402 `plan_required`.
+- Get it with `GET /api/v1/tokenlock/access/policy?ttl=60..3600` (default 600; 300 for a site in Approved wallets) and
+  `Authorization: Bearer sk_…`. It needs Enterprise or a pilot; otherwise the answer is 402 `plan_required`. If the site's
+  settings disagree about the mode, the answer is 503 `access_unavailable` and nothing is signed.
 - Public keys are at `/.well-known/tokenlock-policy-keys.json` (also `/api/v1/tokenlock/policy-keys`). **Pin** the key in
   your config rather than fetching it at runtime.
 - The bundle has no owner names or emails in it.
@@ -146,10 +180,10 @@ A revocation reaches your server on its **next successful refresh**.
 |---|---|---|
 | `refreshSeconds` (`refresh_seconds`) | 60 | How often a fresh bundle is pulled. This is the normal worst case for key revocation and permission changes. |
 | `retryMinSeconds` / `retryMaxSeconds` | 5 / `refreshSeconds` | After a failed load, the next attempt waits 5 s, then 10 s, 20 s … up to the max. Calls in between don't hit the network; concurrent calls share one in-flight load. A success resets the backoff. |
-| bundle `ttl` | 600 s (60–3600) | If refreshes fail, the cached bundle is used until it expires. This is the worst case during an outage. |
+| bundle `ttl` | 600 s (60–3600); 300 s default in Approved wallets | If refreshes fail, the cached bundle is used until it expires. This is the worst case during an outage. |
 | after expiry | — | Every sign-in and pass check fails closed (`policy_expired`) until a refresh works. |
 
-Holdings changes (a token transferred away) are a separate clock: holdings are read at sign-in, and `verifyLocalPass`
+Holdings changes (a token transferred away) are a separate clock (there is none in Approved wallets, where no holdings are read): holdings are read at sign-in, and `verifyLocalPass`
 does not re-read them, so an existing pass keeps working until it expires (`pass_ttl_s`, default 900 s). The bundle
 carries key status, not live holdings, and the hosted `recheck_holdings_s` re-check does not apply to self-verify.
 
@@ -176,6 +210,10 @@ the key's `pass_ttl_s` and the agent/default TTLs in the policy, and by the key'
 - `valid:true, allowed:false`: authentic but outside this route, method or environment (`route_not_allowed`, …). Answer 403.
 - `valid:true, allowed:true`: allow.
 
+A pass issued in Approved wallets has `h: []` and the wallet's key id in `k`. Checked later under a policy that requires a
+Token it is denied (`not_holder`); a pass issued with Tokens and checked under a v:2 policy is allowed only while its
+wallet is active (no Token is checked).
+
 In `registered_keys` mode a pass is bound to its key id, so re-registering the same address under a new key does not
 bring an old pass back to life. Passes are the same in Node and PHP: one side can verify what the other issued.
 
@@ -193,7 +231,12 @@ The shared test vectors are in `test/fixtures/path-vectors.json`.
 
 Every one of these means **deny**: an unknown or reused nonce, an expired challenge, a bad signature, an unsupported
 address, any holdings error or disagreement, a policy that is unavailable or expired, a bad bundle signature, an
-unknown `kid`, the wrong site, a rollback, a bad path, a bad pass, or a resource check with no policy configured. No option turns any of these into "allow".
+unknown `kid`, the wrong site, a rollback, a bad path, a bad pass, or a resource check with no policy configured. Also
+deny (0.6.0): a v:2 policy whose `mode` is not `registered_keys` or whose `token_required` is not exactly `false`, a v:1
+policy that carries `token_required`, a v:2 policy read by a client that knows only v:1 (`policy_invalid`), a policy that
+removes the Token requirement without a higher `state_version` (`policy_relaxation`), a bundle over 2 MiB
+(`policy_invalid`), an Approved wallets challenge with no policy (`policy_required`) or under a policy that requires a
+Token (`not_holder`), and a Token sign-in with no holdings source (`lookup_failed`). No option turns any of these into "allow".
 
 ## 9. Test vectors
 
@@ -203,3 +246,9 @@ unknown `kid`, the wrong site, a rollback, a bad path, a bad pass, or a resource
   slots for real Electrum and Sparrow signatures). Regenerate with `scripts/gen-wallet-sig-vectors.mjs`.
 - `test/fixtures/policy-bundle.json`: a bundle signed by the server code (`site_fixture`, seq 7).
 - `test/fixtures/signin-vectors.json`: a fixed challenge, its signatures and a Node-issued pass (used by the PHP tests).
+- `test/fixtures/policy-bundle-wallets.json` (policy v:2, Approved wallets) and `test/fixtures/policy-bundle-plus.json`
+  (the same wallets as policy v:1, Approved wallets + TOKEN): bundles signed by the TOKENLOCK policy signer with a
+  throwaway key, each with the cases and answers the hosted check gives. `test/fixtures/policy-bundle-v2-golden.txt`: the
+  exact v:2 payload bytes (key order) for a small example.
+- `docs/authorization-vectors-v1.json` (contract 1.3.0): 194 authorization vectors; those marked `token_required: false`
+  run with the v:2 policy described in the file's `how_to_run`.

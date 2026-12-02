@@ -1,5 +1,5 @@
 /**
- * Complete enterprise self-verify flow (SDK 0.3.3 docs/examples).
+ * Complete enterprise self-verify flow (SDK 0.3.3 docs/examples; Approved wallets variant since 0.6.0).
  *
  * In an app, import from '@tokenlock/sdk/self-verify'. This file
  * imports the built package in this repo so tests can run the same logic.
@@ -64,6 +64,59 @@ export function createEnterpriseVerifier(o) {
         policy,
         resource,
       });
+      return { ok: !!(v.valid && v.allowed), ...v };
+    },
+  };
+}
+
+/** Default bundle lifetime the hosted policy API uses for a site in Approved wallets (0.6.0). */
+export const APPROVED_WALLETS_BUNDLE_TTL_SECONDS = 300;
+
+/**
+ * Approved wallets (SDK 0.6.0): the signed list of approved wallets decides who gets in. No Token is checked, so there
+ * is no holdings provider. The wallet signature, the wallet's status, expiry and organization, and the route, method and
+ * environment on every check still apply. Needs the signed list from the TOKENLOCK API (Enterprise or a pilot).
+ *
+ * @param {object} o
+ * @param {string} o.siteId
+ * @param {Record<string, string>} o.publicKeys  kid → hex BIP-340 public key (pinned)
+ * @param {string} o.passSecret
+ * @param {string} o.site  your origin, e.g. https://app.example
+ * @param {string} [o.secretKey]
+ * @param {SV.NonceStore} o.store
+ * @param {() => Promise<any>} [o.load]  test/override: return a policy bundle instead of calling the API
+ * @param {number} [o.refreshSeconds]
+ * @param {string} [o.api]
+ */
+export function createApprovedWalletsVerifier(o) {
+  if (!o?.publicKeys || !Object.keys(o.publicKeys).length) {
+    throw new Error('Pin at least one policy-signing public key.');
+  }
+  const policy = SV.signedPolicy({
+    siteId: o.siteId,
+    secretKey: o.secretKey || 'sk_unused',
+    publicKeys: o.publicKeys,
+    refreshSeconds: o.refreshSeconds ?? POLICY_REFRESH_SECONDS,
+    ttlSeconds: o.ttlSeconds ?? APPROVED_WALLETS_BUNDLE_TTL_SECONDS,
+    load: o.load,
+    api: o.api,
+  });
+  const cfg = { store: o.store, passSecret: o.passSecret, policy }; // no holdings: no Token is checked
+
+  return {
+    policy,
+    /** The challenge for the wallet to sign. Its message reads "Requires: an approved wallet". */
+    async challenge() {
+      return SV.createChallenge({ site: o.site, approvedWallets: true, store: o.store });
+    },
+    /** Sign-in: signature and the signed list. Fails closed when the list is unavailable, expired or invalid. */
+    async signIn({ challenge_id, address, signature } = {}) {
+      return SV.verifySignIn({ challenge_id, address, signature }, cfg);
+    },
+    /** Check a local pass for one resource. Callers must require both `valid` and `allowed`. */
+    async checkPass(pass, { path, method, environment } = {}) {
+      const resource = environment === undefined ? { path, method } : { path, method, environment };
+      const v = await SV.verifyLocalPass(pass, { passSecret: o.passSecret, policy, resource, site: o.site });
       return { ok: !!(v.valid && v.allowed), ...v };
     },
   };

@@ -1,0 +1,334 @@
+{
+ "note": "Signed by the TOKENLOCK policy signer with a throwaway key; for interop tests only.",
+ "public_key": "a2fd496765850e066eaf2de8bdc4842c13292bd99b7582c4aa04a544a0259b8f",
+ "kid": "ffe8f90f2de0031f",
+ "now": "2026-12-02T12:01:00.000Z",
+ "bundle": {
+  "v": 1,
+  "typ": "tokenlock.policy-bundle",
+  "alg": "BIP340",
+  "kid": "ffe8f90f2de0031f",
+  "payload": "eyJ2IjoyLCJ0eXAiOiJ0b2tlbmxvY2sucG9saWN5Iiwic2l0ZV9pZCI6InNpdGVfZml4dHVyZSIsInNlcSI6Nywic3RhdGVfdmVyc2lvbiI6MywiY2hhbmdlX3NlcSI6NSwiaXNzdWVkX2F0IjoiMjAyNi0xMi0wMlQxMjowMDowMC4wMDBaIiwiZXhwaXJlc19hdCI6IjIwMjYtMTItMDJUMTM6MDA6MDAuMDAwWiIsIm1vZGUiOiJyZWdpc3RlcmVkX2tleXMiLCJ0b2tlbl9yZXF1aXJlZCI6ZmFsc2UsImFzc2V0cyI6WyJHT0xEVE9LRU4iXSwiYW55X25hbWUiOmZhbHNlLCJvcmlnaW5zIjpbImh0dHBzOi8vcGFydG5lcnMuZXhhbXBsZSJdLCJzZXR0aW5ncyI6eyJyZXF1aXJlX29yZyI6ZmFsc2UsImRlZmF1bHRfcGFzc190dGxfcyI6OTAwLCJhZ2VudF9wYXNzX3R0bF9zIjo5MDB9LCJvcmdzIjpbeyJpZCI6Im9yZ19vayIsInN0YXR1cyI6ImFwcHJvdmVkIn0seyJpZCI6Im9yZ19zdXMiLCJzdGF0dXMiOiJzdXNwZW5kZWQifV0sInJldm9rZWRfYXNzZXRzIjpbIlJFVk9LRURUT0tFTiJdLCJrZXlzIjpbeyJpZCI6ImtleV9maXh0dXJlMDAwMSIsImFkZHJlc3MiOiJiYzFxZml4dHVyZXdhbGxldDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAxIiwic3RhdHVzIjoiYWN0aXZlIiwib3duZXJfdHlwZSI6ImFnZW50Iiwib3JnX2lkIjoib3JnX29rIiwiYXNzZXRzIjpbXSwicGVybWlzc2lvbnMiOnsicm91dGVzIjpbIi9hcGkvKiJdLCJtZXRob2RzIjpbIkdFVCJdLCJlbnZpcm9ubWVudHMiOlsiKiJdfSwiZXhwaXJlc19hdCI6bnVsbCwicGFzc190dGxfcyI6bnVsbH0seyJpZCI6ImtleV9maXh0dXJlMDAwMiIsImFkZHJlc3MiOiJiYzFxZml4dHVyZXdhbGxldDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAyIiwic3RhdHVzIjoiYWN0aXZlIiwib3duZXJfdHlwZSI6InZlbmRvciIsIm9yZ19pZCI6bnVsbCwiYXNzZXRzIjpbXSwicGVybWlzc2lvbnMiOnsicm91dGVzIjpbIi9hcGkvKiJdLCJtZXRob2RzIjpbIkdFVCJdLCJlbnZpcm9ubWVudHMiOlsiKiJdfSwiZXhwaXJlc19hdCI6bnVsbCwicGFzc190dGxfcyI6bnVsbH0seyJpZCI6ImtleV9maXh0dXJlMDAwMyIsImFkZHJlc3MiOiJiYzFxZml4dHVyZXdhbGxldDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAzIiwic3RhdHVzIjoicmV2b2tlZCIsIm93bmVyX3R5cGUiOiJhZ2VudCIsIm9yZ19pZCI6bnVsbCwiYXNzZXRzIjpbXSwicGVybWlzc2lvbnMiOnsicm91dGVzIjpbIi9hcGkvKiJdLCJtZXRob2RzIjpbIkdFVCJdLCJlbnZpcm9ubWVudHMiOlsiKiJdfSwiZXhwaXJlc19hdCI6bnVsbCwicGFzc190dGxfcyI6bnVsbH0seyJpZCI6ImtleV9maXh0dXJlMDAwNCIsImFkZHJlc3MiOiJiYzFxZml4dHVyZXdhbGxldDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA0Iiwic3RhdHVzIjoicGVuZGluZ19hcHByb3ZhbCIsIm93bmVyX3R5cGUiOiJhZ2VudCIsIm9yZ19pZCI6bnVsbCwiYXNzZXRzIjpbXSwicGVybWlzc2lvbnMiOnsicm91dGVzIjpbIi9hcGkvKiJdLCJtZXRob2RzIjpbIkdFVCJdLCJlbnZpcm9ubWVudHMiOlsiKiJdfSwiZXhwaXJlc19hdCI6bnVsbCwicGFzc190dGxfcyI6bnVsbH0seyJpZCI6ImtleV9maXh0dXJlMDAwNSIsImFkZHJlc3MiOiJiYzFxZml4dHVyZXdhbGxldDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA1Iiwic3RhdHVzIjoiYWN0aXZlIiwib3duZXJfdHlwZSI6ImFnZW50Iiwib3JnX2lkIjpudWxsLCJhc3NldHMiOltdLCJwZXJtaXNzaW9ucyI6eyJyb3V0ZXMiOlsiL2FwaS8qIl0sIm1ldGhvZHMiOlsiR0VUIl0sImVudmlyb25tZW50cyI6WyIqIl19LCJleHBpcmVzX2F0IjoiMjAyNi0xMi0wMVQwMDowMDowMC4wMDBaIiwicGFzc190dGxfcyI6bnVsbH1dfQ",
+  "sig": "4f7213333d070818e91bff5ca590c3dec370d630aa58add734bf9e7b46c96f451da8ed61e06ef3020bfbe80c6386d23c62777fd780ba2dfd871d12f805213561"
+ },
+ "cases": [
+  {
+   "address": "bc1qfixturewallet00000000000000000000000001",
+   "held": [],
+   "request": {
+    "identityOnly": true
+   },
+   "expect": {
+    "allowed": true,
+    "reason": "ok"
+   }
+  },
+  {
+   "address": "bc1qfixturewallet00000000000000000000000001",
+   "held": [],
+   "request": {
+    "resource": {
+     "path": "/api/reports",
+     "method": "GET"
+    }
+   },
+   "expect": {
+    "allowed": true,
+    "reason": "ok"
+   }
+  },
+  {
+   "address": "bc1qfixturewallet00000000000000000000000001",
+   "held": [],
+   "request": {
+    "resource": {
+     "path": "/api/reports",
+     "method": "POST"
+    }
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "method_not_allowed"
+   }
+  },
+  {
+   "address": "bc1qfixturewallet00000000000000000000000001",
+   "held": [],
+   "request": {
+    "resource": {
+     "path": "/admin",
+     "method": "GET"
+    }
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "route_not_allowed"
+   }
+  },
+  {
+   "address": "bc1qfixturewallet00000000000000000000000002",
+   "held": [],
+   "request": {
+    "identityOnly": true
+   },
+   "expect": {
+    "allowed": true,
+    "reason": "ok"
+   }
+  },
+  {
+   "address": "bc1qfixturewallet00000000000000000000000002",
+   "held": [],
+   "request": {
+    "resource": {
+     "path": "/api/reports",
+     "method": "GET"
+    }
+   },
+   "expect": {
+    "allowed": true,
+    "reason": "ok"
+   }
+  },
+  {
+   "address": "bc1qfixturewallet00000000000000000000000002",
+   "held": [],
+   "request": {
+    "resource": {
+     "path": "/api/reports",
+     "method": "POST"
+    }
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "method_not_allowed"
+   }
+  },
+  {
+   "address": "bc1qfixturewallet00000000000000000000000002",
+   "held": [],
+   "request": {
+    "resource": {
+     "path": "/admin",
+     "method": "GET"
+    }
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "route_not_allowed"
+   }
+  },
+  {
+   "address": "bc1qfixturewallet00000000000000000000000003",
+   "held": [],
+   "request": {
+    "identityOnly": true
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "key_revoked"
+   }
+  },
+  {
+   "address": "bc1qfixturewallet00000000000000000000000003",
+   "held": [],
+   "request": {
+    "resource": {
+     "path": "/api/reports",
+     "method": "GET"
+    }
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "key_revoked"
+   }
+  },
+  {
+   "address": "bc1qfixturewallet00000000000000000000000003",
+   "held": [],
+   "request": {
+    "resource": {
+     "path": "/api/reports",
+     "method": "POST"
+    }
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "key_revoked"
+   }
+  },
+  {
+   "address": "bc1qfixturewallet00000000000000000000000003",
+   "held": [],
+   "request": {
+    "resource": {
+     "path": "/admin",
+     "method": "GET"
+    }
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "key_revoked"
+   }
+  },
+  {
+   "address": "bc1qfixturewallet00000000000000000000000004",
+   "held": [],
+   "request": {
+    "identityOnly": true
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "pending_approval"
+   }
+  },
+  {
+   "address": "bc1qfixturewallet00000000000000000000000004",
+   "held": [],
+   "request": {
+    "resource": {
+     "path": "/api/reports",
+     "method": "GET"
+    }
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "pending_approval"
+   }
+  },
+  {
+   "address": "bc1qfixturewallet00000000000000000000000004",
+   "held": [],
+   "request": {
+    "resource": {
+     "path": "/api/reports",
+     "method": "POST"
+    }
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "pending_approval"
+   }
+  },
+  {
+   "address": "bc1qfixturewallet00000000000000000000000004",
+   "held": [],
+   "request": {
+    "resource": {
+     "path": "/admin",
+     "method": "GET"
+    }
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "pending_approval"
+   }
+  },
+  {
+   "address": "bc1qfixturewallet00000000000000000000000005",
+   "held": [],
+   "request": {
+    "identityOnly": true
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "key_expired"
+   }
+  },
+  {
+   "address": "bc1qfixturewallet00000000000000000000000005",
+   "held": [],
+   "request": {
+    "resource": {
+     "path": "/api/reports",
+     "method": "GET"
+    }
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "key_expired"
+   }
+  },
+  {
+   "address": "bc1qfixturewallet00000000000000000000000005",
+   "held": [],
+   "request": {
+    "resource": {
+     "path": "/api/reports",
+     "method": "POST"
+    }
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "key_expired"
+   }
+  },
+  {
+   "address": "bc1qfixturewallet00000000000000000000000005",
+   "held": [],
+   "request": {
+    "resource": {
+     "path": "/admin",
+     "method": "GET"
+    }
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "key_expired"
+   }
+  },
+  {
+   "address": "bc1qfixturewallet00000000000000000000000009",
+   "held": [],
+   "request": {
+    "identityOnly": true
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "not_registered"
+   }
+  },
+  {
+   "address": "bc1qfixturewallet00000000000000000000000009",
+   "held": [],
+   "request": {
+    "resource": {
+     "path": "/api/reports",
+     "method": "GET"
+    }
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "not_registered"
+   }
+  },
+  {
+   "address": "bc1qfixturewallet00000000000000000000000009",
+   "held": [],
+   "request": {
+    "resource": {
+     "path": "/api/reports",
+     "method": "POST"
+    }
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "not_registered"
+   }
+  },
+  {
+   "address": "bc1qfixturewallet00000000000000000000000009",
+   "held": [],
+   "request": {
+    "resource": {
+     "path": "/admin",
+     "method": "GET"
+    }
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "not_registered"
+   }
+  }
+ ]
+}

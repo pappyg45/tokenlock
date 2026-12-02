@@ -1,11 +1,11 @@
 # TOKENLOCK authorization contract
 
-**Version 1.2.0** (TOKENLOCK SDK 0.5.0, now published as @tokenlock/sdk / TOKENLOCK PHP 0.5.0; 1.1.0 was introduced in 0.4.5). Status: normative.
+**Version 1.3.0** (TOKENLOCK SDK and PHP drop-in 0.6.0; 1.2.0 was introduced in 0.5.0, 1.1.0 in 0.4.5). Status: normative.
 
 This document defines when TOKENLOCK allows an action. Every implementation must give the same decision for the same input:
 - Node self-verify (`evaluate`, `verifyLocalPass`, `checkPass`)
 - PHP self-verify (`tokenlock_sv_evaluate`)
-- the hosted API (`/api/v1/gate/verify` and gate sign-in; `access.evaluate`, and `access.evaluateToken` for token-mode sites since 1.2.0)
+- the hosted API (`/api/v1/gate/verify` and gate sign-in; `access.evaluate`, with `tokenRequired: false` for Approved wallets sites since 1.3.0, and `access.evaluateToken` for token-mode sites since 1.2.0)
 - the Cloudflare Worker, which enforces the hosted answer
 
 The test vectors in [`docs/authorization-vectors-v1.json`](docs/authorization-vectors-v1.json) are part of this contract. Where this text and a vector disagree, the vector wins, and the text is a bug.
@@ -20,7 +20,8 @@ The key words MUST, MUST NOT and SHOULD are used as in RFC 2119.
 |---|---|---|
 | `key` | The registered key for the signing wallet: `status`, `permissions`, and optional `assets`, `org_id`, `expires_at` | The site's access store (hosted) or a signed / local policy (self-verify). Never from the request. |
 | `state` | `settings.require_org`, `orgs[]` (`id`, `status`), `revoked_assets[]` | Same as `key` |
-| `held` | Assets the wallet holds | A holdings lookup made by TOKENLOCK or the site's server (cached per `recheck_holdings_s`). Never from the request. |
+| `held` | Assets the wallet holds | A holdings lookup made by TOKENLOCK or the site's server (cached per `recheck_holdings_s`). Never from the request. In Approved wallets (`token_required: false`) no lookup is needed; pass `[]`. |
+| `token_required` | `false` only for an Approved wallets site; otherwise absent | Self-verify: the `token_required` field of a validated v2 policy (§2.2). Hosted: the Approved wallets rule (the site document and the access state both say Approved wallets), passed as `tokenRequired: false`. Never from the request. Any other value, or no value, means a Token is required. |
 | `request` | Exactly one of: `resource: { path, method, environment? }` or `identityOnly: true` | The site's own server. See §1.1. |
 
 ### 1.1 Trusted request context, especially the environment
@@ -57,6 +58,7 @@ The steps run in this order. The first step that fails decides, so a later step 
    - `expires_at`: absent, `null` or `""` means no expiry. Otherwise it MUST be an ISO 8601 date-time string; non-ISO or past → deny (`key_expired`).
    - `org_id`: if set, the org must exist with status `approved`, else `org_not_approved`. If not set and `require_org` is on → `org_required`.
 6. **Entitlement.** At least one held asset must be neither in `revoked_assets` nor outside a non-empty `key.assets`. Otherwise `entitlement_revoked`, or `not_holder` when nothing is held.
+   - Since 1.3.0 this step is skipped **only** when `token_required` is exactly `false`, taken from a validated v2 policy (self-verify) or from the hosted Approved wallets rule. Every other step still runs, including step 2 (`held` must still be a list) and every key, organization and grant check. `revoked_assets` and `key.assets` then have no effect, because no Token is checked. A missing, malformed or ambiguous `token_required` never skips the step (vectors W18, W19).
 7. **Grants** (resource requests only; identity-only stops before this step). See §3. Order: grant shape → environment → route → method.
 
 Allowed = every step passed: `{ allowed: true, reason: 'ok' }`.
@@ -71,6 +73,13 @@ Allowed = every step passed: `{ allowed: true, reason: 'ok' }`.
 | `policy_invalid` (token mode, malformed `revoked_assets`) | `access_data_invalid` | hosted (since 1.2.0; a live verify answers `503` for such stored state) |
 | `policy_invalid` (unparseable `expires_at`) | `key_expired` | hosted |
 | `policy_invalid` (`routes: {}`) | `route_not_allowed` | PHP (`json_decode(..., true)` turns `{}` into an empty list) |
+
+### 2.2 Approved wallets: policy v2 and the relaxation guard (since 1.3.0)
+
+- A signed policy with `"v": 2` is an Approved wallets policy, always: `mode: "registered_keys"` and `token_required: false` (the exact boolean). There is no v2 with a Token requirement. A v2 policy with any other `mode` or `token_required` value is `policy_invalid`.
+- v2 adds `change_seq`, a whole number ≥ 0 that counts the site's durable admin changes. It is informational and MUST NOT be used for a decision.
+- Policy v1 (Token only, Approved wallets + TOKEN) is unchanged. A verifier that knows only v1 refuses a v2 policy with `policy_invalid` ("Unknown policy version"): it fails closed instead of demanding a Token.
+- **Relaxation guard.** A v2 policy that follows a cached non-v2 policy for the same site removes the Token requirement, so it is accepted only with a strictly higher `state_version` than the cached policy; otherwise `policy_relaxation`. Changing back (v2 → v1) tightens and is always accepted. Rollback is refused by `seq` as before.
 
 ## 3. Grants (`key.permissions`)
 
@@ -128,7 +137,7 @@ Other top-level key fields (`label`, `note`, timestamps) are metadata and never 
    - Existing key paused because its token moved (`pending_approval`, no hold): approved with its stored grants unchanged.
    - Revoked key: never revived (`409 key_revoked`). Key on recovery hold or in any other non-active status: `409 key_on_hold`. Reactivate such a key on the key itself (§6.3).
 4. **Rotate** (`POST /keys/:id/rotate`). Only an `active` key can be rotated (`409 key_not_active`). The new key's grants are the request's (permissions object or top-level fields), falling back to the old key's valid stored lists, under the same rules as update.
-5. **Revoke.** Immediate on the hosted API. Self-verify sees it at the next policy refresh (signed policy: 60 s refresh, 600 s maximum TTL). Success semantics are in §6.4.
+5. **Revoke.** Immediate on the hosted API. Self-verify sees it at the next policy refresh (signed policy: 60 s refresh; 600 s default lifetime, 300 s for an Approved wallets policy). Success semantics are in §6.4.
 6. **Serialization** into the signed policy carries stored values as-is (absent → `null` / `[]`). A corrupt value is never turned into "no restriction"; the verifier refuses it. A key on recovery hold is serialized as `pending_approval`, so every self-verify client denies it with no client change.
 7. **Concurrency (since 1.1.0).** Admin changes, verify-time pauses and restores for a site are serialized by a per-site lock (`409 site_busy` if it cannot be taken within a few seconds; the change was not made, retry). Inside the lock every write is also checked against what was read: a key carries a version `rev`, the site state a `version` (`409 key_changed` / `409 state_changed`). A key edit may send `if_rev` to fail if the key changed since the admin loaded it. A pause made by a verify that read the key before a revocation or a narrowing never replaces it. If the lock holder dies, the lock expires (15 s by default) and nothing partial is visible: see the write order in §6.4.
 
@@ -225,12 +234,13 @@ When the live store is empty, the hosted API restores from the durable stores be
 
 - **Cache keys.** Every cache keys on site key, pass, mode, method, canonical path and environment, so one resource's answer is never reused for another.
 - **Hosted:** allowed answers carry `cache_max_s: 5`, denials `0`.
-- **Self-verify policies** are bounded by `expires_at` and refuse sequence rollback.
+- **Self-verify policies** are bounded by `expires_at` and refuse sequence rollback. Nothing else changes in 1.3.0: hosted allowed answers still carry the 5 s hint.
 
 ## 8. Conformance
 
 An implementation conforms when all of the following hold:
 - It decides every vector in `docs/authorization-vectors-v1.json` as `expect` says. `allowed` must be equal; `reason` must be equal, or equal to the vector's `platform_reason` for that platform.
+- Since 1.3.0, a vector with `"token_required": false` (W01–W17, W20, W21) runs with the v2 policy and hosted `tokenRequired: false` given in the file's `how_to_run`. W18 and W19 are controls without the field and run as before.
 - Its property tests (§9) report zero violations.
 - It passes the shared regression suites.
 
@@ -266,6 +276,7 @@ The input digest and decision digest MUST be identical across implementations.
 
 | Version | Change |
 |---|---|
+| 1.3.0 (0.6.0) | Approved wallets: `token_required`. A v2 signed policy (`token_required: false`, informational `change_seq`) and the hosted Approved wallets rule skip §2 step 6 only; every other step runs. Relaxation guard (§2.2). New vectors W01-W21. Old verifiers refuse v2 (`policy_invalid`). A new, explicitly selected input; no existing decision changes, so a minor version. |
 | 1.2.0 (0.5.0 RC7) | Hosted applies §2 steps 4 and 6 to token-mode sites (verify and gate sign-in): a wallet whose every held token is revoked for the site is denied `entitlement_revoked`, as self-verify already did. New vectors T01-T08 (`policy_mode: "token"`). A new denial on hosted, so a minor version. |
 | 1.1.0 (0.4.5 RC3) | `environments: []` grants no environment (was the deprecated legacy "any"); reactivating a revoked or held key requires explicit grants and `expires_at` (§6.3); `200` means the change is in both durable stores, otherwise `503 not_durable` (§6.4); recovery that cannot establish the latest state holds non-revoked keys (§6.5). Vectors E07/E08 changed to deny; new vectors L01-L05. |
 | 1.0.0 (0.4.5 RC2) | First normative version. Changes from 0.4.5 RC1: `environments` required; a restricted key denies an omitted environment; trailing slash is exact; strict ISO `expires_at` on the hosted API; hosted resource checks need the secret key; no implicit wildcards in the hosted admin API. |

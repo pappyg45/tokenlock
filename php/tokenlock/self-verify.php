@@ -19,6 +19,9 @@ if (defined('TOKENLOCK_SV_SPEC')) {
     return;
 }
 define('TOKENLOCK_SV_SPEC', 1);
+/** Largest decoded policy payload accepted (2 MiB); a fetched response body may be up to 64 KiB larger. */
+define('TOKENLOCK_SV_MAX_POLICY_BYTES', 2097152);
+define('TOKENLOCK_SV_MAX_POLICY_RESPONSE_BYTES', 2097152 + 65536);
 
 class TokenlockSelfVerifyError extends RuntimeException
 {
@@ -100,7 +103,9 @@ function tokenlock_sv_normalize_asset($raw)
 function tokenlock_sv_build_message($r)
 {
     $assets = $r['assets'];
-    $req = (count($assets) ? implode(' or ', $assets) : '') . (count($assets) && !empty($r['any_name']) ? ' or ' : '') . (!empty($r['any_name']) ? 'any name on Bitcoin' : '');
+    // 0.6.0: a challenge with no assets and no "any name" (Approved wallets) reads "Requires: an approved wallet".
+    $req = (!count($assets) && empty($r['any_name'])) ? 'an approved wallet'
+        : ((count($assets) ? implode(' or ', $assets) : '') . (count($assets) && !empty($r['any_name']) ? ' or ' : '') . (!empty($r['any_name']) ? 'any name on Bitcoin' : ''));
     return implode("\n", array('Sign in with your Token', 'Site: ' . $r['site'], 'Requires: ' . $req, 'Via: self-verify', 'Nonce: ' . $r['nonce'],
         'Issued: ' . $r['issued_at'], 'Expires: ' . $r['expires_at'], 'Signing proves you control this address. It moves no funds.'));
 }
@@ -184,33 +189,54 @@ function tokenlock_sv_site_origin($raw)
     return strtolower($u['scheme']) . '://' . strtolower($u['host']) . (isset($u['port']) && !(($u['scheme'] === 'https' && $u['port'] == 443) || ($u['scheme'] === 'http' && $u['port'] == 80)) ? ':' . $u['port'] : '');
 }
 
-/** One-time challenge. Default lifetime 10 minutes (60 s to 30 min); pass lifetime default 15 min (60 s to 24 h). */
+/**
+ * One-time challenge. Default lifetime 10 minutes (60 s to 30 min); pass lifetime default 15 min (60 s to 24 h).
+ * 0.6.0: 'approved_wallets' => true creates a challenge for an Approved wallets site (no Token named; the signed policy
+ * decides who may sign in). Only boolean true is accepted, and it cannot be combined with 'assets' or 'any_name'.
+ */
 function tokenlock_sv_create_challenge($o)
 {
     $site = tokenlock_sv_site_origin($o['site'] ?? '');
     if ($site === null) {
         tokenlock_sv_fail('bad_site', '`site` must be your origin, e.g. https://shop.example');
     }
-    $assets = array_values(array_unique(array_map('tokenlock_sv_normalize_asset', (array) ($o['assets'] ?? array()))));
+    $wallets = is_array($o) && array_key_exists('approved_wallets', $o);
+    if ($wallets) {
+        if ($o['approved_wallets'] !== true) {
+            tokenlock_sv_fail('bad_options', "'approved_wallets' must be true when given.");
+        }
+        $ga = $o['assets'] ?? null;
+        if ((is_array($ga) ? count($ga) > 0 : $ga !== null) || !empty($o['any_name'])) {
+            tokenlock_sv_fail('bad_options', "'approved_wallets' cannot be combined with 'assets' or 'any_name'.");
+        }
+    }
+    $assets = $wallets ? array() : array_values(array_unique(array_map('tokenlock_sv_normalize_asset', (array) ($o['assets'] ?? array()))));
     if (count($assets) > 10) {
         tokenlock_sv_fail('too_many_assets', 'At most 10 assets.');
     }
-    $any = !empty($o['any_name']);
-    if (!$assets && !$any) {
+    $any = !$wallets && !empty($o['any_name']);
+    if (!$wallets && !$assets && !$any) {
         tokenlock_sv_fail('asset_required', 'Give `assets` (any one is enough) or set `any_name` => true.');
     }
     $ttl = min(1800, max(60, (int) round($o['ttl_seconds'] ?? 600)));
     $now = isset($o['now']) ? (int) $o['now'] : tokenlock_sv_now();
     $r = array('v' => 1, 'nonce' => bin2hex(random_bytes(16)), 'site' => $site, 'assets' => $assets, 'any_name' => $any,
         'issued_at' => tokenlock_sv_iso($now), 'expires_at' => tokenlock_sv_iso($now + $ttl * 1000), 'pass_ttl_s' => min(86400, max(60, (int) round($o['pass_ttl_seconds'] ?? 900))));
+    if ($wallets) {
+        $r['approved_wallets'] = true;
+    }
     call_user_func($o['store']['put'], $r['nonce'], $r, $now + $ttl * 1000);
-    return array('challenge_id' => $r['nonce'], 'message' => tokenlock_sv_build_message($r), 'assets' => $assets, 'any_name' => $any, 'origin' => $site,
+    $ret = array('challenge_id' => $r['nonce'], 'message' => tokenlock_sv_build_message($r), 'assets' => $assets, 'any_name' => $any, 'origin' => $site,
         'issued_at' => $r['issued_at'], 'expires_at' => $r['expires_at'], 'mode' => 'self-verify');
+    if ($wallets) {
+        $ret['approved_wallets'] = true;
+    }
+    return $ret;
 }
 
 // ------------------------------------------------------------------ holdings providers (spec §4)
 /** Default HTTP GET JSON (curl). Returns array(status, body|null). Throws on network errors. Override with 'http'. */
-function tokenlock_sv_http_get($url, $headers = array(), $timeout = 8)
+function tokenlock_sv_http_get($url, $headers = array(), $timeout = 8, $maxBytes = 0)
 {
     $h = array('Accept: application/json');
     foreach ($headers as $k => $v) {
@@ -226,6 +252,10 @@ function tokenlock_sv_http_get($url, $headers = array(), $timeout = 8)
     if ($body === false || $err) {
         throw new TokenlockSelfVerifyError('lookup_failed', 'network', 502);
     }
+    // 0.6.0: an optional size limit, checked before json_decode (used for the policy bundle).
+    if ($maxBytes > 0 && strlen($body) > $maxBytes) {
+        throw new TokenlockSelfVerifyError('response_too_large', 'Response body is too large.', 502);
+    }
     return array($status, json_decode($body, true));
 }
 
@@ -234,9 +264,12 @@ function tokenlock_sv_lookup_failed($who, $why)
     return new TokenlockSelfVerifyError('lookup_failed', $who . ': could not read holdings (' . $why . ').', 502);
 }
 
-function tokenlock_sv_get($o, $url, $headers = array())
+function tokenlock_sv_get($o, $url, $headers = array(), $maxBytes = 0)
 {
     $http = $o['http'] ?? 'tokenlock_sv_http_get';
+    if ($maxBytes > 0) {
+        return call_user_func($http, $url, $headers, (int) ceil(($o['timeout_ms'] ?? 8000) / 1000), $maxBytes);
+    }
     return call_user_func($http, $url, $headers, (int) ceil(($o['timeout_ms'] ?? 8000) / 1000));
 }
 
@@ -546,6 +579,9 @@ function tokenlock_sv_verify_policy_bundle($bundle, $o)
         tokenlock_sv_fail('policy_untrusted_key', 'Policy signed by unknown key ' . substr((string) ($bundle['kid'] ?? ''), 0, 20) . '.', 502);
     }
     $bytes = tokenlock_sv_b64url_decode($bundle['payload']);
+    if ($bytes !== null && strlen($bytes) > TOKENLOCK_SV_MAX_POLICY_BYTES) {
+        tokenlock_sv_fail('policy_invalid', 'Policy bundle is too large.', 502);
+    }
     $sig = preg_match('/^[0-9a-f]{128}$/i', $bundle['sig']) ? hex2bin($bundle['sig']) : null;
     $ok = false;
     if ($bytes !== null && $sig !== null) {
@@ -564,7 +600,7 @@ function tokenlock_sv_verify_policy_bundle($bundle, $o)
     if (!is_array($p)) {
         tokenlock_sv_fail('policy_invalid', 'Policy payload is not JSON.', 502);
     }
-    if (($p['typ'] ?? null) !== 'tokenlock.policy' || ($p['v'] ?? null) !== 1) {
+    if (($p['typ'] ?? null) !== 'tokenlock.policy' || !in_array($p['v'] ?? null, array(1, 2), true)) {
         tokenlock_sv_fail('policy_invalid', 'Unknown policy version.', 502);
     }
     if (($p['site_id'] ?? null) !== $o['site_id']) {
@@ -587,6 +623,12 @@ function tokenlock_sv_verify_policy_bundle($bundle, $o)
     $prev = $o['previous'] ?? null;
     if (is_array($prev) && ($prev['mode'] ?? null) === 'registered_keys' && ($p['mode'] ?? null) !== 'registered_keys' && !(tokenlock_sv_state_version($p) > tokenlock_sv_state_version($prev))) {
         tokenlock_sv_fail('policy_downgrade', 'Policy bundle drops registered-keys mode without a newer state version.', 502);
+    }
+    // 0.6.0: a v2 policy (no Token required) replacing one that required a Token is accepted only with a strictly higher
+    // state_version (a missing one counts as -1). A previous record without 'v' counts as v1. Going from v2 back to v1 is
+    // always accepted. There is nothing to compare on the first load: that bundle is accepted on its signature alone.
+    if (is_array($prev) && ($prev['v'] ?? 1) !== 2 && ($p['v'] ?? null) === 2 && !(tokenlock_sv_state_version($p) > tokenlock_sv_state_version($prev))) {
+        tokenlock_sv_fail('policy_relaxation', 'Policy bundle removes the Token requirement without a newer state version.', 502);
     }
     return $p;
 }
@@ -632,13 +674,20 @@ function tokenlock_sv_signed_policy($o)
         }
         // 0.4.5 RC5 (H1): the mode and state version of the last accepted bundle survive in the cache record even after the
         // cached bundle itself expires, so a later downgrade is still compared against them.
-        $prev = $cur ? $cur : ((is_array($c) && isset($c['mode'])) ? array('mode' => $c['mode'], 'state_version' => $c['state_version'] ?? null) : null);
+        $prev = $cur ? $cur : ((is_array($c) && isset($c['mode'])) ? array('mode' => $c['mode'], 'state_version' => $c['state_version'] ?? null, 'v' => $c['v'] ?? 1) : null);
         if (!$cur || $now - (int) ($c['fetched_at'] ?? 0) > ($o['refresh_seconds'] ?? 60) * 1000) {
             try {
                 if (isset($o['load'])) {
                     $b = call_user_func($o['load']);
                 } else {
-                    list($st, $b) = tokenlock_sv_get($o, $api . '/api/v1/tokenlock/access/policy' . (!empty($o['ttl_seconds']) ? '?ttl=' . (int) $o['ttl_seconds'] : ''), array('Authorization' => 'Bearer ' . $o['secret_key']));
+                    try {
+                        list($st, $b) = tokenlock_sv_get($o, $api . '/api/v1/tokenlock/access/policy' . (!empty($o['ttl_seconds']) ? '?ttl=' . (int) $o['ttl_seconds'] : ''), array('Authorization' => 'Bearer ' . $o['secret_key']), TOKENLOCK_SV_MAX_POLICY_RESPONSE_BYTES);
+                    } catch (TokenlockSelfVerifyError $e) {
+                        if ($e->tlcode === 'response_too_large') {
+                            throw new TokenlockSelfVerifyError('policy_invalid', 'Policy bundle is too large.', 502);
+                        }
+                        throw $e;
+                    }
                     if ($st < 200 || $st >= 300) {
                         throw new TokenlockSelfVerifyError('policy_unavailable', 'Policy endpoint answered ' . $st, 503);
                     }
@@ -648,7 +697,7 @@ function tokenlock_sv_signed_policy($o)
                     return tokenlock_sv_verify_policy_bundle($bundle, array('public_keys' => $o['public_keys'], 'site_id' => $o['site_id'], 'now' => $now));
                 });
             } catch (Throwable $e) {
-                if ($e instanceof TokenlockSelfVerifyError && ($e->tlcode === 'policy_rollback' || $e->tlcode === 'policy_downgrade' || $e->tlcode === 'policy_cache_failed')) {
+                if ($e instanceof TokenlockSelfVerifyError && ($e->tlcode === 'policy_rollback' || $e->tlcode === 'policy_downgrade' || $e->tlcode === 'policy_relaxation' || $e->tlcode === 'policy_cache_failed')) {
                     throw $e;
                 }
                 // 0.5.0 RC6: the cached bundle is a fallback only while the cache can be written. If it cannot, a newer
@@ -701,7 +750,7 @@ function tokenlock_sv_policy_cache_commit($file, $bundle, $p, $now, $verify)
             return $p; // the same bundle is already stored
         }
         $tmp = $file . '.' . bin2hex(random_bytes(4));
-        $ok = @file_put_contents($tmp, tokenlock_sv_json(array('bundle' => $bundle, 'seq' => $p['seq'], 'mode' => $p['mode'], 'state_version' => $p['state_version'] ?? null, 'fetched_at' => $now))) !== false;
+        $ok = @file_put_contents($tmp, tokenlock_sv_json(array('bundle' => $bundle, 'seq' => $p['seq'], 'mode' => $p['mode'], 'state_version' => $p['state_version'] ?? null, 'v' => $p['v'] ?? 1, 'fetched_at' => $now))) !== false;
         if ($ok) {
             @chmod($tmp, 0600);
             $ok = @rename($tmp, $file);
@@ -778,8 +827,16 @@ function tokenlock_sv_validate_policy($p, $now = null, $signed = false)
     if (!is_array($p) || tokenlock_sv_is_list($p)) {
         $bad('not an object');
     }
-    if (($p['v'] ?? null) !== 1 || ($p['typ'] ?? null) !== 'tokenlock.policy') {
+    if (!in_array($p['v'] ?? null, array(1, 2), true) || ($p['typ'] ?? null) !== 'tokenlock.policy') {
         $bad('unknown version');
+    }
+    // 0.6.0: v 2 is Approved wallets (mode registered_keys, token_required exactly false). A v 1 policy never carries
+    // token_required, so a v 1 policy cannot switch the Token step off.
+    if ($p['v'] === 1 && array_key_exists('token_required', $p)) {
+        $bad('token_required is only valid in a v2 policy');
+    }
+    if ($p['v'] === 2 && (($p['mode'] ?? null) !== 'registered_keys' || !array_key_exists('token_required', $p) || $p['token_required'] !== false)) {
+        $bad('a v2 policy needs mode "registered_keys" and token_required false');
     }
     if (!isset($p['site_id']) || !is_string($p['site_id']) || $p['site_id'] === '') {
         $bad('site_id');
@@ -834,6 +891,10 @@ function tokenlock_sv_validate_policy($p, $now = null, $signed = false)
     }
     if (array_key_exists('state_version', $p) && tokenlock_sv_whole($p['state_version']) === null) {
         $bad('state_version must be a whole number >= 0');
+    }
+    // change_seq (0.6.0) is informational only and never used for a decision; it is shape-checked like seq.
+    if (array_key_exists('change_seq', $p) && tokenlock_sv_whole($p['change_seq']) === null) {
+        $bad('change_seq must be a whole number >= 0');
     }
     if (!tokenlock_sv_is_list($p['keys'] ?? null)) {
         $bad('keys must be a list');
@@ -1011,12 +1072,16 @@ function tokenlock_sv_evaluate($policy, $address, $held, $resource = null, $now 
     } elseif (!empty($policy['settings']['require_org'])) {
         return $no('org_required');
     }
-    $ka = $key['assets'] ?? array();
-    $ok = array_filter($held, function ($a) use ($revoked, $ka) {
-        return !in_array($a, $revoked, true) && (!$ka || in_array($a, $ka, true));
-    });
-    if (!$ok) {
-        return $no($held ? 'entitlement_revoked' : 'not_holder');
+    // 0.6.0: a validated v2 policy (Approved wallets) skips only this step: no Token is required, so revoked_assets and
+    // the key's assets have no effect. Every other check above and below still runs.
+    if (($policy['v'] ?? null) !== 2) {
+        $ka = $key['assets'] ?? array();
+        $ok = array_filter($held, function ($a) use ($revoked, $ka) {
+            return !in_array($a, $revoked, true) && (!$ka || in_array($a, $ka, true));
+        });
+        if (!$ok) {
+            return $no($held ? 'entitlement_revoked' : 'not_holder');
+        }
     }
     if ($resource) {
         // 0.4.5: a grant must be explicit. permissions missing, null or not an array, or routes / methods missing, null or
@@ -1079,6 +1144,7 @@ function tokenlock_sv_reasons()
         'policy_expired' => 'Access policy is out of date. Try again in a minute.', 'policy_invalid' => 'Access policy is malformed, so access is denied. Fix the policy.', 'policy_unavailable' => 'Access policy is unavailable. Try again in a minute.',
         'bad_resource' => "Malformed authorization request: pass a valid array('path' => ..., 'method' => ...) or 'identity_only' => true.",
         'bad_secret' => "'pass_secret' must be a string of at least 32 characters.", 'bad_input' => 'Malformed input: held must be a list of asset names.',
+        'policy_relaxation' => 'An access policy update removes the Token requirement without a newer state version, so it was refused.',
         'policy_required' => "No route policy applies: a resource (path, method or environment) was given but there is no policy, or the policy has no route rules (token mode), so it cannot be explicitly permitted. Use a registered-keys policy that grants the route, or, for an identity-only check, pass 'identity_only' => true instead of a resource.",
     );
 }
@@ -1095,6 +1161,8 @@ function tokenlock_sv_policy_get($src)
 /**
  * Verify a sign-in with no call to our API (except the providers/policy you chose). Fails closed on any lookup error.
  * $cfg: store, holdings (provider callable), pass_secret (32+ chars), optional policy (source callable), clock_skew_seconds.
+ * 0.6.0: 'holdings' is optional. An Approved wallets (v2) policy never reads holdings; a Token sign-in without
+ * 'holdings' answers lookup_failed.
  */
 function tokenlock_sv_verify_sign_in($input, $cfg, $now = null)
 {
@@ -1127,12 +1195,41 @@ function tokenlock_sv_verify_sign_in($input, $cfg, $now = null)
         }
         return $out('bad_signature', array('address' => $address));
     }
+    // 0.6.0: an Approved wallets challenge needs a policy that lists the wallets.
+    $walletsRec = ($rec['approved_wallets'] ?? null) === true;
+    if ($walletsRec && empty($cfg['policy'])) {
+        return $out('policy_required', array('address' => $address, 'reason' => 'This sign-in is for approved wallets, and no access policy is configured to list them.'));
+    }
     $policy = null;
     if (!empty($cfg['policy'])) {
         list($policy, $err) = tokenlock_sv_policy_get($cfg['policy']);
         if ($err) {
             return $out($err, array('address' => $address));
         }
+    }
+    // 0.6.0: a v2 policy (Approved wallets) decides on its key list alone: holdings are never read, the challenge's assets
+    // and name are ignored and the pass carries no assets. The policy is validated before anything relies on v 2.
+    if (is_array($policy) && ($policy['v'] ?? null) === 2) {
+        try {
+            tokenlock_sv_validate_policy($policy, $now);
+        } catch (TokenlockSelfVerifyError $e) {
+            return $out($e->tlcode === 'policy_expired' ? 'policy_expired' : 'policy_invalid', array('address' => $address));
+        }
+        $ev = tokenlock_sv_evaluate($policy, $address, array(), array('identity_only' => true), $now);
+        if (!$ev['allowed']) {
+            return $out($ev['reason'], array('address' => $address, 'assets_held' => array()));
+        }
+        $kid = $ev['key']['id'] ?? null;
+        if (!is_string($kid) || $kid === '') {
+            return $out('not_registered', array('address' => $address, 'assets_held' => array()));
+        }
+        $exp = $now + tokenlock_sv_pass_ttl((int) $rec['pass_ttl_s'], $ev['key'], $policy, $now) * 1000;
+        $pass = tokenlock_sv_issue_pass(array('sub' => $address, 'h' => array(), 'k' => $kid, 'n' => $cid, 's' => $rec['site'], 'i' => $now, 'e' => $exp), $cfg['pass_secret']);
+        return $out('ok', array('address' => $address, 'assets_held' => array(), 'pass' => $pass, 'expires_at' => tokenlock_sv_iso($exp), 'key_id' => $kid));
+    }
+    // An Approved wallets challenge under a policy that requires a Token: there is no Token to check.
+    if ($walletsRec) {
+        return $out('not_holder', array('address' => $address, 'assets_held' => array()));
     }
     $want = $rec['assets'];
     // 0.5.0 RC6 (S1, option A): "any name on Bitcoin" means a registered name (4-12 letters A-Z, not starting with A) that
@@ -1155,6 +1252,9 @@ function tokenlock_sv_verify_sign_in($input, $cfg, $now = null)
                 $want[] = $n;
             }
         }
+    }
+    if (empty($cfg['holdings'])) {
+        return $out('lookup_failed', array('address' => $address));
     }
     try {
         $h = call_user_func($cfg['holdings'], $address, $want);
@@ -1179,20 +1279,26 @@ function tokenlock_sv_verify_sign_in($input, $cfg, $now = null)
             return $out($ev['reason'], array('address' => $address, 'assets_held' => $held));
         }
         if (!empty($ev['key'])) {
-            $k = $ev['key'];
-            $keyId = $k['id'] ?? null;
-            $kt = !empty($k['pass_ttl_s']) ? $k['pass_ttl_s'] : ((($k['owner_type'] ?? '') === 'agent') ? ($policy['settings']['agent_pass_ttl_s'] ?? null) : ($policy['settings']['default_pass_ttl_s'] ?? null));
-            if ($kt) {
-                $ttl = min($ttl, (int) $kt);
-            }
-            if (!empty($k['expires_at'])) {
-                $ttl = min($ttl, max(60, intdiv(tokenlock_sv_ms($k['expires_at']) - $now, 1000)));
-            }
+            $keyId = $ev['key']['id'] ?? null;
+            $ttl = tokenlock_sv_pass_ttl($ttl, $ev['key'], $policy, $now);
         }
     }
     $exp = $now + $ttl * 1000;
     $pass = tokenlock_sv_issue_pass(array('sub' => $address, 'h' => $held, 'k' => $keyId, 'n' => $cid, 's' => $rec['site'], 'i' => $now, 'e' => $exp), $cfg['pass_secret']);
     return $out('ok', array('address' => $address, 'assets_held' => $held, 'pass' => $pass, 'expires_at' => tokenlock_sv_iso($exp), 'key_id' => $keyId));
+}
+
+/** Pass lifetime: the challenge's, capped by the key's (or the policy default for its owner type) and the key's expiry. */
+function tokenlock_sv_pass_ttl($ttl, $k, $policy, $now)
+{
+    $kt = !empty($k['pass_ttl_s']) ? $k['pass_ttl_s'] : ((($k['owner_type'] ?? '') === 'agent') ? ($policy['settings']['agent_pass_ttl_s'] ?? null) : ($policy['settings']['default_pass_ttl_s'] ?? null));
+    if ($kt) {
+        $ttl = min($ttl, (int) $kt);
+    }
+    if (!empty($k['expires_at'])) {
+        $ttl = min($ttl, max(60, intdiv(tokenlock_sv_ms($k['expires_at']) - $now, 1000)));
+    }
+    return $ttl;
 }
 
 /** Local pass: tl3.<base64url(json)>.<base64url(hmac-sha256)>, keyed by YOUR secret (never ours). */

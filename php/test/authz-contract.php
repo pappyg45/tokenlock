@@ -22,6 +22,11 @@ function tlac_decide($x, $request, $nowIso)
     $now = (int) (strtotime(substr($nowIso, 0, 19) . 'Z') * 1000) + (int) substr($nowIso, 20, 3);
     $policy = array('v' => 1, 'typ' => 'tokenlock.policy', 'site_id' => 'site_vectors', 'seq' => 1, 'issued_at' => tokenlock_sv_iso($now - 60000), 'expires_at' => tokenlock_sv_iso($now + 3600000),
         'mode' => (($x['policy_mode'] ?? null) === 'token' ? 'token' : 'registered_keys'), 'settings' => $x['state']['settings'], 'orgs' => $x['state']['orgs'], 'revoked_assets' => $x['state']['revoked_assets'], 'keys' => array($x['key']));
+    if (array_key_exists('token_required', $x) && $x['token_required'] === false) {
+        // contract 1.3.0 how_to_run: a vector with token_required:false runs against the Approved wallets (v2) policy
+        $policy = array('v' => 2, 'typ' => 'tokenlock.policy', 'site_id' => 'site_vectors', 'seq' => 1, 'state_version' => 1, 'change_seq' => 1, 'issued_at' => tokenlock_sv_iso($now - 60000), 'expires_at' => tokenlock_sv_iso($now + 3600000),
+            'mode' => 'registered_keys', 'token_required' => false, 'settings' => $x['state']['settings'], 'orgs' => $x['state']['orgs'], 'revoked_assets' => $x['state']['revoked_assets'], 'keys' => $x['key'] === null ? array() : array($x['key']));
+    }
     // RC4: the PHP API takes ONE request argument, so a vector's request maps to it as follows. Before RC4, a resource that
     // was not an array was dropped when it came with identityOnly (so { identityOnly: true, resource: null } became a plain
     // identity-only request), and unknown top-level request fields were ignored. Now: unknown top-level fields and

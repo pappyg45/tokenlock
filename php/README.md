@@ -8,9 +8,19 @@ This drop-in works on PHP 7.4 or newer (shared hosting and cPanel are fine). It 
 
 Which tokens unlock the site is set in your [TOKENLOCK dashboard](https://tokenlock.ai/dashboard), not in this code.
 
-## Upgrading to 0.5.5 (current)
+## Upgrading to 0.6.0 (current)
 
-Current release: **0.5.5** (TOKENLOCK SDK `@tokenlock/sdk` stays 0.5.4). `tokenlock_sv_tokenscan_provider()` now reads
+Current release: **0.6.0** (SDK and PHP drop-in 0.6.0). Self-verify works in all three access modes: Token only,
+Approved wallets + TOKEN and Approved wallets. In Approved wallets no Token is checked: `tokenlock/self-verify.php` checks
+the wallet signature and the signed list of approved wallets from the TOKENLOCK API (Enterprise or a pilot), and every
+other check still runs. New: `tokenlock_sv_create_challenge(array('approved_wallets' => true, …))`, and `'holdings'` is
+optional in `tokenlock_sv_verify_sign_in()` when the signed list is for Approved wallets. PHP 0.5.5 and earlier (and SDK
+0.5.4) refuse that list with `policy_invalid`, so upgrade before you switch a self-verify site to Approved wallets. The
+hosted sign-in (`signin.php`, `tokenlock_require_pass()`) is unchanged. See [Approved wallets](#approved-wallets-060) below.
+
+## Upgrading to 0.5.5
+
+0.5.5 (TOKENLOCK SDK `@tokenlock/sdk` stayed 0.5.4). `tokenlock_sv_tokenscan_provider()` now reads
 balances with the hosted rules: unconfirmed rows are skipped, quantities are read exactly (no rounding), a malformed
 quantity, a missing `data` list or an incomplete balance list (more rows promised than read, or more than 2,000 rows) is a
 lookup failure instead of "held" or "not held", and several rows of one Token add up. No API change.
@@ -371,6 +381,43 @@ The cache directory must be writable: updates are locked and the newest bundle w
 cache there is no fallback to an older bundle during an outage (`policy_unavailable`).
 
 A resource always needs a registered-keys policy: with no policy, or a token-mode policy, `tokenlock_sv_verify_local_pass()` answers `policy_required` (0.4.0; `identity_valid` says whether the pass itself is good).
+
+### Approved wallets (0.6.0)
+
+In Approved wallets the signed list decides who gets in: no Token is checked, so you don't configure `'holdings'`. The
+wallet signature, the wallet's status and expiry, its organization and, for a resource, its routes, methods and
+environments are still checked. The signed list comes from the TOKENLOCK API (Enterprise or a pilot) and needs PHP
+drop-in 0.6.0 or later.
+
+```php
+require __DIR__ . '/tokenlock/self-verify.php';
+$store = tokenlock_sv_file_store('/var/lib/tokenlock-nonces');
+$policy = tokenlock_sv_signed_policy(array('site_id' => getenv('TOKENLOCK_SITE_ID'), 'secret_key' => getenv('TOKENLOCK_SECRET_KEY'),
+    'public_keys' => array(getenv('TOKENLOCK_POLICY_KID') => getenv('TOKENLOCK_POLICY_PUBLIC_KEY')), 'cache_dir' => '/var/lib/tokenlock-cache'));
+$c = tokenlock_sv_create_challenge(array('site' => 'https://app.example', 'approved_wallets' => true, 'store' => $store));
+// $c['message'] reads "Requires: an approved wallet"; the wallet signs it
+$r = tokenlock_sv_verify_sign_in($_POST, array('store' => $store, 'pass_secret' => getenv('MY_PASS_SECRET'), 'policy' => $policy)); // no 'holdings'
+$v = tokenlock_sv_verify_local_pass($_COOKIE['tl_pass'] ?? '', array('pass_secret' => getenv('MY_PASS_SECRET'), 'policy' => $policy,
+    'resource' => array('path' => '/api/reports/q3', 'method' => 'GET', 'environment' => 'production')));
+```
+
+- **How fast a change reaches you.** The list is refreshed every 60 seconds by default. If refreshes fail, the last signed
+  list keeps working until it expires: 5 minutes by default in Approved wallets, 10 minutes in the other modes. After that
+  every sign-in and pass check is refused until a refresh works. A removed or revoked wallet's pass stops working at the
+  next successful refresh.
+- **Old versions refuse the new list** (`policy_invalid`): PHP 0.5.5 and earlier deny everyone instead of asking for a Token.
+- **A list that drops the Token requirement must be newer.** After a list that requires a Token, an Approved wallets list
+  is accepted only with a higher `state_version`; otherwise the refresh fails with `policy_relaxation` and the cached
+  bundle is not used as a fallback. The cache file keeps the list's version for this check. A fresh install with an
+  empty cache has nothing to compare with, so its first list is accepted on its signature.
+- `'approved_wallets' => true` takes no `'assets'` or `'any_name'` (`bad_options`). A challenge for approved wallets with
+  no `'policy'` answers `policy_required`; under a list that requires a Token it answers `not_holder`. A Token sign-in
+  with no `'holdings'` answers `lookup_failed`. A policy over 2 MiB, or a fetched answer over 2 MiB + 64 KiB, is
+  `policy_invalid`.
+- TOKENLOCK does not log self-verify decisions. If you need an audit trail, keep your own log of the sign-in and
+  pass-check results.
+
+Tests: `php test/self-verify-approved-wallets-060.php` (needs GMP).
 
 Shared authorization matrix (same cases as the Node SDK and the hosted API): `php test/authz-matrix.php`.
 

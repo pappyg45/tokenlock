@@ -22,9 +22,19 @@ NEXT_PUBLIC_TOKENLOCK_SITE_KEY=pk_…
 TOKENLOCK_SECRET_KEY=sk_…
 ```
 
+## 0.6.0: Approved wallets in self-verify
+
+Current release: **0.6.0** (SDK and PHP drop-in 0.6.0). Self-verify now works in all three access modes: Token only,
+Approved wallets + TOKEN and Approved wallets. In Approved wallets no Token is checked: your server checks the wallet
+signature and the signed list of approved wallets from the TOKENLOCK API (Enterprise or a pilot), and every other check
+still runs. New: `createChallenge({ approvedWallets: true })`, and `holdings` is optional in `verifySignIn` when the
+signed list is for Approved wallets. Older versions (SDK 0.5.4, PHP drop-in 0.5.5 and earlier) refuse the new list with
+`policy_invalid`, so upgrade before you switch a self-verify site to Approved wallets. See
+[Approved wallets self-verify](#approved-wallets-self-verify-060) and the [CHANGELOG](./CHANGELOG.md).
+
 ## 0.5.4: wallet signature compatibility
 
-Current release: **0.5.4**. Self-verify now accepts the same wallet signatures as the hosted check: Freewallet's CRLF
+0.5.4 made self-verify accept the same wallet signatures as the hosted check: Freewallet's CRLF
 signatures, BIP-322 "full" signatures, wrapped base64 and hex signatures. Malformed or non-standard signatures (BIP-137
 headers outside 27-42, high-S or non-SIGHASH_ALL BIP-322 witnesses) and padded or upper-case addresses are rejected
 everywhere, with a `signature_format` field and a reason that names the problem. The only API addition is
@@ -563,6 +573,47 @@ every 60 s, uses the cached bundle while refreshes fail until it expires (defaul
 failed load it backs off (5 s, doubling, capped at `refreshSeconds`) and concurrent calls share one in-flight load, so an
 outage doesn't add a slow request to every call. `policy.status()` reports `failures`, `last_error` and `next_retry_at`
 for health checks. Or use `localPolicy(...)` if you keep the policy yourself.
+
+### Approved wallets self-verify (0.6.0)
+
+In Approved wallets the signed list decides who gets in: no Token is checked, so you don't configure a holdings source.
+Your server still checks the wallet signature, the wallet's status and expiry, its organization and, for a resource, its
+routes, methods and environments. The signed list comes from the TOKENLOCK API (`GET /api/v1/tokenlock/access/policy`,
+Enterprise or a pilot) and needs SDK and PHP drop-in 0.6.0 or later. A runnable copy is `createApprovedWalletsVerifier`
+in [`examples/self-verify-enterprise.mjs`](examples/self-verify-enterprise.mjs).
+
+```js
+import { createChallenge, verifySignIn, verifyLocalPass, fileNonceStore, signedPolicy } from '@tokenlock/sdk/self-verify';
+
+const policy = signedPolicy({ siteId: process.env.TOKENLOCK_SITE_ID, secretKey: process.env.TOKENLOCK_SECRET_KEY,
+  publicKeys: { [process.env.TOKENLOCK_POLICY_KID]: process.env.TOKENLOCK_POLICY_PUBLIC_KEY } });
+const store = fileNonceStore('/var/lib/tokenlock-nonces');
+const cfg = { store, passSecret: process.env.MY_PASS_SECRET, policy };          // no holdings
+
+const c = await createChallenge({ site: 'https://app.example', approvedWallets: true, store });
+// c.message reads "Requires: an approved wallet"; the wallet signs it
+const r = await verifySignIn({ challenge_id: c.challenge_id, address, signature }, cfg);
+if (!(r.valid && r.pass)) deny(r.code, r.reason);  // not_registered, key_revoked, pending_approval, key_expired, …
+const v = await verifyLocalPass(r.pass, { passSecret: process.env.MY_PASS_SECRET, policy,
+  resource: { path: '/api/reports/q3', method: 'GET', environment: 'production' } });
+if (!(v.valid && v.allowed)) deny(v.code, v.reason);
+```
+
+- **How fast a change reaches you.** The list is refreshed every 60 seconds by default. If refreshes fail, the last signed
+  list keeps working until it expires: 5 minutes by default in Approved wallets, 10 minutes in the other modes. After that
+  every sign-in and pass check is refused until a refresh works. A removed or revoked wallet's pass stops working at the
+  next successful refresh.
+- **Old versions refuse the new list.** SDK 0.5.4, PHP drop-in 0.5.5 and earlier answer `policy_invalid` for an Approved
+  wallets list, so they deny everyone instead of asking for a Token.
+- **A list that drops the Token requirement must be newer.** After a list that requires a Token, an Approved wallets list
+  is accepted only with a higher `state_version`; otherwise the refresh is refused (`policy_relaxation`) and the stricter
+  list stays in force. A brand-new process has nothing to compare with, so its first list is accepted on its signature.
+- `createChallenge({ approvedWallets: true })` takes no `assets` or `anyName` (`bad_options`). A challenge for approved
+  wallets with no `policy` configured answers `policy_required`; under a list that requires a Token it answers
+  `not_holder`. A Token sign-in with no `holdings` configured answers `lookup_failed`.
+- Passes issued in Approved wallets carry no Token (`assets_held: []`) and stay bound to the wallet's key id.
+- TOKENLOCK does not log self-verify decisions. If you need an audit trail, keep your own log of the `verifySignIn` and
+  `verifyLocalPass` results.
 
 **Policy validity window (0.4.4).** Every policy is checked against the current time wherever it is used (signed bundle,
 `localPolicy`, a custom source, or a policy passed to `evaluate()`): past `expires_at` it answers `policy_expired`, and an

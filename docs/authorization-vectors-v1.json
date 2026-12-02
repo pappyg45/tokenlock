@@ -1,9 +1,9 @@
 {
  "contract": "tokenlock-authorization",
- "contract_version": "1.2.0",
- "sdk_version": "0.5.0",
+ "contract_version": "1.3.0",
+ "sdk_version": "0.6.0",
  "now": "2026-11-19T12:00:00.000Z",
- "how_to_run": "PHP: a vector with php_resource passes that value as the request argument (the PHP-native form of the same request). Self-verify (Node/PHP): policy = { v:1, typ:\"tokenlock.policy\", site_id:\"site_vectors\", seq:1, issued_at: now-60s, expires_at: now+3600s, mode:\"registered_keys\", settings: state.settings, orgs: state.orgs, revoked_assets: state.revoked_assets, keys:[key] }; evaluate(policy, { address, held, ...request, now }). Hosted: evaluate({ state, key: key.address === address ? key : null, held, ...request, now }). Token mode (contract 1.2.0): a vector with policy_mode \"token\" uses mode:\"token\" in the self-verify policy, and hosted evaluateToken({ state, held, ...request, now }) (the rule hosted verify and sign-in apply to token-mode sites from 0.5.0). Cloudflare worker: strictCheck(hosted answer, request.resource). A decision is equivalent when allowed matches; reason must equal expect.reason, or expect.platform_reason[platform] where listed.",
+ "how_to_run": "PHP: a vector with php_resource passes that value as the request argument (the PHP-native form of the same request). Self-verify (Node/PHP): policy = { v:1, typ:\"tokenlock.policy\", site_id:\"site_vectors\", seq:1, issued_at: now-60s, expires_at: now+3600s, mode:\"registered_keys\", settings: state.settings, orgs: state.orgs, revoked_assets: state.revoked_assets, keys:[key] }; evaluate(policy, { address, held, ...request, now }). Hosted: evaluate({ state, key: key.address === address ? key : null, held, ...request, now }). Token mode (contract 1.2.0): a vector with policy_mode \"token\" uses mode:\"token\" in the self-verify policy, and hosted evaluateToken({ state, held, ...request, now }) (the rule hosted verify and sign-in apply to token-mode sites from 0.5.0). Cloudflare worker: strictCheck(hosted answer, request.resource). A decision is equivalent when allowed matches; reason must equal expect.reason, or expect.platform_reason[platform] where listed. Approved wallets (contract 1.3.0): a vector with token_required:false uses the self-verify policy { v:2, typ:\"tokenlock.policy\", site_id:\"site_vectors\", seq:1, state_version:1, change_seq:1, issued_at: now-60s, expires_at: now+3600s, mode:\"registered_keys\", token_required:false, settings: state.settings, orgs: state.orgs, revoked_assets: state.revoked_assets, keys:[key] } (keys:[] when key is null), and hosted evaluate({ state, key: key.address === address ? key : null, held, ...request, now, tokenRequired:false }). A vector without token_required is run exactly as before.",
  "vectors": [
   {
    "id": "G01",
@@ -9466,6 +9466,1105 @@
    },
    "policy_mode": "token",
    "changed_in": "0.5.0-rc7"
+  },
+  {
+   "id": "W01",
+   "title": "Approved wallets: listed active wallet, identity-only, nothing held → allow",
+   "state": {
+    "settings": {
+     "require_org": false
+    },
+    "orgs": [
+     {
+      "id": "org_ok",
+      "status": "approved"
+     },
+     {
+      "id": "org_sus",
+      "status": "suspended"
+     }
+    ],
+    "revoked_assets": [
+     "REVOKEDTOKEN"
+    ]
+   },
+   "key": {
+    "id": "key_vector0001",
+    "address": "bc1qvectorkey000000000000000000000000000000",
+    "status": "active",
+    "owner_type": "agent",
+    "org_id": null,
+    "assets": [],
+    "expires_at": null,
+    "permissions": {
+     "routes": [
+      "/api/*"
+     ],
+     "methods": [
+      "GET"
+     ],
+     "environments": [
+      "*"
+     ]
+    }
+   },
+   "address": "bc1qvectorkey000000000000000000000000000000",
+   "held": [],
+   "request": {
+    "identityOnly": true
+   },
+   "expect": {
+    "allowed": true,
+    "reason": "ok"
+   },
+   "changed_in": "1.3.0",
+   "token_required": false
+  },
+  {
+   "id": "W02",
+   "title": "Approved wallets: allowed route, method and environment, nothing held → allow",
+   "state": {
+    "settings": {
+     "require_org": false
+    },
+    "orgs": [
+     {
+      "id": "org_ok",
+      "status": "approved"
+     },
+     {
+      "id": "org_sus",
+      "status": "suspended"
+     }
+    ],
+    "revoked_assets": [
+     "REVOKEDTOKEN"
+    ]
+   },
+   "key": {
+    "id": "key_vector0001",
+    "address": "bc1qvectorkey000000000000000000000000000000",
+    "status": "active",
+    "owner_type": "agent",
+    "org_id": null,
+    "assets": [],
+    "expires_at": null,
+    "permissions": {
+     "routes": [
+      "/api/*"
+     ],
+     "methods": [
+      "GET"
+     ],
+     "environments": [
+      "production"
+     ]
+    }
+   },
+   "address": "bc1qvectorkey000000000000000000000000000000",
+   "held": [],
+   "request": {
+    "resource": {
+     "path": "/api/reports",
+     "method": "GET",
+     "environment": "production"
+    }
+   },
+   "expect": {
+    "allowed": true,
+    "reason": "ok"
+   },
+   "changed_in": "1.3.0",
+   "token_required": false
+  },
+  {
+   "id": "W03",
+   "title": "Approved wallets: route outside the grant → route_not_allowed",
+   "state": {
+    "settings": {
+     "require_org": false
+    },
+    "orgs": [
+     {
+      "id": "org_ok",
+      "status": "approved"
+     },
+     {
+      "id": "org_sus",
+      "status": "suspended"
+     }
+    ],
+    "revoked_assets": [
+     "REVOKEDTOKEN"
+    ]
+   },
+   "key": {
+    "id": "key_vector0001",
+    "address": "bc1qvectorkey000000000000000000000000000000",
+    "status": "active",
+    "owner_type": "agent",
+    "org_id": null,
+    "assets": [],
+    "expires_at": null,
+    "permissions": {
+     "routes": [
+      "/api/*"
+     ],
+     "methods": [
+      "GET"
+     ],
+     "environments": [
+      "*"
+     ]
+    }
+   },
+   "address": "bc1qvectorkey000000000000000000000000000000",
+   "held": [],
+   "request": {
+    "resource": {
+     "path": "/admin/users",
+     "method": "GET"
+    }
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "route_not_allowed"
+   },
+   "changed_in": "1.3.0",
+   "token_required": false
+  },
+  {
+   "id": "W04",
+   "title": "Approved wallets: method outside the grant → method_not_allowed",
+   "state": {
+    "settings": {
+     "require_org": false
+    },
+    "orgs": [
+     {
+      "id": "org_ok",
+      "status": "approved"
+     },
+     {
+      "id": "org_sus",
+      "status": "suspended"
+     }
+    ],
+    "revoked_assets": [
+     "REVOKEDTOKEN"
+    ]
+   },
+   "key": {
+    "id": "key_vector0001",
+    "address": "bc1qvectorkey000000000000000000000000000000",
+    "status": "active",
+    "owner_type": "agent",
+    "org_id": null,
+    "assets": [],
+    "expires_at": null,
+    "permissions": {
+     "routes": [
+      "/api/*"
+     ],
+     "methods": [
+      "GET"
+     ],
+     "environments": [
+      "*"
+     ]
+    }
+   },
+   "address": "bc1qvectorkey000000000000000000000000000000",
+   "held": [],
+   "request": {
+    "resource": {
+     "path": "/api/reports",
+     "method": "DELETE"
+    }
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "method_not_allowed"
+   },
+   "changed_in": "1.3.0",
+   "token_required": false
+  },
+  {
+   "id": "W05",
+   "title": "Approved wallets: environment outside the grant → environment_not_allowed",
+   "state": {
+    "settings": {
+     "require_org": false
+    },
+    "orgs": [
+     {
+      "id": "org_ok",
+      "status": "approved"
+     },
+     {
+      "id": "org_sus",
+      "status": "suspended"
+     }
+    ],
+    "revoked_assets": [
+     "REVOKEDTOKEN"
+    ]
+   },
+   "key": {
+    "id": "key_vector0001",
+    "address": "bc1qvectorkey000000000000000000000000000000",
+    "status": "active",
+    "owner_type": "agent",
+    "org_id": null,
+    "assets": [],
+    "expires_at": null,
+    "permissions": {
+     "routes": [
+      "/api/*"
+     ],
+     "methods": [
+      "GET"
+     ],
+     "environments": [
+      "production"
+     ]
+    }
+   },
+   "address": "bc1qvectorkey000000000000000000000000000000",
+   "held": [],
+   "request": {
+    "resource": {
+     "path": "/api/reports",
+     "method": "GET",
+     "environment": "staging"
+    }
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "environment_not_allowed"
+   },
+   "changed_in": "1.3.0",
+   "token_required": false
+  },
+  {
+   "id": "W06",
+   "title": "Approved wallets: unlisted wallet (no key) → not_registered",
+   "state": {
+    "settings": {
+     "require_org": false
+    },
+    "orgs": [
+     {
+      "id": "org_ok",
+      "status": "approved"
+     },
+     {
+      "id": "org_sus",
+      "status": "suspended"
+     }
+    ],
+    "revoked_assets": [
+     "REVOKEDTOKEN"
+    ]
+   },
+   "key": null,
+   "address": "bc1qvectorkey000000000000000000000000000000",
+   "held": [],
+   "request": {
+    "identityOnly": true
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "not_registered"
+   },
+   "changed_in": "1.3.0",
+   "token_required": false
+  },
+  {
+   "id": "W07",
+   "title": "Approved wallets: revoked key → key_revoked",
+   "state": {
+    "settings": {
+     "require_org": false
+    },
+    "orgs": [
+     {
+      "id": "org_ok",
+      "status": "approved"
+     },
+     {
+      "id": "org_sus",
+      "status": "suspended"
+     }
+    ],
+    "revoked_assets": [
+     "REVOKEDTOKEN"
+    ]
+   },
+   "key": {
+    "id": "key_vector0001",
+    "address": "bc1qvectorkey000000000000000000000000000000",
+    "status": "revoked",
+    "owner_type": "agent",
+    "org_id": null,
+    "assets": [],
+    "expires_at": null,
+    "permissions": {
+     "routes": [
+      "/api/*"
+     ],
+     "methods": [
+      "GET"
+     ],
+     "environments": [
+      "*"
+     ]
+    }
+   },
+   "address": "bc1qvectorkey000000000000000000000000000000",
+   "held": [],
+   "request": {
+    "identityOnly": true
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "key_revoked"
+   },
+   "changed_in": "1.3.0",
+   "token_required": false
+  },
+  {
+   "id": "W08",
+   "title": "Approved wallets: key pending approval → pending_approval",
+   "state": {
+    "settings": {
+     "require_org": false
+    },
+    "orgs": [
+     {
+      "id": "org_ok",
+      "status": "approved"
+     },
+     {
+      "id": "org_sus",
+      "status": "suspended"
+     }
+    ],
+    "revoked_assets": [
+     "REVOKEDTOKEN"
+    ]
+   },
+   "key": {
+    "id": "key_vector0001",
+    "address": "bc1qvectorkey000000000000000000000000000000",
+    "status": "pending_approval",
+    "owner_type": "agent",
+    "org_id": null,
+    "assets": [],
+    "expires_at": null,
+    "permissions": {
+     "routes": [
+      "/api/*"
+     ],
+     "methods": [
+      "GET"
+     ],
+     "environments": [
+      "*"
+     ]
+    }
+   },
+   "address": "bc1qvectorkey000000000000000000000000000000",
+   "held": [],
+   "request": {
+    "identityOnly": true
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "pending_approval"
+   },
+   "changed_in": "1.3.0",
+   "token_required": false
+  },
+  {
+   "id": "W09",
+   "title": "Approved wallets: key past its expires_at → key_expired",
+   "state": {
+    "settings": {
+     "require_org": false
+    },
+    "orgs": [
+     {
+      "id": "org_ok",
+      "status": "approved"
+     },
+     {
+      "id": "org_sus",
+      "status": "suspended"
+     }
+    ],
+    "revoked_assets": [
+     "REVOKEDTOKEN"
+    ]
+   },
+   "key": {
+    "id": "key_vector0001",
+    "address": "bc1qvectorkey000000000000000000000000000000",
+    "status": "active",
+    "owner_type": "agent",
+    "org_id": null,
+    "assets": [],
+    "expires_at": "2026-11-01T00:00:00.000Z",
+    "permissions": {
+     "routes": [
+      "/api/*"
+     ],
+     "methods": [
+      "GET"
+     ],
+     "environments": [
+      "*"
+     ]
+    }
+   },
+   "address": "bc1qvectorkey000000000000000000000000000000",
+   "held": [],
+   "request": {
+    "identityOnly": true
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "key_expired"
+   },
+   "changed_in": "1.3.0",
+   "token_required": false
+  },
+  {
+   "id": "W10",
+   "title": "Approved wallets: key in a suspended organization → org_not_approved",
+   "state": {
+    "settings": {
+     "require_org": false
+    },
+    "orgs": [
+     {
+      "id": "org_ok",
+      "status": "approved"
+     },
+     {
+      "id": "org_sus",
+      "status": "suspended"
+     }
+    ],
+    "revoked_assets": [
+     "REVOKEDTOKEN"
+    ]
+   },
+   "key": {
+    "id": "key_vector0001",
+    "address": "bc1qvectorkey000000000000000000000000000000",
+    "status": "active",
+    "owner_type": "agent",
+    "org_id": "org_sus",
+    "assets": [],
+    "expires_at": null,
+    "permissions": {
+     "routes": [
+      "/api/*"
+     ],
+     "methods": [
+      "GET"
+     ],
+     "environments": [
+      "*"
+     ]
+    }
+   },
+   "address": "bc1qvectorkey000000000000000000000000000000",
+   "held": [],
+   "request": {
+    "identityOnly": true
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "org_not_approved"
+   },
+   "changed_in": "1.3.0",
+   "token_required": false
+  },
+  {
+   "id": "W11",
+   "title": "Approved wallets: require_org on and the key has no organization → org_required",
+   "state": {
+    "settings": {
+     "require_org": true
+    },
+    "orgs": [
+     {
+      "id": "org_ok",
+      "status": "approved"
+     },
+     {
+      "id": "org_sus",
+      "status": "suspended"
+     }
+    ],
+    "revoked_assets": [
+     "REVOKEDTOKEN"
+    ]
+   },
+   "key": {
+    "id": "key_vector0001",
+    "address": "bc1qvectorkey000000000000000000000000000000",
+    "status": "active",
+    "owner_type": "agent",
+    "org_id": null,
+    "assets": [],
+    "expires_at": null,
+    "permissions": {
+     "routes": [
+      "/api/*"
+     ],
+     "methods": [
+      "GET"
+     ],
+     "environments": [
+      "*"
+     ]
+    }
+   },
+   "address": "bc1qvectorkey000000000000000000000000000000",
+   "held": [],
+   "request": {
+    "identityOnly": true
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "org_required"
+   },
+   "changed_in": "1.3.0",
+   "token_required": false
+  },
+  {
+   "id": "W12",
+   "title": "Approved wallets: key.assets names another token and nothing is held → allow (per-key assets are not checked when no Token is required)",
+   "state": {
+    "settings": {
+     "require_org": false
+    },
+    "orgs": [
+     {
+      "id": "org_ok",
+      "status": "approved"
+     },
+     {
+      "id": "org_sus",
+      "status": "suspended"
+     }
+    ],
+    "revoked_assets": [
+     "REVOKEDTOKEN"
+    ]
+   },
+   "key": {
+    "id": "key_vector0001",
+    "address": "bc1qvectorkey000000000000000000000000000000",
+    "status": "active",
+    "owner_type": "agent",
+    "org_id": null,
+    "assets": [
+     "OTHERTOKEN"
+    ],
+    "expires_at": null,
+    "permissions": {
+     "routes": [
+      "/api/*"
+     ],
+     "methods": [
+      "GET"
+     ],
+     "environments": [
+      "*"
+     ]
+    }
+   },
+   "address": "bc1qvectorkey000000000000000000000000000000",
+   "held": [],
+   "request": {
+    "identityOnly": true
+   },
+   "expect": {
+    "allowed": true,
+    "reason": "ok"
+   },
+   "changed_in": "1.3.0",
+   "token_required": false
+  },
+  {
+   "id": "W13",
+   "title": "Approved wallets: holds only a token that revoked_assets lists → allow (no Token is checked)",
+   "state": {
+    "settings": {
+     "require_org": false
+    },
+    "orgs": [
+     {
+      "id": "org_ok",
+      "status": "approved"
+     },
+     {
+      "id": "org_sus",
+      "status": "suspended"
+     }
+    ],
+    "revoked_assets": [
+     "REVOKEDTOKEN"
+    ]
+   },
+   "key": {
+    "id": "key_vector0001",
+    "address": "bc1qvectorkey000000000000000000000000000000",
+    "status": "active",
+    "owner_type": "agent",
+    "org_id": null,
+    "assets": [],
+    "expires_at": null,
+    "permissions": {
+     "routes": [
+      "/api/*"
+     ],
+     "methods": [
+      "GET"
+     ],
+     "environments": [
+      "*"
+     ]
+    }
+   },
+   "address": "bc1qvectorkey000000000000000000000000000000",
+   "held": [
+    "REVOKEDTOKEN"
+   ],
+   "request": {
+    "identityOnly": true
+   },
+   "expect": {
+    "allowed": true,
+    "reason": "ok"
+   },
+   "changed_in": "1.3.0",
+   "token_required": false
+  },
+  {
+   "id": "W14",
+   "title": "Approved wallets: held is not a list → bad_input (input shape still checked)",
+   "state": {
+    "settings": {
+     "require_org": false
+    },
+    "orgs": [
+     {
+      "id": "org_ok",
+      "status": "approved"
+     },
+     {
+      "id": "org_sus",
+      "status": "suspended"
+     }
+    ],
+    "revoked_assets": [
+     "REVOKEDTOKEN"
+    ]
+   },
+   "key": {
+    "id": "key_vector0001",
+    "address": "bc1qvectorkey000000000000000000000000000000",
+    "status": "active",
+    "owner_type": "agent",
+    "org_id": null,
+    "assets": [],
+    "expires_at": null,
+    "permissions": {
+     "routes": [
+      "/api/*"
+     ],
+     "methods": [
+      "GET"
+     ],
+     "environments": [
+      "*"
+     ]
+    }
+   },
+   "address": "bc1qvectorkey000000000000000000000000000000",
+   "held": "GOODTOKEN",
+   "request": {
+    "identityOnly": true
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "bad_input"
+   },
+   "changed_in": "1.3.0",
+   "token_required": false
+  },
+  {
+   "id": "W15",
+   "title": "Approved wallets: key without permissions and a resource request → policy_invalid (identity-only for the same key is W21)",
+   "state": {
+    "settings": {
+     "require_org": false
+    },
+    "orgs": [
+     {
+      "id": "org_ok",
+      "status": "approved"
+     },
+     {
+      "id": "org_sus",
+      "status": "suspended"
+     }
+    ],
+    "revoked_assets": [
+     "REVOKEDTOKEN"
+    ]
+   },
+   "key": {
+    "id": "key_vector0001",
+    "address": "bc1qvectorkey000000000000000000000000000000",
+    "status": "active",
+    "owner_type": "agent",
+    "org_id": null,
+    "assets": [],
+    "expires_at": null
+   },
+   "address": "bc1qvectorkey000000000000000000000000000000",
+   "held": [],
+   "request": {
+    "resource": {
+     "path": "/api/reports",
+     "method": "GET"
+    }
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "policy_invalid"
+   },
+   "changed_in": "1.3.0",
+   "token_required": false
+  },
+  {
+   "id": "W16",
+   "title": "Approved wallets: malformed resource (unknown field) → bad_resource",
+   "state": {
+    "settings": {
+     "require_org": false
+    },
+    "orgs": [
+     {
+      "id": "org_ok",
+      "status": "approved"
+     },
+     {
+      "id": "org_sus",
+      "status": "suspended"
+     }
+    ],
+    "revoked_assets": [
+     "REVOKEDTOKEN"
+    ]
+   },
+   "key": {
+    "id": "key_vector0001",
+    "address": "bc1qvectorkey000000000000000000000000000000",
+    "status": "active",
+    "owner_type": "agent",
+    "org_id": null,
+    "assets": [],
+    "expires_at": null,
+    "permissions": {
+     "routes": [
+      "/api/*"
+     ],
+     "methods": [
+      "GET"
+     ],
+     "environments": [
+      "*"
+     ]
+    }
+   },
+   "address": "bc1qvectorkey000000000000000000000000000000",
+   "held": [],
+   "request": {
+    "resource": {
+     "path": "/api/reports",
+     "method": "GET",
+     "extra": 1
+    }
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "bad_resource"
+   },
+   "changed_in": "1.3.0",
+   "token_required": false
+  },
+  {
+   "id": "W17",
+   "title": "Approved wallets: path with a dot segment → bad_path",
+   "state": {
+    "settings": {
+     "require_org": false
+    },
+    "orgs": [
+     {
+      "id": "org_ok",
+      "status": "approved"
+     },
+     {
+      "id": "org_sus",
+      "status": "suspended"
+     }
+    ],
+    "revoked_assets": [
+     "REVOKEDTOKEN"
+    ]
+   },
+   "key": {
+    "id": "key_vector0001",
+    "address": "bc1qvectorkey000000000000000000000000000000",
+    "status": "active",
+    "owner_type": "agent",
+    "org_id": null,
+    "assets": [],
+    "expires_at": null,
+    "permissions": {
+     "routes": [
+      "/api/*"
+     ],
+     "methods": [
+      "GET"
+     ],
+     "environments": [
+      "*"
+     ]
+    }
+   },
+   "address": "bc1qvectorkey000000000000000000000000000000",
+   "held": [],
+   "request": {
+    "resource": {
+     "path": "/api/../admin",
+     "method": "GET"
+    }
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "bad_path"
+   },
+   "changed_in": "1.3.0",
+   "token_required": false
+  },
+  {
+   "id": "W18",
+   "title": "control: the W01 key and request WITHOUT token_required, nothing held → not_holder (absent is not relaxed)",
+   "state": {
+    "settings": {
+     "require_org": false
+    },
+    "orgs": [
+     {
+      "id": "org_ok",
+      "status": "approved"
+     },
+     {
+      "id": "org_sus",
+      "status": "suspended"
+     }
+    ],
+    "revoked_assets": [
+     "REVOKEDTOKEN"
+    ]
+   },
+   "key": {
+    "id": "key_vector0001",
+    "address": "bc1qvectorkey000000000000000000000000000000",
+    "status": "active",
+    "owner_type": "agent",
+    "org_id": null,
+    "assets": [],
+    "expires_at": null,
+    "permissions": {
+     "routes": [
+      "/api/*"
+     ],
+     "methods": [
+      "GET"
+     ],
+     "environments": [
+      "*"
+     ]
+    }
+   },
+   "address": "bc1qvectorkey000000000000000000000000000000",
+   "held": [],
+   "request": {
+    "identityOnly": true
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "not_holder"
+   },
+   "changed_in": "1.3.0"
+  },
+  {
+   "id": "W19",
+   "title": "control: token mode without token_required, nothing held → not_holder (token mode is unchanged)",
+   "state": {
+    "settings": {
+     "require_org": false
+    },
+    "orgs": [
+     {
+      "id": "org_ok",
+      "status": "approved"
+     },
+     {
+      "id": "org_sus",
+      "status": "suspended"
+     }
+    ],
+    "revoked_assets": [
+     "REVOKEDTOKEN"
+    ]
+   },
+   "key": {
+    "id": "key_vector0001",
+    "address": "bc1qvectorkey000000000000000000000000000000",
+    "status": "active",
+    "owner_type": "agent",
+    "org_id": null,
+    "assets": [],
+    "expires_at": null,
+    "permissions": {
+     "routes": [
+      "/api/*"
+     ],
+     "methods": [
+      "GET"
+     ],
+     "environments": [
+      "*"
+     ]
+    }
+   },
+   "address": "bc1qvectorkey000000000000000000000000000000",
+   "held": [],
+   "request": {
+    "identityOnly": true
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "not_holder"
+   },
+   "policy_mode": "token",
+   "changed_in": "1.3.0"
+  },
+  {
+   "id": "W20",
+   "title": "Approved wallets: the key belongs to another address → not_registered (never allows an address that is not the key’s)",
+   "state": {
+    "settings": {
+     "require_org": false
+    },
+    "orgs": [
+     {
+      "id": "org_ok",
+      "status": "approved"
+     },
+     {
+      "id": "org_sus",
+      "status": "suspended"
+     }
+    ],
+    "revoked_assets": [
+     "REVOKEDTOKEN"
+    ]
+   },
+   "key": {
+    "id": "key_vector0001",
+    "address": "bc1qvectorkey000000000000000000000000000000",
+    "status": "active",
+    "owner_type": "agent",
+    "org_id": null,
+    "assets": [],
+    "expires_at": null,
+    "permissions": {
+     "routes": [
+      "/api/*"
+     ],
+     "methods": [
+      "GET"
+     ],
+     "environments": [
+      "*"
+     ]
+    }
+   },
+   "address": "bc1qvectorother00000000000000000000000000",
+   "held": [],
+   "request": {
+    "identityOnly": true
+   },
+   "expect": {
+    "allowed": false,
+    "reason": "not_registered"
+   },
+   "changed_in": "1.3.0",
+   "token_required": false
+  },
+  {
+   "id": "W21",
+   "title": "Approved wallets: the W15 key (no permissions), identity-only → allow",
+   "state": {
+    "settings": {
+     "require_org": false
+    },
+    "orgs": [
+     {
+      "id": "org_ok",
+      "status": "approved"
+     },
+     {
+      "id": "org_sus",
+      "status": "suspended"
+     }
+    ],
+    "revoked_assets": [
+     "REVOKEDTOKEN"
+    ]
+   },
+   "key": {
+    "id": "key_vector0001",
+    "address": "bc1qvectorkey000000000000000000000000000000",
+    "status": "active",
+    "owner_type": "agent",
+    "org_id": null,
+    "assets": [],
+    "expires_at": null
+   },
+   "address": "bc1qvectorkey000000000000000000000000000000",
+   "held": [],
+   "request": {
+    "identityOnly": true
+   },
+   "expect": {
+    "allowed": true,
+    "reason": "ok"
+   },
+   "changed_in": "1.3.0",
+   "token_required": false
   }
  ]
 }

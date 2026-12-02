@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.6.0 (self-verify for Approved wallets; SDK and PHP drop-in 0.6.0)
+
+- **Approved wallets in self-verify.** The signed policy from the TOKENLOCK API now has a second version for sites in
+  Approved wallets: policy `v: 2` with `mode: "registered_keys"` and `token_required: false`. With a v2 policy the
+  held-Token step is skipped and nothing else: request shape, `held` (still a list of asset names), the policy's validity
+  window, the wallet's listing, status and expiry, its organization and, for a resource, its explicit routes, methods and
+  environments are all checked as before. Per-wallet `assets` and the policy's `revoked_assets` have no effect in that
+  mode. `evaluate()` has no option that skips the Token step; only a valid v2 policy does. Token only and Approved
+  wallets + TOKEN (policy `v: 1`) are unchanged.
+- **Validation.** A policy must be `v: 1` or `v: 2`. A v2 policy needs `mode: "registered_keys"` and `token_required`
+  exactly `false`; a v1 policy must not carry `token_required` at all. `change_seq`, when present, must be a whole
+  number ≥ 0; it is informational and never used for a decision. Anything else is `policy_invalid`.
+- **`createChallenge({ approvedWallets: true })`** (PHP `'approved_wallets' => true`) creates a challenge that names no
+  assets; its message reads `Requires: an approved wallet` (title and `Via: self-verify` unchanged), and the record and
+  result carry `approved_wallets: true`. Only the boolean `true` is accepted, and it cannot be combined with `assets` or
+  `anyName` (new code `bad_options`, 400). Without the option nothing changes (`asset_required` as before, no new field).
+- **`verifySignIn`: `holdings` is optional.** With a v2 policy the holdings provider is never called, the visitor's
+  `name` is ignored and the pass is issued with no assets (`h: []`) and the wallet's key id, with the same lifetime caps.
+  An Approved wallets challenge with no policy configured answers `policy_required`; under a policy that requires a Token
+  it answers `not_holder`. A Token sign-in with no `holdings` configured answers `lookup_failed`.
+- **`verifyLocalPass`** is unchanged: a pass issued in Approved wallets is denied (`not_holder`) once the site requires a
+  Token again, a Token pass is allowed under a v2 policy only while its wallet is active, and a pass stays bound to its
+  key id.
+- **Refresh safety.** A v2 policy that replaces a policy requiring a Token is accepted only with a strictly higher
+  `state_version` (missing counts as -1); otherwise the refresh is refused with `policy_relaxation` (502) and the stricter
+  policy stays in force. Going from v2 back to v1 is accepted. Rollback by `seq` is refused as before. The first load in
+  a new process has nothing to compare with and is accepted on its signature. PHP: the policy cache record now keeps `v`
+  (a record without it counts as v1), and a refused relaxation never falls back to the cached bundle.
+- **Size limit.** A policy whose decoded payload is over 2 MiB (2,097,152 bytes) is `policy_invalid` ("Policy bundle is
+  too large."), checked before the signature. PHP also refuses a fetched response body over 2 MiB + 64 KiB before
+  decoding it.
+- **Old versions refuse v2.** SDK 0.5.4, PHP drop-in 0.5.5 and earlier answer `policy_invalid` for a v2 policy and allow
+  nothing. Upgrade before switching a self-verify site to Approved wallets.
+- New export `MAX_POLICY_BYTES` (PHP `TOKENLOCK_SV_MAX_POLICY_BYTES`); new reason text for `policy_relaxation`.
+- Authorization contract 1.3.0 (`AUTHORIZATION-CONTRACT.md`, `docs/authorization-vectors-v1.json`): 194 vectors, adding
+  21 for Approved wallets. The vector runners build the v2 policy for vectors marked `token_required: false`.
+- TOKENLOCK does not log self-verify decisions; keep your own log of sign-in and pass-check results if you need one.
+- The PHP drop-in is **0.6.0** (`TOKENLOCK_PHP`) with the same changes, and includes the 0.5.5 TokenScan quantity
+  handling. It is not in the npm tarball.
+
 ## 0.5.4 (wallet signature compatibility; PHP drop-in 0.5.4)
 
 - **Freewallet**: signatures over the CRLF (`\r\n`) form of an LF challenge now verify in self-verify, as they already do on

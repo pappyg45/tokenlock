@@ -33,9 +33,10 @@ export function normalizeAsset(raw: string): string {
 }
 
 // ------------------------------------------------------------------ challenge message (spec §2)
-export interface ChallengeRecord { v: 1; nonce: string; site: string; assets: string[]; any_name: boolean; issued_at: string; expires_at: string; pass_ttl_s: number }
+export interface ChallengeRecord { v: 1; nonce: string; site: string; assets: string[]; any_name: boolean; issued_at: string; expires_at: string; pass_ttl_s: number; approved_wallets?: true }
 export function buildMessage(r: Pick<ChallengeRecord, 'site' | 'assets' | 'any_name' | 'nonce' | 'issued_at' | 'expires_at'>): string {
-  const req = `${r.assets.length ? r.assets.join(' or ') : ''}${r.assets.length && r.any_name ? ' or ' : ''}${r.any_name ? 'any name on Bitcoin' : ''}`;
+  // 0.6.0: a challenge with no assets and no "any name" (Approved wallets) reads "Requires: an approved wallet".
+  const req = !r.assets.length && !r.any_name ? 'an approved wallet' : `${r.assets.length ? r.assets.join(' or ') : ''}${r.assets.length && r.any_name ? ' or ' : ''}${r.any_name ? 'any name on Bitcoin' : ''}`;
   return ['Sign in with your Token', `Site: ${r.site}`, `Requires: ${req}`, 'Via: self-verify', `Nonce: ${r.nonce}`, `Issued: ${r.issued_at}`, `Expires: ${r.expires_at}`,
     'Signing proves you control this address. It moves no funds.'].join('\n');
 }
@@ -76,7 +77,11 @@ export function redisNonceStore(client: { set: (...a: any[]) => Promise<any>; ge
   };
 }
 
-export interface ChallengeOptions { site: string; assets?: string[]; anyName?: boolean; ttlSeconds?: number; passTtlSeconds?: number; store: NonceStore; now?: number }
+/**
+ * `approvedWallets: true` (0.6.0) creates a challenge for an Approved wallets site: no Token is named and the signed policy
+ * decides who may sign in. Only the boolean true is accepted, and it cannot be combined with `assets` or `anyName`.
+ */
+export interface ChallengeOptions { site: string; assets?: string[]; anyName?: boolean; approvedWallets?: boolean; ttlSeconds?: number; passTtlSeconds?: number; store: NonceStore; now?: number }
 /** The origin of a site URL (http or https only, as PHP's tokenlock_sv_site_origin), or null. */
 function siteOrigin(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
@@ -86,14 +91,20 @@ function siteOrigin(raw: unknown): string | null {
 /** Create a one-time challenge for the visitor's wallet to sign. Default lifetime 10 minutes (60 s to 30 min). */
 export async function createChallenge(o: ChallengeOptions) {
   const site = siteOrigin(o.site); if (!site) return fail('bad_site', '`site` must be your origin, e.g. https://shop.example');
-  const assets = [...new Set((o.assets || []).map(normalizeAsset))];
+  const wallets = o.approvedWallets !== undefined;
+  if (wallets) {
+    if (o.approvedWallets !== true) fail('bad_options', '`approvedWallets` must be true when given.');
+    if ((Array.isArray(o.assets) ? o.assets.length > 0 : o.assets != null) || o.anyName) fail('bad_options', '`approvedWallets` cannot be combined with `assets` or `anyName`.');
+  }
+  const assets = wallets ? [] : [...new Set((o.assets || []).map(normalizeAsset))];
   if (assets.length > 10) fail('too_many_assets', 'At most 10 assets.');
-  if (!assets.length && !o.anyName) fail('asset_required', 'Give `assets` (any one is enough) or set `anyName: true`.');
+  if (!wallets && !assets.length && !o.anyName) fail('asset_required', 'Give `assets` (any one is enough) or set `anyName: true`.');
   const ttl = Math.min(1800, Math.max(60, Math.round(o.ttlSeconds ?? 600)));
   const now = o.now ?? Date.now();
   const r: ChallengeRecord = { v: 1, nonce: randomBytes(16).toString('hex'), site, assets, any_name: !!o.anyName, issued_at: iso(now), expires_at: iso(now + ttl * 1000), pass_ttl_s: Math.min(86400, Math.max(60, Math.round(o.passTtlSeconds ?? 900))) };
+  if (wallets) r.approved_wallets = true;
   await o.store.put(r.nonce, r, now + ttl * 1000);
-  return { challenge_id: r.nonce, message: buildMessage(r), assets, any_name: r.any_name, origin: site, issued_at: r.issued_at, expires_at: r.expires_at, mode: 'self-verify' as const };
+  return { challenge_id: r.nonce, message: buildMessage(r), assets, any_name: r.any_name, origin: site, issued_at: r.issued_at, expires_at: r.expires_at, mode: 'self-verify' as const, ...(wallets ? { approved_wallets: true as const } : {}) };
 }
 
 // ------------------------------------------------------------------ holdings providers (spec §4)
@@ -203,7 +214,11 @@ export function requireAgreement(providers: HoldingsProvider[]): HoldingsProvide
 
 // ------------------------------------------------------------------ policy (spec §5)
 export interface PolicyKey { id: string; address: string; status: string; owner_type?: string; org_id?: string | null; assets?: string[]; permissions?: { routes?: string[]; methods?: string[]; environments?: string[] }; expires_at?: string | null; pass_ttl_s?: number | null }
-export interface Policy { v: 1; typ: 'tokenlock.policy'; site_id: string; seq: number; issued_at: string; expires_at: string; mode: 'token' | 'registered_keys'; assets?: string[]; any_name?: boolean; origins?: string[]; settings?: { require_org?: boolean; default_pass_ttl_s?: number; agent_pass_ttl_s?: number }; orgs: { id: string; status: string }[]; revoked_assets: string[]; keys: PolicyKey[] }
+/**
+ * v 1: Token only, or Approved wallets + TOKEN. v 2 (0.6.0): Approved wallets, mode "registered_keys" with
+ * token_required: false; the held-Token step is skipped and the key list alone decides.
+ */
+export interface Policy { v: 1 | 2; typ: 'tokenlock.policy'; site_id: string; seq: number; state_version?: number; change_seq?: number; token_required?: false; issued_at: string; expires_at: string; mode: 'token' | 'registered_keys'; assets?: string[]; any_name?: boolean; origins?: string[]; settings?: { require_org?: boolean; default_pass_ttl_s?: number; agent_pass_ttl_s?: number }; orgs: { id: string; status: string }[]; revoked_assets: string[]; keys: PolicyKey[] }
 export interface PolicyBundle { v: 1; typ: 'tokenlock.policy-bundle'; alg: 'BIP340'; kid: string; payload: string; sig: string }
 const b64url = (s: string) => { const b = s.replace(/-/g, '+').replace(/_/g, '/'); return Uint8Array.from(Buffer.from(b + '='.repeat((4 - (b.length % 4)) % 4), 'base64')); };
 const hexb = (h: string) => { if (!/^([0-9a-f]{2})+$/i.test(h)) return null; return Uint8Array.from(Buffer.from(h, 'hex')); };
@@ -213,12 +228,14 @@ export function verifyPolicyBundle(bundle: PolicyBundle, o: { publicKeys: Record
   if (!bundle || bundle.v !== 1 || bundle.alg !== 'BIP340' || typeof bundle.payload !== 'string' || typeof bundle.sig !== 'string') fail('policy_invalid', 'Not a policy bundle.', 502);
   const candidates = Array.isArray(o.publicKeys) ? o.publicKeys : [o.publicKeys[bundle.kid]].filter(Boolean);
   if (!candidates.length) fail('policy_untrusted_key', `Policy signed by unknown key ${String(bundle.kid).slice(0, 20)}.`, 502);
-  const bytes = b64url(bundle.payload); const sig = hexb(bundle.sig);
+  const bytes = b64url(bundle.payload);
+  if (bytes.length > MAX_POLICY_BYTES) fail('policy_invalid', 'Policy bundle is too large.', 502);
+  const sig = hexb(bundle.sig);
   const msg = taggedHash('TOKENLOCK/policy/v1', bytes);
   const ok = !!sig && sig.length === 64 && candidates.some((pk) => { const p = hexb(pk); try { return !!p && p.length === 32 && schnorr.verify(sig, msg, p); } catch { return false; } });
   if (!ok) fail('policy_bad_signature', 'Policy bundle signature does not verify.', 502);
   let p: Policy; try { p = JSON.parse(new TextDecoder().decode(bytes)); } catch { return fail('policy_invalid', 'Policy payload is not JSON.', 502); }
-  if (!p || typeof p !== 'object' || Array.isArray(p) || p.typ !== 'tokenlock.policy' || p.v !== 1) fail('policy_invalid', 'Unknown policy version.', 502);
+  if (!p || typeof p !== 'object' || Array.isArray(p) || p.typ !== 'tokenlock.policy' || (p.v !== 1 && p.v !== 2)) fail('policy_invalid', 'Unknown policy version.', 502);
   if (p.site_id !== o.siteId) fail('policy_wrong_site', 'Policy is for another site.', 502);
   const now = o.now ?? Date.now();
   validatePolicy(p, now, true);
@@ -230,8 +247,14 @@ export function verifyPolicyBundle(bundle: PolicyBundle, o: { publicKeys: Record
   // A hosted store loss used to produce exactly such a bundle at state_version 0 (mode token, no keys), and seq (a time)
   // alone accepted it as newer.
   if (o.previous && o.previous.mode === 'registered_keys' && p.mode !== 'registered_keys' && !(stateVersion(p) > stateVersion(o.previous))) fail('policy_downgrade', 'Policy bundle drops registered-keys mode without a newer state version.', 502);
+  // 0.6.0: a v2 policy (no Token required) replacing a policy that required one is accepted only with a strictly higher
+  // state_version (a missing one counts as -1), i.e. a newer recorded change. Going from v2 back to v1 is always accepted.
+  // There is nothing to compare on the first load (no previous policy): that bundle is accepted on its signature alone.
+  if (o.previous && o.previous.v !== 2 && p.v === 2 && !(stateVersion(p) > stateVersion(o.previous))) fail('policy_relaxation', 'Policy bundle removes the Token requirement without a newer state version.', 502);
   return p;
 }
+/** Largest decoded policy payload accepted (2 MiB). Larger bundles are policy_invalid. */
+export const MAX_POLICY_BYTES = 2 * 1024 * 1024;
 const stateVersion = (p: any): number => (Number.isSafeInteger(p?.state_version) && p.state_version >= 0 ? p.state_version : -1);
 
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/;
@@ -254,7 +277,11 @@ export function validatePolicy(p: any, now = Date.now(), signed = false): void {
   void signed;
   const bad = (why: string): never => fail('policy_invalid', 'Policy is malformed: ' + why + '.', 502);
   if (!p || typeof p !== 'object' || Array.isArray(p)) bad('not an object');
-  if (p.v !== 1 || p.typ !== 'tokenlock.policy') bad('unknown version');
+  if ((p.v !== 1 && p.v !== 2) || p.typ !== 'tokenlock.policy') bad('unknown version');
+  // 0.6.0: v 2 is Approved wallets (mode registered_keys, token_required exactly false). A v 1 policy never carries
+  // token_required, so a v 1 policy cannot switch the Token step off.
+  if (p.v === 1 && own(p, 'token_required')) bad('token_required is only valid in a v2 policy');
+  if (p.v === 2 && (p.mode !== 'registered_keys' || p.token_required !== false)) bad('a v2 policy needs mode "registered_keys" and token_required false');
   if (typeof p.site_id !== 'string' || !p.site_id) bad('site_id');
   if (!Number.isSafeInteger(p.seq) || p.seq < 0) bad('seq must be a whole number >= 0');
   const iss = isoMs(p.issued_at), exp = isoMs(p.expires_at);
@@ -271,6 +298,8 @@ export function validatePolicy(p: any, now = Date.now(), signed = false): void {
   if (p.any_name !== undefined && typeof p.any_name !== 'boolean') bad('any_name');
   if (p.settings !== undefined && (!p.settings || typeof p.settings !== 'object' || Array.isArray(p.settings))) bad('settings');
   if (p.state_version !== undefined && !(Number.isSafeInteger(p.state_version) && p.state_version >= 0)) bad('state_version must be a whole number >= 0');
+  // change_seq (0.6.0) is informational only and never used for a decision; it is shape-checked like seq.
+  if (p.change_seq !== undefined && !(Number.isSafeInteger(p.change_seq) && p.change_seq >= 0)) bad('change_seq must be a whole number >= 0');
   if (!Array.isArray(p.keys)) bad('keys must be a list');
   for (const k of p.keys) {
     if (!k || typeof k !== 'object' || Array.isArray(k)) bad('key');
@@ -421,7 +450,9 @@ export function evaluate(policy: Policy, o: { address: string; held: string[]; r
   if (key.expires_at != null && key.expires_at !== '') { const e = isoMs(key.expires_at); if (e === null || e <= now) return no('key_expired'); }
   if (key.org_id) { const org = (policy.orgs || []).find((x) => x.id === key.org_id); if (!org || org.status !== 'approved') return no('org_not_approved'); }
   else if (policy.settings?.require_org) return no('org_required');
-  { const ok = held.filter((a) => !revoked.includes(a) && (!key.assets?.length || key.assets.includes(a))); if (!ok.length) return no(held.length ? 'entitlement_revoked' : 'not_holder'); }
+  // 0.6.0: a validated v2 policy (Approved wallets) skips only this step: no Token is required, so revoked_assets and
+  // key.assets have no effect. Every other check above and below still runs.
+  if (policy.v !== 2) { const ok = held.filter((a) => !revoked.includes(a) && (!key.assets?.length || key.assets.includes(a))); if (!ok.length) return no(held.length ? 'entitlement_revoked' : 'not_holder'); }
   if (r) {
     // 0.4.5: a grant must be explicit. permissions missing, null or not an object, or routes / methods missing, null or not
     // a list of strings: the key is refused (policy_invalid). 0.4.4 read a missing or null routes / methods as ['*'], so a
@@ -452,8 +483,11 @@ const REASONS: Record<string, string> = {
   policy_expired: 'Access policy is out of date. Try again in a minute.', policy_invalid: 'Access policy is malformed, so access is denied. Fix the policy.', policy_unavailable: 'Access policy is unavailable. Try again in a minute.',
   policy_required: 'No route policy applies: a resource (path, method or environment) was given but there is no policy, or the policy has no route rules (token mode), so it cannot be explicitly permitted. Use a registered-keys policy that grants the route, or, for an identity-only check, pass { identityOnly: true } instead of a resource.',
   bad_secret: '`passSecret` must be a string of at least 32 characters.', bad_input: 'Malformed input: held must be a list of asset names.',
+  policy_relaxation: 'An access policy update removes the Token requirement without a newer state version, so it was refused.',
 };
-export interface SelfVerifyConfig { store: NonceStore; holdings: HoldingsProvider; passSecret: string; policy?: PolicySource; clockSkewSeconds?: number }
+const WALLETS_NEED_POLICY = 'This sign-in is for approved wallets, and no access policy is configured to list them.';
+/** `holdings` is optional since 0.6.0: an Approved wallets (v2) policy never reads holdings. A Token sign-in without it is lookup_failed. */
+export interface SelfVerifyConfig { store: NonceStore; holdings?: HoldingsProvider; passSecret: string; policy?: PolicySource; clockSkewSeconds?: number }
 /** Verify a sign-in with no call to our API (except providers/policy you chose). Fails closed on any lookup error. */
 export async function verifySignIn(input: { challenge_id: string; address: string; signature: string; name?: string }, cfg: SelfVerifyConfig, now = Date.now()): Promise<SignInResult> {
   const cid = String(input?.challenge_id || '');
@@ -469,8 +503,24 @@ export async function verifySignIn(input: { challenge_id: string; address: strin
     const f = signatureFormatProblem(address, String(input.signature || ''));
     return out('bad_signature', f ? { address, signature_format: f, reason: `Unsupported signature format: ${FORMAT_PROBLEMS[f]}` } : { address });
   }
+  // 0.6.0: an Approved wallets challenge needs a policy that lists the wallets.
+  if (rec.approved_wallets === true && !cfg.policy) return out('policy_required', { address, reason: WALLETS_NEED_POLICY });
   let policy: Policy | null = null;
   if (cfg.policy) { try { policy = await cfg.policy.get(); } catch (e: any) { return out(e?.code === 'policy_expired' || e?.code === 'policy_invalid' ? e.code : 'policy_unavailable', { address }); } }
+  // 0.6.0: a v2 policy (Approved wallets) decides on its key list alone: holdings are never read, the challenge's assets
+  // and name are ignored and the pass carries no assets. The policy is validated before anything relies on v 2.
+  if (policy && (policy as any).v === 2) {
+    try { validatePolicy(policy, now); } catch (e: any) { return out(e?.code === 'policy_expired' ? 'policy_expired' : 'policy_invalid', { address }); }
+    const ev = evaluate(policy, { address, held: [], identityOnly: true, now });
+    if (!ev.allowed) return out(ev.reason, { address, assets_held: [] });
+    if (!ev.key || typeof ev.key.id !== 'string' || !ev.key.id) return out('not_registered', { address, assets_held: [] });
+    const ttl = passTtl(rec.pass_ttl_s, ev.key, policy, now);
+    const exp = now + ttl * 1000;
+    const pass = issuePass({ sub: address, h: [], k: ev.key.id, n: cid, s: rec.site, i: now, e: exp }, cfg.passSecret);
+    return out('ok', { address, assets_held: [], pass, expires_at: iso(exp), key_id: ev.key.id });
+  }
+  // An Approved wallets challenge under a policy that requires a Token: there is no Token to check.
+  if (rec.approved_wallets === true) return out('not_holder', { address, assets_held: [] });
   const want = [...rec.assets];
   // 0.5.0 RC6 (S1, option A): "any name on Bitcoin" means a registered name (4-12 letters A-Z, not starting with A) that
   // this address OWNS, as on hosted sign-in. RC5 accepted any asset name (numeric A… assets included, which anyone can issue
@@ -482,6 +532,7 @@ export async function verifySignIn(input: { challenge_id: string; address: strin
     else { const n = typeof input.name === 'string' ? asciiUpper(asciiTrim(input.name)) : ''; if (!NAMED.test(n)) return out('bad_name', { address }); anyName = n; if (!want.includes(n)) want.push(n); }
   }
   let h: Record<string, Holding>;
+  if (!cfg.holdings) return out('lookup_failed', { address });
   try { h = await cfg.holdings.holdings(address, want); } catch (e: any) { return out(e?.code === 'lookup_disagreement' ? 'lookup_disagreement' : 'lookup_failed', { address }); }
   // The site's listed assets count with any positive balance; the "any name" only when owned.
   const held = want.filter((a) => h?.[a]?.held === true && (rec.assets.includes(a) || (a === anyName && h[a].how === 'owner')));
@@ -490,11 +541,19 @@ export async function verifySignIn(input: { challenge_id: string; address: strin
   if (policy) {
     const ev = evaluate(policy, { address, held, identityOnly: true, now });
     if (!ev.allowed) return out(ev.reason, { address, assets_held: held });
-    if (ev.key) { keyId = ev.key.id; const kt = ev.key.pass_ttl_s || (ev.key.owner_type === 'agent' ? policy.settings?.agent_pass_ttl_s : policy.settings?.default_pass_ttl_s); if (kt) ttl = Math.min(ttl, kt); if (ev.key.expires_at) ttl = Math.min(ttl, Math.max(60, Math.floor((Date.parse(ev.key.expires_at) - now) / 1000))); }
+    if (ev.key) { keyId = ev.key.id; ttl = passTtl(ttl, ev.key, policy, now); }
   }
   const exp = now + ttl * 1000;
   const pass = issuePass({ sub: address, h: held, k: keyId, n: cid, s: rec.site, i: now, e: exp }, cfg.passSecret);
   return out('ok', { address, assets_held: held, pass, expires_at: iso(exp), key_id: keyId });
+}
+
+/** Pass lifetime: the challenge's, capped by the key's (or the policy default for its owner type) and the key's expiry. */
+function passTtl(ttl: number, key: PolicyKey, policy: Policy, now: number): number {
+  const kt = key.pass_ttl_s || (key.owner_type === 'agent' ? policy.settings?.agent_pass_ttl_s : policy.settings?.default_pass_ttl_s);
+  if (kt) ttl = Math.min(ttl, kt);
+  if (key.expires_at) ttl = Math.min(ttl, Math.max(60, Math.floor((Date.parse(key.expires_at) - now) / 1000)));
+  return ttl;
 }
 
 // local pass: tl3.<base64url(json)>.<base64url(hmac-sha256)>, keyed by YOUR secret (never ours)

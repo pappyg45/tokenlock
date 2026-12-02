@@ -22,8 +22,12 @@ const ms = (iso) => Date.parse(iso);
 
 export function nodeDecide(x) {
   const now = ms(x.now);
-  const policy = { v: 1, typ: 'tokenlock.policy', site_id: 'site_vectors', seq: 1, issued_at: new Date(now - 60e3).toISOString(), expires_at: new Date(now + 3600e3).toISOString(),
-    mode: x.policy_mode === 'token' ? 'token' : 'registered_keys', settings: x.state.settings, orgs: x.state.orgs, revoked_assets: x.state.revoked_assets, keys: x.key === undefined ? [] : [x.key] };
+  const policy = x.token_required === false
+    // contract 1.3.0 how_to_run: a vector with token_required:false runs against the Approved wallets (v2) policy
+    ? { v: 2, typ: 'tokenlock.policy', site_id: 'site_vectors', seq: 1, state_version: 1, change_seq: 1, issued_at: new Date(now - 60e3).toISOString(), expires_at: new Date(now + 3600e3).toISOString(),
+      mode: 'registered_keys', token_required: false, settings: x.state.settings, orgs: x.state.orgs, revoked_assets: x.state.revoked_assets, keys: x.key == null ? [] : [x.key] }
+    : { v: 1, typ: 'tokenlock.policy', site_id: 'site_vectors', seq: 1, issued_at: new Date(now - 60e3).toISOString(), expires_at: new Date(now + 3600e3).toISOString(),
+      mode: x.policy_mode === 'token' ? 'token' : 'registered_keys', settings: x.state.settings, orgs: x.state.orgs, revoked_assets: x.state.revoked_assets, keys: x.key === undefined ? [] : [x.key] };
   const r = SV.evaluate(policy, { address: x.address, held: x.held, ...x.request, now });
   return { allowed: r.allowed === true, reason: r.reason };
 }
