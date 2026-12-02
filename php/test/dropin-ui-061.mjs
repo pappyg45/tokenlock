@@ -216,7 +216,7 @@ try {
     assert.equal(r.status, 403, 'bad signature'); assert.deepEqual(setCookies(r), []);
     c = await challenge();
     r = await verify({ challenge_id: c.challenge_id, address: stranger.address, signature: signed(stranger, c.message) });
-    assert.equal(r.status, 403, 'not on the list'); assert.equal((await r.json()).code, v2 ? 'not_registered' : 'not_registered'); assert.deepEqual(setCookies(r), []);
+    assert.equal(r.status, 403, 'not on the list'); assert.equal((await r.json()).code, v2 ? 'not_registered' : 'not_holder'); assert.deepEqual(setCookies(r), []);
     if (!v2) {
       held.delete(listed.address);
       c = await challenge();
