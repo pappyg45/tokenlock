@@ -8,9 +8,18 @@ This drop-in works on PHP 7.4 or newer (shared hosting and cPanel are fine). It 
 
 Which tokens unlock the site is set in your [TOKENLOCK dashboard](https://tokenlock.ai/dashboard), not in this code.
 
-## Upgrading to 0.6.0 (current)
+## Upgrading to 0.6.1 (current)
 
-Current release: **0.6.0** (SDK and PHP drop-in 0.6.0). Self-verify works in all three access modes: Token only,
+Current release: **0.6.1** (SDK and PHP drop-in 0.6.1). The drop-in has its own sign-in UI for every access mode: the card,
+the wallet modal and the granted page, in the same style as before. `signin.php` no longer loads `gate.js` from another
+site: the modal is `tokenlock/signin.js`. Token only sites need no change (same `site_key` + `secret_key`, the same hosted
+Token check, the same copy). Approved wallets and Approved wallets + TOKEN sites can now sign in on their own server: add
+a `'self_verify'` block to `config.php`. Upload every file in `tokenlock/` and `holders/index.php` (keep your
+`config.php`). See [Sign-in UI for every access mode](#sign-in-ui-for-every-access-mode-061) below.
+
+## Upgrading to 0.6.0
+
+0.6.0 (SDK and PHP drop-in 0.6.0): self-verify works in all three access modes: Token only,
 Approved wallets + TOKEN and Approved wallets. In Approved wallets no Token is checked: `tokenlock/self-verify.php` checks
 the wallet signature and the signed list of approved wallets from the TOKENLOCK API (Enterprise or a pilot), and every
 other check still runs. New: `tokenlock_sv_create_challenge(array('approved_wallets' => true, …))`, and `'holdings'` is
@@ -182,13 +191,19 @@ public_html/
     config.sample.php     (copy this to config.php)
     config.php            (you create this — not in the zip)
     .htaccess             (blocks web access to keys and the cache)
-    signin.php
+    signin.php            (sign-in page; the card copy follows your access mode)
+    signin.js             (0.6.1: the wallet modal, served from your site)
+    signin-ui.php         (0.6.1: sign-in UI library; blocked from the web)
+    challenge.php         (0.6.1: Approved wallets sign-in only)
+    verify.php            (0.6.1: Approved wallets sign-in only)
     session.php
     signout.php
+    self-verify.php, btcsig.php (self-verify library; blocked)
     page.css
     cache/                (optional local cache; already blocked)
   holders/
     index.php             (example locked page)
+    content.php           (optional, you create it: content or a video shown after sign-in)
 ```
 
 The example locked page is `/holders/`. Your public homepage is not changed.
@@ -356,6 +371,74 @@ Settings go in `config.php`:
   list until you fix it or use the kill switch (0.4.2).
 - **What gets blocked:** paths are matched in canonical form, as in `tokenlock_require()`, so `/MEMBERS`, `//members` and
   `/x/../members` are all protected. A malformed or ambiguous path (`%2f`, `;`, `.` or `..` segments, …) gets 400 before your app runs if any reading of it could reach a protected path (so `/members/..` and `/x/%2e%2e/members` are refused). Malformed paths that can't reach a protected path are left to your app, so the early block never breaks the rest of your site.
+
+## Sign-in UI for every access mode (0.6.1)
+
+`tokenlock/signin.php` shows the same card in every mode, opens the wallet modal from `tokenlock/signin.js` (XCP Wallet is
+shown as "Bitcoin wallet", then Unisat, Xverse, Leather and Horizon Wallet; a wallet that is not installed is shown as
+"not detected"), submits as soon as the wallet returns a signature, and offers "Paste a signature instead" for any wallet
+with "Sign message" (Sparrow, Electrum, Bitcoin Core). The mode is decided on the server, never by the browser:
+
+| Mode | When | Sign-in |
+|---|---|---|
+| Token only | no `'self_verify'` block (default), or the signed policy is in token mode | the hosted Token check (`/api/v1/gate/challenge` and `/api/v1/gate/signin` on `api_base`), then `session.php` checks the pass with your secret key; `tokenlock_require()` as before |
+| Approved wallets | signed policy v 2 (`registered_keys`, `token_required: false`) | on your server: `challenge.php`, `verify.php` (self-verify, the list decides) |
+| Approved wallets + TOKEN | signed policy v 1 in `registered_keys` | on your server: a Token challenge for the policy's Token; the wallet must be on the list **and** hold the Token |
+
+Everything fails closed: when the signed policy is missing, expired or invalid, when PHP has no GMP extension, or when a
+check cannot be done, the sign-in page shows no button (503), `challenge.php` and `verify.php` answer 503, no cookie is
+set and no granted content is shown. `verify.php` sets the pass cookie only when the result is valid and has a pass.
+
+To sign Approved wallets in on your server, add to `config.php` (needs the GMP extension and the signed access list from
+the TOKENLOCK API, Enterprise or a pilot):
+
+```php
+'self_verify' => array(
+    'site_id' => 'site_…',
+    'public_keys' => array('kid_…' => '…64 hex characters…'),  // the policy signing key(s) to trust (pinned)
+    'pass_secret' => '…a long random string, 32+ characters, used only by this site…',
+    // 'holdings' => 'tokenlock',  // Approved wallets + TOKEN: 'tokenlock' (default) or 'tokenscan'
+    // 'pass_ttl_seconds' => 900,
+),
+```
+
+Unknown keys in that block are refused like every other option. The pass is a local pass (it starts with `tl3.`), signed
+with `pass_secret`; the hosted `tokenlock_require()` does not accept it. To lock another page in any mode, use:
+
+```php
+<?php
+require_once $_SERVER['DOCUMENT_ROOT'] . '/tokenlock/signin-ui.php';
+$visitor = tokenlock_ui_require(); // Token only: tokenlock_require(); Approved wallets: the local pass for this path
+```
+
+### Granted page: content or a video
+
+`holders/index.php` shows the check mark, "You’re in", the lead for your mode, "Signed in as" and the address, "Access:
+Approved wallet" in the Approved wallets modes, "Held: …" when a Token was held, and "Sign out". To show your own
+content after the lead, create `holders/content.php`; it is included only after the access check, between the lead and
+"Signed in as". Without it the page shows only the lines above. A `<video>` (or `<iframe>`) there gets a rounded frame with an orange
+border and the card widens to 720px.
+
+Serve a gated video through PHP, never as a public file: keep the file **outside the web root**, and check the **same**
+pass as the page. Every refusal must be JSON (401 signed out, 403 not allowed, 503 unavailable), never a redirect, so a
+video player cannot follow it to the sign-in page:
+
+```php
+<?php // holders/video.php (example; the file path is yours)
+require_once dirname(__DIR__) . '/tokenlock/signin-ui.php';
+tokenlock_ui_require_json();                      // JSON 401/403/503 unless the same pass is valid for this path
+$file = dirname($_SERVER['DOCUMENT_ROOT']) . '/private-media/intro.mp4'; // outside the web root
+if (!is_file($file)) { http_response_code(404); exit; }
+header('Content-Type: video/mp4');
+header('Content-Length: ' . filesize($file));
+header('Cache-Control: private, no-store');
+header('X-Content-Type-Options: nosniff');
+readfile($file);
+```
+
+and in `holders/content.php`: `<video controls playsinline preload="metadata" src="/holders/video.php"></video>`.
+(For seeking in long videos, add HTTP range support or let your web server send the file after the same check.)
+In the Approved wallets modes, the key's routes must include the video path (for example `/holders/*`).
 
 ## Self-verify (0.3.0, preview, Enterprise)
 

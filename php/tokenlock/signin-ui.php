@@ -1,0 +1,520 @@
+<?php
+/**
+ * TOKENLOCK PHP drop-in 0.6.1: sign-in UI for every access mode (Token only, Approved wallets, Approved wallets + TOKEN).
+ *
+ * The access mode is decided here, on the server, and never from anything the browser sends:
+ *   - no 'self_verify' block in config.php, or a signed policy in token mode → Token only (the hosted sign-in, unchanged);
+ *   - a signed policy v 2 (mode registered_keys, token_required false)      → Approved wallets (local self-verify);
+ *   - a signed policy v 1 in mode registered_keys                          → Approved wallets + TOKEN (local self-verify,
+ *     the wallet must be on the list and hold the Token).
+ * Anything else (no GMP, policy missing, expired or invalid) fails closed: no sign-in, no pass, no granted content.
+ *
+ * This file is a library (blocked from the web by .htaccess). The endpoints are signin.php, challenge.php, verify.php
+ * and the granted example ../holders/index.php. The browser UI is signin.js (served from this folder).
+ * PHP 7.4 or later.
+ */
+require_once dirname(__FILE__) . '/tokenlock.php';
+
+define('TOKENLOCK_UI_MODE_TOKEN', 'token');
+define('TOKENLOCK_UI_MODE_WALLETS', 'wallets');
+define('TOKENLOCK_UI_MODE_WALLETS_TOKEN', 'wallets_token');
+
+/** The exact copy for each mode (cards, modal, granted page). HTML-escape on output. */
+function tokenlock_ui_copy($mode)
+{
+    if ($mode === TOKENLOCK_UI_MODE_WALLETS) {
+        return array(
+            'title' => 'Sign in with your wallet',
+            'heading' => 'Approved wallets only',
+            'lead' => "Sign in with your wallet to continue. Only approved wallets get in \xE2\x80\x94 nothing is paid or sent.",
+            'button' => 'Sign in with your wallet',
+            'note' => 'A pass proves you controlled an approved wallet when you signed in. It does not prove who you are.',
+            'modal_title' => 'Sign in with your wallet',
+            'modal_body' => 'This page is for approved wallets. Sign a one-time message with your approved wallet.',
+            'granted_lead' => 'This page is only shown after we check your wallet is approved.',
+            'access_line' => true,
+            'held_line' => false,
+        );
+    }
+    if ($mode === TOKENLOCK_UI_MODE_WALLETS_TOKEN) {
+        return array(
+            'title' => 'Sign in with your wallet',
+            'heading' => 'Approved wallets only',
+            'lead' => "Sign in with your wallet to continue. Only approved wallets that also hold the Token get in \xE2\x80\x94 nothing is paid or sent.",
+            'button' => 'Sign in with your wallet',
+            'note' => 'A pass proves you controlled an approved wallet and held a Token on Bitcoin when you signed in. It does not prove who you are.',
+            'modal_title' => 'Sign in with your wallet',
+            'modal_body' => 'This page is for approved wallets that hold the Token. Sign a one-time message with your approved wallet.',
+            'granted_lead' => 'This page is only shown after we check your wallet is approved and we do the Token check.',
+            'access_line' => true,
+            'held_line' => true,
+        );
+    }
+    // Token only: the wording of the 0.5.3 / 0.6.0 drop-in, unchanged.
+    return array(
+        'title' => 'Sign in with your Token',
+        'heading' => 'Holders only',
+        'lead' => "Sign in with your Token to continue. We do the Token check \xE2\x80\x94 nothing is paid or sent.",
+        'button' => 'Sign in with your Token',
+        'note' => 'A pass proves you held a token on Bitcoin when you signed in. It does not prove who you are.',
+        'modal_title' => 'Sign in with your Token',
+        'modal_body' => null, // built in signin.js from the challenge: "This page is for holders of {ASSET}. …"
+        'granted_lead' => 'This page is only shown after we do the Token check.',
+        'access_line' => false,
+        'held_line' => true,
+    );
+}
+
+/** The 'self_verify' block of config.php, or null when the site has none (Token only through the hosted sign-in). */
+function tokenlock_ui_self_verify_cfg()
+{
+    $cfg = tokenlock_config();
+    $sv = isset($cfg['self_verify']) ? $cfg['self_verify'] : array();
+    return (is_array($sv) && $sv) ? $sv : null;
+}
+
+/** Load self-verify.php (only sites with a 'self_verify' block ever need it). */
+function tokenlock_ui_load_self_verify()
+{
+    require_once dirname(__FILE__) . '/self-verify.php';
+}
+
+/** Signed policy source for this request (memoized). */
+function tokenlock_ui_policy_source()
+{
+    static $src = null;
+    if ($src !== null) {
+        return $src;
+    }
+    tokenlock_ui_load_self_verify();
+    $cfg = tokenlock_config();
+    $sv = tokenlock_ui_self_verify_cfg();
+    $o = array(
+        'site_id' => $sv['site_id'],
+        'secret_key' => $cfg['secret_key'],
+        'public_keys' => $sv['public_keys'],
+        'cache_dir' => $cfg['cache_dir'],
+        'api' => $cfg['api_base'],
+        'timeout_ms' => 1000 * (int) (isset($cfg['timeout_seconds']) ? $cfg['timeout_seconds'] : 8),
+    );
+    foreach (array('refresh_seconds', 'ttl_seconds') as $k) {
+        if (isset($sv[$k])) {
+            $o[$k] = (int) $sv[$k];
+        }
+    }
+    $policySource = tokenlock_sv_signed_policy($o);
+    // One fetch per request at most: every check in this request sees the same policy (or the same error).
+    $memo = null;
+    $src = function () use ($policySource, &$memo) {
+        if ($memo === null) {
+            try {
+                $memo = array(call_user_func($policySource), null);
+            } catch (Throwable $e) {
+                $memo = array(null, $e);
+            }
+        }
+        if ($memo[1] !== null) {
+            throw $memo[1];
+        }
+        return $memo[0];
+    };
+    return $src;
+}
+
+/**
+ * The access mode, decided on the server. Returns array('mode' => token|wallets|wallets_token|null, 'policy' => array|null,
+ * 'error' => null|code). 'mode' is null (and 'error' set) whenever the mode cannot be established: callers must deny.
+ */
+function tokenlock_ui_mode()
+{
+    static $memo = null;
+    if ($memo !== null) {
+        return $memo;
+    }
+    if (tokenlock_ui_self_verify_cfg() === null) {
+        return $memo = array('mode' => TOKENLOCK_UI_MODE_TOKEN, 'policy' => null, 'error' => null);
+    }
+    $bad = tokenlock_config_problem();
+    if ($bad !== null) {
+        error_log('[TOKENLOCK] configuration error, sign-in refused: ' . $bad);
+        return $memo = array('mode' => null, 'policy' => null, 'error' => 'bad_config');
+    }
+    if (!extension_loaded('gmp')) {
+        // Self-verify checks BIP-340 and wallet signatures with GMP. Without it nothing can be verified: deny.
+        error_log('[TOKENLOCK] self-verify needs the PHP GMP extension; sign-in refused.');
+        return $memo = array('mode' => null, 'policy' => null, 'error' => 'gmp_missing');
+    }
+    tokenlock_ui_load_self_verify(); // before any tokenlock_sv_* call (PHP resolves a function before its arguments)
+    $source = tokenlock_ui_policy_source();
+    list($p, $err) = tokenlock_sv_policy_get($source);
+    if ($err !== null || !is_array($p)) {
+        return $memo = array('mode' => null, 'policy' => null, 'error' => $err !== null ? $err : 'policy_unavailable');
+    }
+    $v = isset($p['v']) ? $p['v'] : null;
+    $mode = isset($p['mode']) ? $p['mode'] : null;
+    if ($mode === 'token' && !array_key_exists('token_required', $p)) {
+        return $memo = array('mode' => TOKENLOCK_UI_MODE_TOKEN, 'policy' => $p, 'error' => null);
+    }
+    if ($v === 2 && $mode === 'registered_keys' && array_key_exists('token_required', $p) && $p['token_required'] === false) {
+        return $memo = array('mode' => TOKENLOCK_UI_MODE_WALLETS, 'policy' => $p, 'error' => null);
+    }
+    if ($v === 1 && $mode === 'registered_keys' && !array_key_exists('token_required', $p)) {
+        return $memo = array('mode' => TOKENLOCK_UI_MODE_WALLETS_TOKEN, 'policy' => $p, 'error' => null);
+    }
+    return $memo = array('mode' => null, 'policy' => null, 'error' => 'policy_invalid');
+}
+
+/** Approved wallets + TOKEN: what the challenge asks for (the policy's assets / any_name, else config 'assets'). */
+function tokenlock_ui_token_requirement($policy)
+{
+    $sv = tokenlock_ui_self_verify_cfg();
+    $assets = (isset($policy['assets']) && is_array($policy['assets'])) ? array_values($policy['assets']) : array();
+    $any = !empty($policy['any_name']) && $policy['any_name'] === true;
+    if (!$assets && !$any && isset($sv['assets']) && is_array($sv['assets'])) {
+        $assets = array_values($sv['assets']);
+    }
+    return array($assets, $any);
+}
+
+/** Holdings provider for Approved wallets + TOKEN ('holdings' => 'tokenlock' (default) or 'tokenscan'). */
+function tokenlock_ui_holdings()
+{
+    $cfg = tokenlock_config();
+    $sv = tokenlock_ui_self_verify_cfg();
+    $which = isset($sv['holdings']) ? $sv['holdings'] : 'tokenlock';
+    $o = array('timeout_ms' => 1000 * (int) (isset($cfg['timeout_seconds']) ? $cfg['timeout_seconds'] : 8));
+    if ($which === 'tokenscan') {
+        return tokenlock_sv_tokenscan_provider($o);
+    }
+    $o['api'] = $cfg['api_base'];
+    return tokenlock_sv_tokenlock_provider($o);
+}
+
+/** One-time challenges live on disk next to the verification cache (never under the web root unless you put it there). */
+function tokenlock_ui_store()
+{
+    $cfg = tokenlock_config();
+    return tokenlock_sv_file_store(rtrim($cfg['cache_dir'], '/\\') . '/tokenlock_nonces');
+}
+
+/** Same-site check for the JSON endpoints: a browser Origin header, when present, must be this site. */
+function tokenlock_ui_check_origin()
+{
+    $origin = isset($_SERVER['HTTP_ORIGIN']) ? (string) $_SERVER['HTTP_ORIGIN'] : '';
+    if ($origin !== '' && $origin !== tokenlock_self_origin()) {
+        tokenlock_send_json(403, array('ok' => false, 'code' => 'bad_origin', 'error' => 'Wrong site.'));
+    }
+}
+
+/** JSON answer when the mode cannot be used for a local sign-in (Token only uses the hosted sign-in). */
+function tokenlock_ui_refuse_mode($m)
+{
+    if ($m['mode'] === TOKENLOCK_UI_MODE_TOKEN) {
+        tokenlock_send_json(409, array('ok' => false, 'code' => 'hosted_sign_in', 'error' => 'This site signs in with the hosted Token check.'));
+    }
+    tokenlock_headers_retry();
+    tokenlock_send_json($m['error'] === 'bad_config' ? 500 : 503, array('ok' => false, 'code' => $m['error'] ? $m['error'] : 'unavailable', 'error' => 'Sign-in is not available right now. Try again in a minute.'));
+}
+
+/** Retry-After on a temporary refusal. Returns true when the header could be sent. */
+function tokenlock_headers_retry()
+{
+    if (headers_sent()) {
+        return false;
+    }
+    header('Retry-After: 15');
+    return true;
+}
+
+/** challenge.php: a one-time challenge for a local (self-verify) sign-in. JSON. */
+function tokenlock_ui_handle_challenge()
+{
+    $method = isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET';
+    if ($method !== 'GET' && $method !== 'POST') {
+        tokenlock_send_json(405, array('ok' => false, 'code' => 'method', 'error' => 'GET or POST only.'));
+    }
+    tokenlock_ui_check_origin();
+    $m = tokenlock_ui_mode();
+    if ($m['mode'] !== TOKENLOCK_UI_MODE_WALLETS && $m['mode'] !== TOKENLOCK_UI_MODE_WALLETS_TOKEN) {
+        tokenlock_ui_refuse_mode($m);
+    }
+    $sv = tokenlock_ui_self_verify_cfg();
+    $o = array('site' => tokenlock_self_origin(), 'store' => tokenlock_ui_store());
+    if (isset($sv['pass_ttl_seconds'])) {
+        $o['pass_ttl_seconds'] = (int) $sv['pass_ttl_seconds'];
+    }
+    if ($m['mode'] === TOKENLOCK_UI_MODE_WALLETS) {
+        $o['approved_wallets'] = true;
+    } else {
+        // Approved wallets + TOKEN: a Token challenge. approved_wallets is never combined with assets (bad_options).
+        list($assets, $any) = tokenlock_ui_token_requirement($m['policy']);
+        if (!$assets && !$any) {
+            error_log('[TOKENLOCK] Approved wallets + TOKEN: the policy names no Token and config has no self_verify assets; sign-in refused.');
+            tokenlock_send_json(503, array('ok' => false, 'code' => 'asset_required', 'error' => 'Sign-in is not available right now. Try again in a minute.'));
+        }
+        $o['assets'] = $assets;
+        $o['any_name'] = $any;
+    }
+    try {
+        $c = tokenlock_sv_create_challenge($o);
+    } catch (TokenlockSelfVerifyError $e) {
+        tokenlock_send_json($e->status >= 500 ? 503 : 500, array('ok' => false, 'code' => $e->tlcode, 'error' => 'Sign-in is not available right now. Try again in a minute.'));
+    } catch (Throwable $e) {
+        tokenlock_send_json(503, array('ok' => false, 'code' => 'unavailable', 'error' => 'Sign-in is not available right now. Try again in a minute.'));
+    }
+    tokenlock_send_json(200, array(
+        'ok' => true,
+        'challenge_id' => $c['challenge_id'],
+        'message' => $c['message'],
+        'assets' => $c['assets'],
+        'any_name' => $c['any_name'],
+        'expires_at' => $c['expires_at'],
+    ));
+}
+
+/** The sign-in input from a JSON body or a form POST; null when a JSON body is unreadable. */
+function tokenlock_ui_read_input($isJson)
+{
+    $src = $_POST;
+    if ($isJson) {
+        $raw = file_get_contents('php://input', false, null, 0, 65536);
+        $src = json_decode((string) $raw, true);
+        if (!is_array($src)) {
+            return null;
+        }
+    }
+    $in = array();
+    foreach (array('challenge_id', 'address', 'signature', 'name', 'next') as $k) {
+        $in[$k] = (isset($src[$k]) && is_string($src[$k])) ? $src[$k] : '';
+    }
+    return $in;
+}
+
+/** verify.php: check the signed challenge and, only when the result is valid and has a pass, set the pass cookie. */
+function tokenlock_ui_handle_verify()
+{
+    if (!isset($_SERVER['REQUEST_METHOD']) || $_SERVER['REQUEST_METHOD'] !== 'POST') {
+        tokenlock_send_json(405, array('ok' => false, 'code' => 'method', 'error' => 'POST only.'));
+    }
+    tokenlock_ui_check_origin();
+    $ctype = isset($_SERVER['CONTENT_TYPE']) ? (string) $_SERVER['CONTENT_TYPE'] : (isset($_SERVER['HTTP_CONTENT_TYPE']) ? (string) $_SERVER['HTTP_CONTENT_TYPE'] : '');
+    $isJson = stripos($ctype, 'application/json') !== false;
+    $accept = isset($_SERVER['HTTP_ACCEPT']) ? (string) $_SERVER['HTTP_ACCEPT'] : '';
+    $wantsJson = $isJson || strpos($accept, 'application/json') !== false;
+    $in = tokenlock_ui_read_input($isJson);
+    if ($in === null) {
+        tokenlock_send_json(400, array('ok' => false, 'code' => 'bad_request', 'error' => 'JSON body required.'));
+    }
+    if ($in['challenge_id'] === '' || $in['address'] === '' || $in['signature'] === '') {
+        tokenlock_send_json(400, array('ok' => false, 'code' => 'bad_request', 'error' => 'Sign the message first: the address and signature are missing.'));
+    }
+    $m = tokenlock_ui_mode();
+    if ($m['mode'] !== TOKENLOCK_UI_MODE_WALLETS && $m['mode'] !== TOKENLOCK_UI_MODE_WALLETS_TOKEN) {
+        tokenlock_ui_refuse_mode($m);
+    }
+    $cfg = tokenlock_config();
+    $sv = tokenlock_ui_self_verify_cfg();
+    $vcfg = array('store' => tokenlock_ui_store(), 'pass_secret' => $sv['pass_secret'], 'policy' => tokenlock_ui_policy_source());
+    if ($m['mode'] === TOKENLOCK_UI_MODE_WALLETS_TOKEN) {
+        $vcfg['holdings'] = tokenlock_ui_holdings();
+    }
+    $input = array('challenge_id' => $in['challenge_id'], 'address' => $in['address'], 'signature' => $in['signature']);
+    if ($in['name'] !== '') {
+        $input['name'] = $in['name'];
+    }
+    try {
+        $r = tokenlock_sv_verify_sign_in($input, $vcfg);
+    } catch (Throwable $e) {
+        tokenlock_send_json(503, array('ok' => false, 'code' => 'unavailable', 'error' => 'Could not check the signature right now. Try again.'));
+    }
+    if (!is_array($r) || empty($r['valid']) || empty($r['pass']) || !is_string($r['pass'])) {
+        $out = array(
+            'ok' => false,
+            'code' => (is_array($r) && isset($r['code'])) ? $r['code'] : 'denied',
+            'error' => (is_array($r) && isset($r['reason'])) ? $r['reason'] : 'Sign-in was refused.',
+        );
+        if (is_array($r) && !empty($r['signature_format'])) {
+            $out['signature_format'] = $r['signature_format'];
+        }
+        tokenlock_send_json(403, $out);
+    }
+    $info = array('address' => isset($r['address']) ? $r['address'] : '', 'expires_at' => isset($r['expires_at']) ? $r['expires_at'] : '');
+    $next = tokenlock_safe_next($in['next'] !== '' ? $in['next'] : null, $cfg['after_sign_in']);
+    $cookie = tokenlock_pass_cookie($r['pass'], $info);
+    if ($wantsJson) {
+        tokenlock_send_json(200, array(
+            'ok' => true,
+            'address' => $info['address'],
+            'assets_held' => isset($r['assets_held']) && is_array($r['assets_held']) ? $r['assets_held'] : array(),
+            'expires_at' => $info['expires_at'],
+            'next' => $next,
+        ), $cookie);
+    }
+    tokenlock_send_cookie($cookie);
+    header('Cache-Control: no-store');
+    header('Location: ' . tokenlock_header_safe($next), true, 303);
+    exit;
+}
+
+/**
+ * Protect a page with the sign-in that matches the site's mode, and return the visitor:
+ * array('mode', 'address', 'assets_held', 'expires_at', 'key_id').
+ * Token only: tokenlock_require() and tokenlock_pass(), exactly as before. Approved wallets (+ TOKEN): the local pass is
+ * checked against the signed policy for this page's path, method and environment. Signed out → sign-in page; outage or
+ * policy missing/expired → 503; not allowed here → 403. Nothing after this call runs unless access was granted.
+ */
+function tokenlock_ui_require()
+{
+    $m = tokenlock_ui_mode();
+    if ($m['mode'] === TOKENLOCK_UI_MODE_TOKEN) {
+        tokenlock_require();
+        $v = tokenlock_pass();
+        return array(
+            'mode' => TOKENLOCK_UI_MODE_TOKEN,
+            'address' => isset($v['address']) ? $v['address'] : '',
+            'assets_held' => (isset($v['assets_held']) && is_array($v['assets_held'])) ? $v['assets_held'] : array(),
+            'expires_at' => isset($v['expires_at']) ? $v['expires_at'] : '',
+            'key_id' => null,
+        );
+    }
+    $path = tokenlock_canonical_path(tokenlock_request_path());
+    $api = $path !== null && tokenlock_is_api_request($path);
+    if ($m['mode'] === null) {
+        if ($m['error'] === 'bad_config') {
+            tokenlock_send_bad_config($api);
+        }
+        tokenlock_ui_unavailable($api);
+    }
+    if ($path === null) {
+        tokenlock_send_json(400, array('error' => 'Not a valid path.', 'code' => 'bad_path', 'reason' => 'Not a valid path.'));
+    }
+    $sv = tokenlock_ui_self_verify_cfg();
+    $pass = tokenlock_read_pass();
+    $v = null;
+    if (is_string($pass) && $pass !== '') {
+        $source = tokenlock_ui_policy_source();
+        try {
+            $v = tokenlock_sv_verify_local_pass($pass, array(
+                'pass_secret' => $sv['pass_secret'],
+                'policy' => $source,
+                'resource' => tokenlock_current_resource(),
+                'site' => tokenlock_self_origin(),
+            ));
+        } catch (Throwable $e) {
+            tokenlock_ui_unavailable($api);
+        }
+        if (is_array($v) && !empty($v['valid']) && !empty($v['allowed']) && isset($v['code']) && $v['code'] === 'ok') {
+            return array(
+                'mode' => $m['mode'],
+                'address' => isset($v['address']) && is_string($v['address']) ? $v['address'] : '',
+                'assets_held' => (isset($v['assets_held']) && is_array($v['assets_held'])) ? $v['assets_held'] : array(),
+                'expires_at' => isset($v['expires_at']) ? $v['expires_at'] : '',
+                'key_id' => isset($v['key_id']) ? $v['key_id'] : null,
+            );
+        }
+        $code = is_array($v) && isset($v['code']) ? $v['code'] : 'bad_pass';
+        if (in_array($code, array('policy_unavailable', 'policy_expired', 'policy_invalid'), true)) {
+            tokenlock_ui_unavailable($api); // the pass may be fine; keep the cookie and refuse until the policy is back
+        }
+        if (is_array($v) && (!empty($v['valid']) || !empty($v['identity_valid']))) {
+            // A genuine pass that this page does not allow (its route, method or environment): 403, the pass is kept.
+            if ($api) {
+                tokenlock_send_json(403, array('error' => isset($v['reason']) ? $v['reason'] : 'Not allowed.', 'code' => $code, 'reason' => isset($v['reason']) ? $v['reason'] : 'Not allowed.'));
+            }
+            tokenlock_send_forbidden($v);
+        }
+    }
+    // Signed out, forged, expired, or no longer on the list: clear the cookie and go to the sign-in page.
+    $code = is_array($v) && isset($v['code']) ? $v['code'] : 'signin_required';
+    if ($api) {
+        tokenlock_send_json(401, array('error' => 'Sign in first.', 'code' => $code, 'reason' => 'Sign in first.'), $pass ? tokenlock_clear_cookie() : null);
+    }
+    if ($pass) {
+        tokenlock_send_cookie(tokenlock_clear_cookie());
+    }
+    $cfg = tokenlock_config();
+    $next = tokenlock_safe_next(tokenlock_request_path(), $cfg['after_sign_in']);
+    $signIn = $cfg['sign_in_page'];
+    $to = $signIn . ((strpos($signIn, '?') === false) ? '?' : '&') . 'next=' . rawurlencode($next);
+    header('Cache-Control: no-store');
+    header('Location: ' . tokenlock_header_safe($to), true, 302);
+    exit;
+}
+
+/** 503 for a self-verify page while the policy or signature check is unavailable (JSON on API paths). */
+function tokenlock_ui_unavailable($api)
+{
+    if ($api) {
+        tokenlock_headers_retry();
+        tokenlock_send_json(503, array('error' => 'Could not check your sign-in right now. Try again in a moment.', 'code' => 'tokenlock_unavailable', 'reason' => 'The access policy could not be checked; protected access is denied until it can.'));
+    }
+    tokenlock_send_unavailable();
+}
+
+/**
+ * For a gated media passthrough (see php/README.md "Granted page: content or a video"): the same check as the granted
+ * page, but every refusal is a JSON 401/403/503 (never an HTML redirect). Returns the visitor on success.
+ */
+function tokenlock_ui_require_json()
+{
+    $_SERVER['HTTP_ACCEPT'] = 'application/json'; // tokenlock_is_api_request(): JSON answers for this request
+    return tokenlock_ui_require();
+}
+
+/**
+ * The sign-in page HTML (card, button, status, footnote, local signin.js). $o: mode (token|wallets|wallets_token|null),
+ * ready (bool), problem_html (static HTML shown when not ready), next, fallback, site_key, api_base (Token only).
+ * Never includes gate.js from another site; the pk_ site key and API base are written only in Token only mode.
+ */
+function tokenlock_ui_render_signin($o)
+{
+    $mode = isset($o['mode']) ? $o['mode'] : null;
+    $copy = tokenlock_ui_copy($mode !== null ? $mode : TOKENLOCK_UI_MODE_WALLETS);
+    $ready = !empty($o['ready']) && $mode !== null;
+    $h = 'tokenlock_h';
+    $out = '<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>' . $h($copy['title']) . '</title>
+  <link rel="stylesheet" href="/tokenlock/page.css">
+</head>
+<body data-next="' . $h(isset($o['next']) ? $o['next'] : '/') . '">
+  <main>
+    <div class="card">
+      <h1>' . $h($copy['heading']) . '</h1>
+      <p class="lead">' . $h($copy['lead']) . '</p>
+';
+    if (!$ready) {
+        $out .= '      <p class="status err">' . (isset($o['problem_html']) ? $o['problem_html'] : 'Sign-in is not available right now. Try again in a minute.') . '</p>
+';
+    } else {
+        $out .= '      <button type="button" id="tokenlock-go">' . $h($copy['button']) . '</button>
+      <p class="status" id="tokenlock-status" role="status"></p>
+';
+    }
+    $out .= '      <p class="note">' . $h($copy['note']) . '</p>
+    </div>
+  </main>
+';
+    if ($ready) {
+        $attrs = ' data-tokenlock-signin data-mode="' . $h($mode) . '" data-fallback="' . $h(isset($o['fallback']) ? $o['fallback'] : '/') . '"';
+        if ($mode === TOKENLOCK_UI_MODE_TOKEN) {
+            $attrs .= ' data-site-key="' . $h(isset($o['site_key']) ? $o['site_key'] : '') . '" data-api="' . $h(isset($o['api_base']) ? $o['api_base'] : '') . '"';
+        }
+        $out .= '  <script src="/tokenlock/signin.js"' . $attrs . '></script>
+';
+    }
+    $out .= '</body>
+</html>
+';
+    return $out;
+}
+
+/** Escape helper for templates. */
+function tokenlock_ui_h($s)
+{
+    return tokenlock_h($s);
+}

@@ -1,102 +1,70 @@
 <?php
-require_once dirname(__FILE__) . '/tokenlock.php';
+/**
+ * TOKENLOCK PHP drop-in 0.6.1: the sign-in page for every access mode. The mode is decided on the server
+ * (tokenlock_ui_mode() in signin-ui.php); the card copy follows it. The wallet modal is the local signin.js:
+ * this page never loads gate.js from another site.
+ */
+require_once dirname(__FILE__) . '/signin-ui.php';
 $cfg = tokenlock_config();
 $fallback = !empty($cfg['after_sign_in']) ? $cfg['after_sign_in'] : '/holders/';
 $next = tokenlock_safe_next(isset($_GET['next']) ? $_GET['next'] : null, $fallback);
 $siteKey = isset($cfg['site_key']) ? $cfg['site_key'] : '';
+$m = tokenlock_ui_mode();
+$mode = $m['mode'];
+
+header('Cache-Control: private, no-store');
+header('X-Content-Type-Options: nosniff');
 
 // Already signed in? Go on to the safe next path.
-if ($siteKey !== '' && !empty($cfg['secret_key'])) {
+if ($mode === TOKENLOCK_UI_MODE_TOKEN && $siteKey !== '' && !empty($cfg['secret_key'])) {
     try {
         $visitor = tokenlock_pass();
         if ($visitor) {
-            header('Cache-Control: no-store');
             header('Location: ' . tokenlock_header_safe($next), true, 302);
             exit;
         }
     } catch (TokenlockException $e) {
         // API down: still show the sign-in page rather than a locked page.
     }
+} elseif ($mode === TOKENLOCK_UI_MODE_WALLETS || $mode === TOKENLOCK_UI_MODE_WALLETS_TOKEN) {
+    $pass = tokenlock_read_pass();
+    if (is_string($pass) && $pass !== '') {
+        $sv = tokenlock_ui_self_verify_cfg();
+        $source = tokenlock_ui_policy_source();
+        try {
+            $v = tokenlock_sv_verify_local_pass($pass, array('pass_secret' => $sv['pass_secret'], 'policy' => $source, 'identity_only' => true, 'site' => tokenlock_self_origin()));
+        } catch (Throwable $e) {
+            $v = null;
+        }
+        if (is_array($v) && !empty($v['valid']) && !empty($v['allowed'])) {
+            header('Location: ' . tokenlock_header_safe($next), true, 302);
+            exit;
+        }
+        if (is_array($v) && empty($v['valid']) && !in_array(isset($v['code']) ? $v['code'] : '', array('policy_unavailable', 'policy_expired', 'policy_invalid'), true)) {
+            tokenlock_send_cookie(tokenlock_clear_cookie());
+        }
+    }
 }
 
-$ready = (strpos($siteKey, 'pk_') === 0 && strlen($siteKey) > 8);
-?><!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sign in with your Token</title>
-  <link rel="stylesheet" href="/tokenlock/page.css">
-</head>
-<body data-next="<?php echo tokenlock_h($next); ?>">
-  <main>
-    <div class="card">
-      <h1>Holders only</h1>
-      <p class="lead">Sign in with your Token to continue. We do the Token check &mdash; nothing is paid or sent.</p>
-<?php if (!$ready) { ?>
-      <p class="status err">This sign-in page is not configured yet. Copy <code>config.sample.php</code> to <code>config.php</code> and add your site key and secret key from the TOKENLOCK dashboard.</p>
-<?php } else { ?>
-      <button type="button" id="tokenlock-go">Sign in with your Token</button>
-      <p class="status" id="tokenlock-status" role="status"></p>
-<?php } ?>
-      <p class="note">A pass proves you held a token on Bitcoin when you signed in. It does not prove who you are.</p>
-    </div>
-  </main>
-<?php if ($ready) { ?>
-  <script src="https://tokenlock.ai/gate.js" data-site-key="<?php echo tokenlock_h($siteKey); ?>"></script>
-  <script>
-  (function () {
-    // Same rules as tokenlock_safe_next() and the SDK's safeNext(): same-site relative paths only.
-    function safeNext(v, fallback) {
-      if (typeof v !== 'string' || !v || v.length > 2000) return fallback;
-      var d = v;
-      for (var i = 0; i < 4; i++) {
-        if (d.charAt(0) !== '/' || d.charAt(1) === '/' || d.charAt(1) === '\\' || /[\u0000-\u001f\u007f-\u009f\\\u2028\u2029]/.test(d)) return fallback;
-        if (!/%[0-9a-f]{2}/i.test(d)) return v;
-        var n;
-        try { n = decodeURIComponent(d); } catch (e) { return fallback; }
-        if (n === d) return v;
-        d = n;
-      }
-      return fallback;
-    }
-    var go = document.getElementById('tokenlock-go');
-    var status = document.getElementById('tokenlock-status');
-    var fallback = <?php echo json_encode($fallback); ?>;
-    var next = safeNext(document.body.getAttribute('data-next'), fallback);
-    go.onclick = function () {
-      if (!window.ProveItGate) {
-        status.className = 'status err';
-        status.textContent = 'Sign-in is not available right now. Refresh and try again.';
-        return;
-      }
-      go.disabled = true;
-      status.className = 'status';
-      status.textContent = 'Opening your wallet\u2026';
-      ProveItGate.signIn().then(function (r) {
-        return fetch('/tokenlock/session.php', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          credentials: 'same-origin',
-          body: JSON.stringify({ pass: r.pass })
-        });
-      }).then(function (res) {
-        if (res.ok) {
-          location.assign(next);
-          return;
-        }
-        return res.json().then(function (j) {
-          var msg = (j && j.error) ? j.error : 'Could not sign in.';
-          throw new Error(msg);
-        }, function () { throw new Error('Could not sign in.'); });
-      }).catch(function (e) {
-        go.disabled = false;
-        status.className = 'status err';
-        status.textContent = (e && e.message) ? e.message : 'Could not sign in. Try again.';
-      });
-    };
-  })();
-  </script>
-<?php } ?>
-</body>
-</html>
+// Token only needs the pk_ site key (the hosted sign-in); the Approved wallets modes need a usable signed policy.
+if ($mode === TOKENLOCK_UI_MODE_TOKEN) {
+    $ready = (strpos($siteKey, 'pk_') === 0 && strlen($siteKey) > 8);
+    $problem = $ready ? '' : 'This sign-in page is not configured yet. Copy <code>config.sample.php</code> to <code>config.php</code> and add your site key and secret key from the TOKENLOCK dashboard.';
+} else {
+    $ready = $mode !== null;
+    $problem = $ready ? '' : 'Sign-in is not available right now. Try again in a minute.';
+}
+if ($mode === null) {
+    // The mode cannot be established (policy missing, expired or invalid; GMP off): nothing can be signed, no button.
+    http_response_code(503);
+    header('Retry-After: 15');
+}
+echo tokenlock_ui_render_signin(array(
+    'mode' => $mode,
+    'ready' => $ready,
+    'problem_html' => $problem,
+    'next' => $next,
+    'fallback' => $fallback,
+    'site_key' => $siteKey,
+    'api_base' => $cfg['api_base'],
+));

@@ -22,9 +22,20 @@ NEXT_PUBLIC_TOKENLOCK_SITE_KEY=pk_…
 TOKENLOCK_SECRET_KEY=sk_…
 ```
 
+## 0.6.1: PHP drop-in sign-in UI for every access mode
+
+Current release: **0.6.1** (SDK and PHP drop-in 0.6.1). The PHP drop-in now ships its own sign-in UI: the card, the dark
+wallet modal (one-click sign with XCP Wallet, shown as "Bitcoin wallet", Unisat, Xverse, Leather and Horizon Wallet;
+automatic submit after the signature; "Paste a signature instead"), and the granted page, with copy that follows the
+site's access mode. The mode is decided on the server: Token only keeps the hosted Token check; Approved wallets and
+Approved wallets + TOKEN sign in on your server with self-verify (`'self_verify'` in `config.php`). `signin.php` no longer
+loads `gate.js` from another site. The granted page has an optional slot for your own content or a video. Self-verify
+checks themselves are unchanged from 0.6.0. See [php/README.md](./php/README.md#sign-in-ui-for-every-access-mode-061)
+and the [CHANGELOG](./CHANGELOG.md).
+
 ## 0.6.0: Approved wallets in self-verify
 
-Current release: **0.6.0** (SDK and PHP drop-in 0.6.0). Self-verify now works in all three access modes: Token only,
+0.6.0 (SDK and PHP drop-in 0.6.0) made self-verify work in all three access modes: Token only,
 Approved wallets + TOKEN and Approved wallets. In Approved wallets no Token is checked: your server checks the wallet
 signature and the signed list of approved wallets from the TOKENLOCK API (Enterprise or a pilot), and every other check
 still runs. New: `createChallenge({ approvedWallets: true })`, and `holdings` is optional in `verifySignIn` when the

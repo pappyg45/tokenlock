@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.6.1 (PHP drop-in sign-in UI for every access mode; SDK and PHP drop-in 0.6.1)
+
+- **The PHP drop-in ships its own sign-in UI.** `tokenlock/signin.js` (global `TokenlockSignIn`) is the wallet modal of
+  the hosted sign-in: dark modal with a close button, a two-column wallet grid (XCP Wallet, shown as "Bitcoin wallet",
+  with the `xcp-wallet#discover` wait, then Unisat, Xverse, Leather and Horizon Wallet; "not detected" when absent),
+  one-click sign, automatic submit after the signature, and "Paste a signature instead" (opened, with a note, when no
+  wallet extension is found). `signin.php` no longer loads `gate.js` from another site.
+- **Copy per access mode, decided on the server.** Token only (default, or a signed policy in token mode) keeps the
+  0.6.0 wording and the hosted Token check: `/api/v1/gate/challenge` and `/api/v1/gate/signin` on `api_base`, then the pass
+  goes to `session.php` as before. Approved wallets (signed policy v 2) and Approved wallets + TOKEN (signed policy v 1 in
+  `registered_keys`) sign in on your server through the new `challenge.php` and `verify.php` (0.6.0 self-verify; the
+  pass cookie is set only when the result is valid and has a pass). The browser never chooses the mode.
+- **New `'self_verify'` config block** (`site_id`, `public_keys`, `pass_secret`, optional `holdings`, `assets`,
+  `pass_ttl_seconds`, `refresh_seconds`, `ttl_seconds`), validated like every other option (unknown keys refused). Empty
+  (the default) means Token only, exactly as in 0.6.0.
+- **Fail closed:** with the signed policy missing, expired or invalid, or without GMP, the sign-in page has no button
+  (503), `challenge.php` and `verify.php` answer 503 and nothing is granted.
+- **Granted page:** `holders/index.php` follows the mode (lead, "Access: Approved wallet", "Held: …") and has an
+  optional slot for your content or a video (`holders/content.php`, included only after the access check). New
+  `tokenlock_ui_require()` locks a page in any mode; `tokenlock_ui_require_json()` is for a gated media passthrough (JSON
+  401/403/503, never a redirect). See php/README.md.
+- `tokenlock/.htaccess` also blocks `signin-ui.php`. Self-verify checks (`self-verify.php`) and the Node SDK's
+  self-verify are unchanged from 0.6.0.
+- Versions 0.6.1: `package.json`, `package-lock.json` (top-level), `src/core.ts` `VERSION`, `TOKENLOCK_PHP`, the
+  Cloudflare Worker example `VERSION`.
+
 ## 0.6.0 (self-verify for Approved wallets; SDK and PHP drop-in 0.6.0)
 
 - **Approved wallets in self-verify.** The signed policy from the TOKENLOCK API now has a second version for sites in

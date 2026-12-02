@@ -19,7 +19,7 @@
 if (defined('TOKENLOCK_PHP')) {
     return;
 }
-define('TOKENLOCK_PHP', '0.6.0');
+define('TOKENLOCK_PHP', '0.6.1');
 
 class TokenlockException extends Exception
 {
@@ -91,7 +91,55 @@ function tokenlock_defaults()
         'api_paths' => array(),
         // Early block (0.3.0, early.php): allow/deny before your app boots. See early.php for every key.
         'early' => array(),
+        // 0.6.1: local sign-in (self-verify) for Approved wallets and Approved wallets + TOKEN. Empty = Token only through
+        // the hosted sign-in, exactly as before. Keys: site_id, public_keys, pass_secret, and optional holdings, assets,
+        // pass_ttl_seconds, refresh_seconds, ttl_seconds (see config.sample.php and signin-ui.php).
+        'self_verify' => array(),
     );
+}
+
+/** 0.6.1: why the 'self_verify' block is unusable, or null. Unknown keys are refused like every other option. */
+function tokenlock_self_verify_problem($sv)
+{
+    if (!is_array($sv)) {
+        return "'self_verify' must be an array (or left out for Token only).";
+    }
+    if (!$sv) {
+        return null;
+    }
+    $known = array('site_id', 'public_keys', 'pass_secret', 'holdings', 'assets', 'pass_ttl_seconds', 'refresh_seconds', 'ttl_seconds');
+    foreach ($sv as $k => $v) {
+        if (!in_array($k, $known, true)) {
+            return "unknown option 'self_verify' => '" . (is_string($k) ? $k : 'index ' . $k) . "'. Check the spelling.";
+        }
+    }
+    if (!isset($sv['site_id']) || !is_string($sv['site_id']) || !preg_match('/^[A-Za-z0-9_-]{1,100}$/D', $sv['site_id'])) {
+        return "'self_verify' => 'site_id' must be your site id from the TOKENLOCK dashboard.";
+    }
+    if (!isset($sv['public_keys']) || !is_array($sv['public_keys']) || !$sv['public_keys']) {
+        return "'self_verify' => 'public_keys' must map each policy key id to its public key (64 hex characters).";
+    }
+    foreach ($sv['public_keys'] as $kid => $pub) {
+        if (!is_string($kid) || $kid === '' || !is_string($pub) || !preg_match('/^[0-9a-f]{64}$/D', $pub)) {
+            return "'self_verify' => 'public_keys' must map each policy key id to its public key (64 hex characters).";
+        }
+    }
+    if (!isset($sv['pass_secret']) || !is_string($sv['pass_secret']) || strlen($sv['pass_secret']) < 32) {
+        return "'self_verify' => 'pass_secret' must be a random string of at least 32 characters, used only by this site.";
+    }
+    if (isset($sv['holdings']) && !in_array($sv['holdings'], array('tokenlock', 'tokenscan'), true)) {
+        return "'self_verify' => 'holdings' must be 'tokenlock' or 'tokenscan'.";
+    }
+    if (isset($sv['assets']) && (!tokenlock_is_list($sv['assets']) || count($sv['assets']) > 10 || count(array_filter($sv['assets'], 'is_string')) !== count($sv['assets']))) {
+        return "'self_verify' => 'assets' must be a list of up to 10 asset names.";
+    }
+    $ranges = array('pass_ttl_seconds' => array(60, 86400), 'refresh_seconds' => array(5, 3600), 'ttl_seconds' => array(60, 3600));
+    foreach ($ranges as $k => $r) {
+        if (isset($sv[$k]) && !(is_int($sv[$k]) && $sv[$k] >= $r[0] && $sv[$k] <= $r[1])) {
+            return "'self_verify' => '$k' must be a whole number from {$r[0]} to {$r[1]}.";
+        }
+    }
+    return null;
 }
 
 function tokenlock_env($key)
@@ -974,6 +1022,10 @@ function tokenlock_config_problem($cfg = null)
     $ep = tokenlock_early_problem(isset($cfg['early']) ? $cfg['early'] : null);
     if ($ep !== null) {
         return $ep;
+    }
+    $svp = tokenlock_self_verify_problem(isset($cfg['self_verify']) ? $cfg['self_verify'] : array());
+    if ($svp !== null) {
+        return $svp;
     }
     if (!empty($cfg['http_handler']) && !is_callable($cfg['http_handler'])) {
         return "'http_handler' must be callable.";
