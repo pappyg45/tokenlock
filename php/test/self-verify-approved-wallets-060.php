@@ -625,7 +625,7 @@ section('V8 size', function () {
     $rf = new ReflectionFunction('tokenlock_sv_http_get');
     same($rf->getNumberOfParameters(), 4, 'tokenlock_sv_http_get takes the size limit');
     $srcText = implode('', array_slice(file(dirname(__DIR__) . '/tokenlock/self-verify.php'), $rf->getStartLine() - 1, $rf->getEndLine() - $rf->getStartLine() + 1));
-    ok(strpos($srcText, 'strlen($body) > $maxBytes') !== false && strpos($srcText, 'strlen($body) > $maxBytes') < strpos($srcText, 'json_decode'), 'size check comes before json_decode');
+    ok(strpos($srcText, 'strlen($body) > $maxBytes') !== false && strpos($srcText, 'strlen($body) > $maxBytes') < strpos($srcText, 'json_decode($body'), 'size check comes before json_decode');
     @rmdir($dir);
 });
 

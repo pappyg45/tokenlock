@@ -303,7 +303,7 @@ async function guard(name, cases) {
 }
 // ---------------------------------------------------------------- classification of every export
 const SUPPORT = { // no allow/deny answer of their own; fuzzed generically for crashes and hangs
-  DEFAULT_API: 'constant', DEFAULT_COOKIE: 'constant', DENIED_CODES: 'constant', ENVIRONMENT_RE: 'constant (used by validateResource, fuzzed there)', FORBIDDEN_CODES: 'constant', MAX_ANSWER_BYTES: 'constant', METHOD_RE: 'constant (used by validateResource)',
+  DEFAULT_API: 'constant', DEFAULT_COOKIE: 'constant', DENIED_CODES: 'constant', ENVIRONMENT_RE: 'constant (used by validateResource, fuzzed there)', FORBIDDEN_CODES: 'constant', MAX_ANSWER_BYTES: 'constant', MAX_POLICY_BYTES: 'constant (2 MiB policy payload limit, enforced in verifyPolicyBundle)', METHOD_RE: 'constant (used by validateResource)',
   POLICY_REQUIRED_REASON: 'constant', REMOVED_OPTIONS: 'constant', RESOURCE_KEYS: 'constant', SECRET_KEY_RE: 'constant (used by checkClientOptions)', VERSION: 'constant', TokenlockError: 'error class', badConfig: 'error factory',
   clearCache: 'cache reset', clearPassCookie: 'string builder', passCookie: 'string builder', createChallenge: 'starts a sign-in (no access decision)', headerOf: 'header read', parseCookies: 'cookie parse', readPass: 'cookie read', validApiBase: 'URL check (used by checkClientOptions, fuzzed there)', wantsSecure: 'cookie flag', isApiRequest: 'chooses JSON vs redirect after a denial',
   tokenlockRoutes: 'pass → cookie exchange; verifies with { identityOnly: true } (exchangePass), fuzzed generically',

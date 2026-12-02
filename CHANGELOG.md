@@ -37,6 +37,7 @@
 - Authorization contract 1.3.0 (`AUTHORIZATION-CONTRACT.md`, `docs/authorization-vectors-v1.json`): 194 vectors, adding
   21 for Approved wallets. The vector runners build the v2 policy for vectors marked `token_required: false`.
 - TOKENLOCK does not log self-verify decisions; keep your own log of sign-in and pass-check results if you need one.
+- The Express and Next.js starters depend on `@tokenlock/sdk` `^0.6.0`, and the Cloudflare worker example reports 0.6.0.
 - The PHP drop-in is **0.6.0** (`TOKENLOCK_PHP`) with the same changes, and includes the 0.5.5 TokenScan quantity
   handling. It is not in the npm tarball.
 
