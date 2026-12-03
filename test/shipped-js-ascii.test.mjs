@@ -1,9 +1,13 @@
-// 0.6.2: shipped JavaScript must be plain ASCII. A raw U+2028 / U+2029 inside a regular expression literal is a syntax
-// error (0.6.1's php/tokenlock/signin.js did not parse because of one), and other raw non-ASCII is easy to miss in review.
-// Any non-ASCII character must be written as an escape (\uXXXX, \xXX, \u{...}) in strings, templates and regexes;
-// comments use plain ASCII. ASCII whitespace (tab, LF, CR, space) is allowed; every other control character is refused.
-// Shipped = the PHP drop-in's browser scripts (php/**/*.js|mjs except php/test/), and every .js/.mjs that npm pack
-// includes (package.json "files": dist/ once built, examples/, docs/), never tests or node_modules.
+// 0.6.2: shipped JavaScript must not contain raw U+2028 / U+2029 (a RegularExpressionLiteral with those
+// characters does not parse; 0.6.1's php/tokenlock/signin.js shipped that bug). Hand-written shipped source
+// is also plain ASCII: any other non-ASCII must be an escape (\uXXXX, \xXX, \u{...}) in strings, templates
+// and regexes, and comments use ASCII. ASCII whitespace (tab, LF, CR, space) is allowed; every other
+// control character is refused in source.
+// dist/ is scanned too, once built, but only for raw U+2028 / U+2029. Built files may contain typographic
+// characters from JSDoc or bundled libraries, and must keep the Bitcoin Signed Message prefix byte U+0018
+// ("\x18Bitcoin Signed Message:\n"). This test never rewrites dist/ or that prefix.
+// Shipped = the PHP drop-in's browser scripts (php/**/*.js|mjs except php/test/), and every .js/.mjs that
+// npm pack includes (package.json "files": dist/ once built, examples/, docs/), never tests or node_modules.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
@@ -34,7 +38,10 @@ function shippedJs() {
   }
   return [...files].sort();
 }
-/** Every refused character: [line, column, code point]. */
+function isDist(rel) {
+  return rel === 'dist' || rel.startsWith('dist/');
+}
+/** Every refused character in hand-written source: [line, column, code point]. */
 export function nonAscii(src) {
   const bad = [];
   let line = 1, col = 0;
@@ -44,6 +51,18 @@ export function nonAscii(src) {
     if (cp === 10) { line++; col = 0; continue; }
     if (cp === 9 || cp === 13 || (cp >= 32 && cp <= 126)) continue;
     bad.push([line, col, 'U+' + cp.toString(16).toUpperCase().padStart(4, '0')]);
+  }
+  return bad;
+}
+/** dist/ may be non-ASCII; it must still not contain raw U+2028 / U+2029. */
+export function lineSeparators(src) {
+  const bad = [];
+  let line = 1, col = 0;
+  for (const ch of src) {
+    const cp = ch.codePointAt(0);
+    col++;
+    if (cp === 10) { line++; col = 0; continue; }
+    if (cp === 0x2028 || cp === 0x2029) bad.push([line, col, 'U+' + cp.toString(16).toUpperCase().padStart(4, '0')]);
   }
   return bad;
 }
@@ -58,9 +77,14 @@ test('A1 the checker catches what broke 0.6.1 and passes the escaped form', () =
   assert.deepEqual(nonAscii('// ' + String.fromCodePoint(0x2192) + ' 503').map((b) => b[2]), ['U+2192']);
   assert.deepEqual(nonAscii('a\u000bb').map((b) => b[2]), ['U+000B'], 'other control characters are refused too');
   assert.deepEqual(nonAscii('x\ty\r\nz'), []);
+  // dist/ scan: only raw line separators fail. Typographic characters and the BIP-137 prefix byte are allowed.
+  assert.deepEqual(lineSeparators(broken).map((b) => b[2]), ['U+2028', 'U+2029']);
+  assert.deepEqual(lineSeparators(fixed), []);
+  assert.deepEqual(lineSeparators('say("Checking' + String.fromCodePoint(0x2026) + '")'), []);
+  assert.deepEqual(lineSeparators('\x18Bitcoin Signed Message:\n'), []);
 });
 
-test('A2 every shipped .js / .mjs is plain ASCII (no raw U+2028 / U+2029 or other non-ASCII)', (t) => {
+test('A2 hand-written shipped JS is plain ASCII; dist/ has no raw U+2028 / U+2029', (t) => {
   const files = shippedJs();
   const rel = files.map((f) => relative(ROOT, f).split(sep).join('/'));
   assert.ok(rel.includes('php/tokenlock/signin.js'), 'the drop-in sign-in script is scanned');
@@ -68,6 +92,10 @@ test('A2 every shipped .js / .mjs is plain ASCII (no raw U+2028 / U+2029 or othe
   assert.ok(!rel.some((f) => /(^|\/)(test|tests|node_modules)\//.test(f)), 'tests and node_modules are not scanned');
   if (!rel.some((f) => f.startsWith('dist/'))) t.diagnostic('dist/ not built: run npm run build first to scan the built package too');
   const bad = [];
-  files.forEach((f, i) => { for (const [line, col, cp] of nonAscii(readFileSync(f, 'utf8'))) bad.push(`${rel[i]}:${line}:${col} ${cp}`); });
-  assert.deepEqual(bad, [], 'write these as escapes (strings, regexes) or ASCII (comments):\n' + bad.slice(0, 40).join('\n'));
+  files.forEach((f, i) => {
+    const src = readFileSync(f, 'utf8');
+    const hits = isDist(rel[i]) ? lineSeparators(src) : nonAscii(src);
+    for (const [line, col, cp] of hits) bad.push(`${rel[i]}:${line}:${col} ${cp}`);
+  });
+  assert.deepEqual(bad, [], 'write source as escapes (strings, regexes) or ASCII (comments); dist/ may not contain raw U+2028 / U+2029:\n' + bad.slice(0, 40).join('\n'));
 });
