@@ -20,7 +20,7 @@ app.get('/signin', (req, res) => res.send(`<!doctype html><meta charset="utf-8">
   go.onclick = async () => {
     const { pass } = await ProveItGate.signIn();
     const r = await fetch('/api/tokenlock/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pass }) });
-    // Only same-site paths: ?next=//evil.com, /\\evil.com, javascript:… fall back to '/'.
+    // Only same-site paths: ?next=//evil.com, /\\evil.com, javascript:... fall back to '/'.
     if (r.ok) location.assign(tlSafeNext(new URLSearchParams(location.search).get('next') || '/members'));
   };
   const tlSafeNext = ${safeNext.toString()};

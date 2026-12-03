@@ -21,7 +21,7 @@ export const POLICY_BUNDLE_TTL_SECONDS = 600;
 /**
  * @param {object} o
  * @param {string} o.siteId
- * @param {Record<string, string>} o.publicKeys  kid → hex BIP-340 public key (pin from /.well-known/tokenlock-policy-keys.json)
+ * @param {Record<string, string>} o.publicKeys  kid -> hex BIP-340 public key (pin from /.well-known/tokenlock-policy-keys.json)
  * @param {string} o.passSecret
  * @param {string} [o.secretKey]  site secret, used to fetch GET /api/v1/tokenlock/access/policy
  * @param {SV.NonceStore} o.store
@@ -79,7 +79,7 @@ export const APPROVED_WALLETS_BUNDLE_TTL_SECONDS = 300;
  *
  * @param {object} o
  * @param {string} o.siteId
- * @param {Record<string, string>} o.publicKeys  kid → hex BIP-340 public key (pinned)
+ * @param {Record<string, string>} o.publicKeys  kid -> hex BIP-340 public key (pinned)
  * @param {string} o.passSecret
  * @param {string} o.site  your origin, e.g. https://app.example
  * @param {string} [o.secretKey]

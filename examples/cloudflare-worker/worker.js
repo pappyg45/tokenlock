@@ -36,16 +36,16 @@ const rawPath = (u) => (String(u).match(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*([^?#]*)/
 /**
  * Strict check for one request, the same rules and deny codes as the SDK's strict mode. Returns { ok:true, v } |
  * { ok:false, v, code }; throws when the API can't answer. Authorization denials keep the server's reason
- * (route_not_allowed, key_revoked, …); only a malformed answer is 'incomplete_answer'.
+ * (route_not_allowed, key_revoked, ...); only a malformed answer is 'incomplete_answer'.
  */
-const VERSION = '0.6.1';
+const VERSION = '0.6.2';
 const MAX_ANSWER_BYTES = 65536;
 const REMOVED = ['TOKENLOCK_FAIL_OPEN', 'TOKENLOCK_CHECK_RESOURCE', 'TOKENLOCK_STRICT'];
 /** Config check (0.4.2). Returns null when the settings are usable, else the reason. Never guesses a default for a bad value. */
 export function configProblem(env) {
   env = env || {};
   for (const k of REMOVED) if (env[k] !== undefined) return `${k} was removed in 0.4.2; remove it (protected access always fails closed and every request is checked).`;
-  if (typeof env.TOKENLOCK_SECRET_KEY !== 'string' || !/^sk_[A-Za-z0-9_-]{20,200}$/.test(env.TOKENLOCK_SECRET_KEY)) return 'TOKENLOCK_SECRET_KEY must be your sk_… secret key.';
+  if (typeof env.TOKENLOCK_SECRET_KEY !== 'string' || !/^sk_[A-Za-z0-9_-]{20,200}$/.test(env.TOKENLOCK_SECRET_KEY)) return 'TOKENLOCK_SECRET_KEY must be your sk_\u2026 secret key.';
   if (env.TOKENLOCK_TOKEN_ONLY !== undefined && !['', '0', '1'].includes(String(env.TOKENLOCK_TOKEN_ONLY))) return 'TOKENLOCK_TOKEN_ONLY must be 1 or 0.';
   if (env.TOKENLOCK_TIMEOUT_MS !== undefined && !(/^\d{1,5}$/.test(String(env.TOKENLOCK_TIMEOUT_MS)) && +env.TOKENLOCK_TIMEOUT_MS >= 1 && +env.TOKENLOCK_TIMEOUT_MS <= 60000)) return 'TOKENLOCK_TIMEOUT_MS must be a whole number of milliseconds from 1 to 60000.';
   if (env.TOKENLOCK_ENVIRONMENT !== undefined && !(typeof env.TOKENLOCK_ENVIRONMENT === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,29}$/.test(env.TOKENLOCK_ENVIRONMENT))) return 'TOKENLOCK_ENVIRONMENT must be 1-30 letters, digits, _, . or - (no spaces, not empty).';
@@ -87,7 +87,7 @@ export async function verify(pass, env, resource) {
   const ms = env.TOKENLOCK_TIMEOUT_MS !== undefined ? +env.TOKENLOCK_TIMEOUT_MS : 8000;
   let r, text;
   try {
-    // Fail-closed timeout: a slow or hung API throws (→ 503), it never lets the request through.
+    // Fail-closed timeout: a slow or hung API throws (-> 503), it never lets the request through.
     r = await fetch((env.TOKENLOCK_API || 'https://tokenlock.ai') + '/api/v1/gate/verify', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.TOKENLOCK_SECRET_KEY, 'x-tokenlock-sdk': 'cf-worker/' + VERSION }, body: JSON.stringify(body), signal: AbortSignal.timeout(ms) });
     if (r.status >= 500) throw new Error('tokenlock_unavailable');
     if (Number(r.headers.get('content-length') || 0) > MAX_ANSWER_BYTES) throw new Error('tokenlock_bad_answer');

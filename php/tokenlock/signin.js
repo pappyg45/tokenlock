@@ -1,4 +1,4 @@
-/*! TOKENLOCK PHP drop-in 0.6.1: sign-in UI (card button, wallet modal, one-click sign, auto-submit, paste fallback).
+/*! TOKENLOCK PHP drop-in 0.6.2: sign-in UI (card button, wallet modal, one-click sign, auto-submit, paste fallback).
  * Wallet detection follows gate.js 1.1.0: XCP Wallet is shown as "Bitcoin wallet" (window.xcpwallet, with the
  * xcp-wallet#discover / xcp-wallet#initialized wait), then Unisat, Xverse, Leather and Horizon Wallet.
  *
@@ -22,7 +22,7 @@
     if (typeof v !== 'string' || !v || v.length > 2000) return fallback;
     var d = v;
     for (var i = 0; i < 4; i++) {
-      if (d.charAt(0) !== '/' || d.charAt(1) === '/' || d.charAt(1) === '\\' || /[\u0000-\u001f\u007f-\u009f\\  ]/.test(d)) return fallback;
+      if (d.charAt(0) !== '/' || d.charAt(1) === '/' || d.charAt(1) === '\\' || /[\u0000-\u001f\u007f-\u009f\\\u2028\u2029]/.test(d)) return fallback;
       if (!/%[0-9a-f]{2}/i.test(d)) return v;
       var n;
       try { n = decodeURIComponent(d); } catch (e) { return fallback; }
@@ -74,7 +74,7 @@
     });
   }
 
-  /** sign(walletId, message, { address }) → { address, signature } with the wallet's sign-message (BIP-322 or legacy). */
+  /** sign(walletId, message, { address }) -> { address, signature } with the wallet's sign-message (BIP-322 or legacy). */
   async function sign(id, message, opts) {
     var want = (opts && opts.address) || '';
     if (id === 'xcpwallet') {
@@ -189,7 +189,7 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
   /**
-   * renderSigner(container, { message, address, onSigned }) → wallet buttons + "Paste a signature instead".
+   * renderSigner(container, { message, address, onSigned }) -> wallet buttons + "Paste a signature instead".
    * onSigned({ address, signature }) runs right after a wallet returns a signature (auto-submit); throw to show an error.
    */
   async function renderSigner(box, o) {
@@ -202,7 +202,7 @@
       '<details' + (any ? '' : ' open') + '><summary>Paste a signature instead</summary>' +
       '<label>Message to sign</label><textarea readonly rows="7" class="pig-msg"></textarea>' +
       '<div class="pig-row"><button type="button" class="pig-btn pig-ghost pig-copy">Copy message</button></div>' +
-      '<label>Signing address</label><input class="pig-addr" spellcheck="false" autocomplete="off" placeholder="bc1q…">' +
+      '<label>Signing address</label><input class="pig-addr" spellcheck="false" autocomplete="off" placeholder="bc1q\u2026">' +
       '<label>Signature</label><textarea rows="3" class="pig-sig" spellcheck="false" placeholder="Base64 signature from your wallet\'s Sign message"></textarea>' +
       '<div class="pig-row"><button type="button" class="pig-btn pig-submit">Check signature</button></div></details>' +
       '<p class="pig-status" role="status"></p>';
@@ -215,14 +215,14 @@
     async function done(res) {
       if (!res.signature) throw new Error('The wallet did not return a signature.');
       if (!res.address) throw new Error('The wallet did not return an address.');
-      say('Checking…');
+      say('Checking\u2026');
       await o.onSigned(res);
     }
     list.forEach(function (w) {
       var b = el('button', { type: 'button', class: 'pig-w' }, esc(w.label) + (w.available ? '' : '<small>not detected</small>'));
       if (!w.available) b.disabled = true;
       b.onclick = async function () {
-        say('Approve the request in ' + esc(w.label) + '…');
+        say('Approve the request in ' + esc(w.label) + '\u2026');
         try { await done(await sign(w.id, o.message, { address: o.address })); }
         catch (e) { say(esc((e && e.message) || e), 'pig-err'); }
       };
@@ -240,7 +240,7 @@
   }
 
   /**
-   * signIn({ next }) → opens the modal; after a valid sign-in the pass cookie is set by this site and the page goes to next.
+   * signIn({ next }) -> opens the modal; after a valid sign-in the pass cookie is set by this site and the page goes to next.
    * Resolves with the sign-in result; rejects with Error('closed') when the visitor closes the modal.
    */
   function signIn(opts) {
@@ -256,7 +256,7 @@
       function close(err) { ov.remove(); if (settled) return; settled = true; if (err) reject(err); }
       ov.addEventListener('click', function (e) { if (e.target === ov) close(new Error('closed')); });
       var c = COPY[mode];
-      bx.innerHTML = '<button type="button" class="pig-close" aria-label="Close">×</button><h2>' + esc(c ? c.title : 'Sign in') + '</h2><p class="pig-sub">Loading…</p><div class="pig-body"></div>' +
+      bx.innerHTML = '<button type="button" class="pig-close" aria-label="Close">\u00d7</button><h2>' + esc(c ? c.title : 'Sign in') + '</h2><p class="pig-sub">Loading\u2026</p><div class="pig-body"></div>' +
         '<p class="pig-note">Signing proves you control the address. It moves no funds and costs nothing.</p>';
       bx.querySelector('.pig-close').onclick = function () { close(new Error('closed')); };
       function stop(msg) { bx.querySelector('.pig-sub').innerHTML = '<span class="pig-err">' + esc(msg) + '</span>'; }
@@ -294,7 +294,7 @@
             if (!r.valid && (r.code === 'captcha_required' || r.code === 'captcha_failed') && r.captcha && r.captcha.site_key) {
               ui.say(esc(r.reason || 'Complete the quick check.'));
               req.captcha_token = await solveCaptcha(body, r.captcha);
-              ui.say('Checking…');
+              ui.say('Checking\u2026');
               r = await api('/api/v1/gate/signin', req);
             }
             if (!r.valid || !r.pass) throw new Error(r.reason || 'Sign-in failed.');
@@ -322,7 +322,7 @@
     go.setAttribute('data-bound', '1');
     go.onclick = function () {
       go.disabled = true;
-      if (status) { status.className = 'status'; status.textContent = 'Opening your wallet…'; }
+      if (status) { status.className = 'status'; status.textContent = 'Opening your wallet\u2026'; }
       signIn({ next: document.body.getAttribute('data-next') }).catch(function (e) {
         go.disabled = false;
         if (!status) return;
@@ -333,6 +333,6 @@
     };
   }
 
-  window.TokenlockSignIn = { version: '0.6.1', mode: MODE, sign: sign, wallets: wallets, renderSigner: renderSigner, signIn: signIn };
+  window.TokenlockSignIn = { version: '0.6.2', mode: MODE, sign: sign, wallets: wallets, renderSigner: renderSigner, signIn: signIn };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
 })();

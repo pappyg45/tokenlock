@@ -8,9 +8,16 @@ This drop-in works on PHP 7.4 or newer (shared hosting and cPanel are fine). It 
 
 Which tokens unlock the site is set in your [TOKENLOCK dashboard](https://tokenlock.ai/dashboard), not in this code.
 
-## Upgrading to 0.6.1 (current)
+## Upgrading to 0.6.2 (current)
 
-Current release: **0.6.1** (SDK and PHP drop-in 0.6.1). The drop-in has its own sign-in UI for every access mode: the card,
+Current release: **0.6.2** (SDK and PHP drop-in 0.6.2). Fixes the 0.6.1 sign-in page: `tokenlock/signin.js` did not parse,
+so **Sign in** did nothing. Upload `tokenlock/signin.js`, `tokenlock/signin-ui.php` and `tokenlock/tokenlock.php` (or the
+whole `tokenlock/` folder, keeping your `config.php`). The page now loads `signin.js?v=0.6.2`, so browsers and caches fetch
+the fixed file. Nothing else changes: same copy, same modes, same checks.
+
+## Upgrading to 0.6.1
+
+0.6.1 (SDK and PHP drop-in 0.6.1): the drop-in has its own sign-in UI for every access mode: the card,
 the wallet modal and the granted page, in the same style as before. `signin.php` no longer loads `gate.js` from another
 site: the modal is `tokenlock/signin.js`. Token only sites need no change (same `site_key` + `secret_key`, the same hosted
 Token check, the same copy). Approved wallets and Approved wallets + TOKEN sites can now sign in on their own server: add

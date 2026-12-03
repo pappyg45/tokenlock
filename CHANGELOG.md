@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.6.2 (PHP drop-in sign-in fix; SDK and PHP drop-in 0.6.2)
+
+- **Fix: `php/tokenlock/signin.js` did not parse in 0.6.1**, so the Sign in button did nothing. In `safePath()` the
+  character class held raw U+2028 and U+2029 line separators, which a regular expression literal cannot contain. They
+  are now written as the escapes `\u2028\u2029`: the same characters are rejected, and `safePath()` still matches
+  `tokenlock_safe_next()`. The script's other non-ASCII characters are now escapes too (the text shown is unchanged).
+- **Cache-bust:** the sign-in page loads `/tokenlock/signin.js?v=` plus `TOKENLOCK_PHP`, so a browser or CDN never keeps the
+  broken 0.6.1 file after the upgrade.
+- **New tests:**
+  - `test/shipped-js-ascii.test.mjs` refuses raw U+2028 / U+2029 or any other raw non-ASCII in shipped JavaScript: the
+    PHP drop-in's scripts, `examples/`, and `dist/` once built.
+  - `php/test/js-parse-062.mjs` runs `node --check` on every browser script in the PHP drop-in.
+  - `php/test/signin-js-dom-062.mjs` loads `signin.js` in jsdom and checks that the button binds and a click opens the
+    modal (devDependency `jsdom`).
+  - `php/test/dropin-ui-061.mjs` H2 now parses the served `signin.js` instead of only matching text.
+- The examples' few non-ASCII characters (comments and one message) are now ASCII or escapes.
+- Versions 0.6.2: `package.json`, `package-lock.json` (top-level), `src/core.ts` `VERSION`, `TOKENLOCK_PHP`, the
+  Cloudflare Worker example `VERSION`, `signin.js` (`TokenlockSignIn.version`).
+
 ## 0.6.1 (PHP drop-in sign-in UI for every access mode; SDK and PHP drop-in 0.6.1)
 
 - **The PHP drop-in ships its own sign-in UI.** `tokenlock/signin.js` (global `TokenlockSignIn`) is the wallet modal of

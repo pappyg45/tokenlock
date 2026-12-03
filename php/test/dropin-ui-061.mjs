@@ -103,7 +103,7 @@ try {
     assert.ok(t.includes('Sign in with your Token to continue. We do the Token check — nothing is paid or sent.'));
     assert.match(h, /<button type="button" id="tokenlock-go">Sign in with your Token<\/button>/);
     assert.ok(t.includes('A pass proves you held a token on Bitcoin when you signed in. It does not prove who you are.'));
-    assert.match(h, /<script src="\/tokenlock\/signin\.js" data-tokenlock-signin data-mode="token" data-fallback="\/holders\/" data-site-key="pk_b{43}" data-api="http:\/\/127\.0\.0\.1:\d+"><\/script>/);
+    assert.match(h, /<script src="\/tokenlock\/signin\.js\?v=0\.6\.2" data-tokenlock-signin data-mode="token" data-fallback="\/holders\/" data-site-key="pk_b{43}" data-api="http:\/\/127\.0\.0\.1:\d+"><\/script>/);
     assert.doesNotMatch(h, /gate\.js/);
     assert.doesNotMatch(h, /tokenlock\.ai\/gate|proveitonchain/);
     assert.doesNotMatch(h, /sk_/);
@@ -112,9 +112,16 @@ try {
     assert.match(evil, /data-next="\/holders\/"/);
   });
   await step('H2 signin.js is served from the drop-in and holds the wallet modal (Bitcoin wallet / xcpwallet, Unisat, Xverse, Leather, Horizon Wallet, paste fallback)', async () => {
-    const r = await fetch(T.url + '/tokenlock/signin.js');
+    const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.2');
     assert.equal(r.status, 200);
     const js = await r.text();
+    // 0.6.2: the served file must parse (0.6.1 shipped one that did not). node --check on a temp copy, then vm.Script
+    // compiles it without running the IIFE.
+    const tmpJs = path.join(os.tmpdir(), `tl061-signin-${process.pid}.js`);
+    fs.writeFileSync(tmpJs, js);
+    try { execFileSync(process.execPath, ['--check', tmpJs], { stdio: ['ignore', 'ignore', 'pipe'] }); } finally { fs.unlinkSync(tmpJs); }
+    const { default: vm } = await import('node:vm');
+    assert.doesNotThrow(() => new vm.Script(js, { filename: 'signin.js' }), 'signin.js compiles');
     for (const s of ["label: 'Bitcoin wallet'", 'window.xcpwallet', "label: 'Unisat'", "label: 'Xverse'", "label: 'Leather'", "label: 'Horizon Wallet'", 'Paste a signature instead', 'Check signature', 'xcp-wallet#discover'])
       assert.ok(js.includes(s), s);
     assert.doesNotMatch(js, /https?:\/\/[^\s'"]*gate\.js/);

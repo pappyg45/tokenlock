@@ -1,6 +1,6 @@
 <?php
 /**
- * TOKENLOCK PHP drop-in 0.6.1: sign-in UI for every access mode (Token only, Approved wallets, Approved wallets + TOKEN).
+ * TOKENLOCK PHP drop-in 0.6.2: sign-in UI for every access mode (Token only, Approved wallets, Approved wallets + TOKEN).
  *
  * The access mode is decided here, on the server, and never from anything the browser sends:
  *   - no 'self_verify' block in config.php, or a signed policy in token mode → Token only (the hosted sign-in, unchanged);
@@ -504,7 +504,8 @@ function tokenlock_ui_render_signin($o)
         if ($mode === TOKENLOCK_UI_MODE_TOKEN) {
             $attrs .= ' data-site-key="' . $h(isset($o['site_key']) ? $o['site_key'] : '') . '" data-api="' . $h(isset($o['api_base']) ? $o['api_base'] : '') . '"';
         }
-        $out .= '  <script src="/tokenlock/signin.js"' . $attrs . '></script>
+        // ?v= the drop-in version, so a browser never keeps an older signin.js after an upgrade (0.6.2).
+        $out .= '  <script src="/tokenlock/signin.js?v=' . $h(rawurlencode(TOKENLOCK_PHP)) . '"' . $attrs . '></script>
 ';
     }
     $out .= '</body>

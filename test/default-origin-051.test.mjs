@@ -12,14 +12,14 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(join(ROOT, p), 'utf8');
 const NEW = 'https://tokenlock.ai';
 
-test('O1 package.json, JS VERSION, the PHP drop-in and the packed worker example are 0.6.1', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '0.6.1');
+test('O1 package.json, JS VERSION, the PHP drop-in and the packed worker example are 0.6.2', () => {
+  assert.equal(JSON.parse(read('package.json')).version, '0.6.2');
   const lock = JSON.parse(read('package-lock.json'));
-  assert.equal(lock.version, '0.6.1'); assert.equal(lock.packages[''].version, '0.6.1');
+  assert.equal(lock.version, '0.6.2'); assert.equal(lock.packages[''].version, '0.6.2');
   assert.equal(lock.name, '@tokenlock/sdk'); assert.equal(lock.packages[''].name, '@tokenlock/sdk');
   assert.equal(JSON.parse(read('package.json')).homepage, 'https://tokenlock.ai');
-  assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.1'\);/);
-  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.1';/);
+  assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.2'\);/);
+  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.2';/);
 });
 
 test('O2 source defaults: DEFAULT_API, React apiBase doc, self-verify fallbacks, worker fallback, PHP api_base / api', () => {
@@ -104,7 +104,7 @@ test('O7 overrides still win (no behavior change): apiBase, then TOKENLOCK_API, 
     assert.equal(new core.TokenlockClient({ fetch }).apiBase, 'https://env.example.com', 'TOKENLOCK_API');
     assert.equal(new core.TokenlockClient({ fetch, apiBase: 'https://api.example.com' }).apiBase, 'https://api.example.com', 'apiBase beats TOKENLOCK_API');
   } finally { if (saved === undefined) delete process.env.TOKENLOCK_API; else process.env.TOKENLOCK_API = saved; }
-  assert.equal(core.VERSION, '0.6.1');
+  assert.equal(core.VERSION, '0.6.2');
 });
 
 test('R053 package renamed to @tokenlock/sdk: same exports map, examples and docs use the new name only', () => {

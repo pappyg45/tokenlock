@@ -22,9 +22,18 @@ NEXT_PUBLIC_TOKENLOCK_SITE_KEY=pk_…
 TOKENLOCK_SECRET_KEY=sk_…
 ```
 
+## 0.6.2: PHP drop-in sign-in fix
+
+Current release: **0.6.2** (SDK and PHP drop-in 0.6.2). In 0.6.1, `php/tokenlock/signin.js` did not parse (a regular
+expression held raw U+2028 / U+2029 line separators), so the Sign in button did nothing. 0.6.2 fixes that line (same
+characters, written as `\u2028\u2029`), loads the script as `signin.js?v=0.6.2` so browsers fetch the fixed file, and adds
+tests that parse every shipped browser script and refuse raw non-ASCII in shipped JavaScript. PHP drop-in users: upload
+`tokenlock/signin.js`, `tokenlock/signin-ui.php` and `tokenlock/tokenlock.php` (or the whole `tokenlock/` folder, keeping
+your `config.php`). See the [CHANGELOG](./CHANGELOG.md).
+
 ## 0.6.1: PHP drop-in sign-in UI for every access mode
 
-Current release: **0.6.1** (SDK and PHP drop-in 0.6.1). The PHP drop-in now ships its own sign-in UI: the card, the dark
+0.6.1 (SDK and PHP drop-in 0.6.1): the PHP drop-in ships its own sign-in UI: the card, the dark
 wallet modal (one-click sign with XCP Wallet, shown as "Bitcoin wallet", Unisat, Xverse, Leather and Horizon Wallet;
 automatic submit after the signature; "Paste a signature instead"), and the granted page, with copy that follows the
 site's access mode. The mode is decided on the server: Token only keeps the hosted Token check; Approved wallets and

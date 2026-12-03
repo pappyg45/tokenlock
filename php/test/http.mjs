@@ -185,7 +185,7 @@ try {
     assert.match(t, /Sign in with your Token/);
     assert.match(t, /We do the Token check/);
     // 0.6.1: was assert.match(t, /tokenlock\.ai\/gate\.js/). The wallet modal is the drop-in's own script now.
-    assert.match(t, /<script src="\/tokenlock\/signin\.js" data-tokenlock-signin data-mode="token"/);
+    assert.match(t, /<script src="\/tokenlock\/signin\.js\?v=0\.6\.2" data-tokenlock-signin data-mode="token"/);
     assert.doesNotMatch(t, /gate\.js/);
     assert.match(t, new RegExp('data-site-key="' + PK + '"'));
     assert.doesNotMatch(t, /sk_/);
