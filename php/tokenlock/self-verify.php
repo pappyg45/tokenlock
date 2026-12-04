@@ -104,9 +104,13 @@ function tokenlock_sv_build_message($r)
 {
     $assets = $r['assets'];
     // 0.6.0: a challenge with no assets and no "any name" (Approved wallets) reads "Requires: an approved wallet".
-    $req = (!count($assets) && empty($r['any_name'])) ? 'an approved wallet'
+    $wallets = !count($assets) && empty($r['any_name']);
+    $req = $wallets ? 'an approved wallet'
         : ((count($assets) ? implode(' or ', $assets) : '') . (count($assets) && !empty($r['any_name']) ? ' or ' : '') . (!empty($r['any_name']) ? 'any name on Bitcoin' : ''));
-    return implode("\n", array('Sign in with your Token', 'Site: ' . $r['site'], 'Requires: ' . $req, 'Via: self-verify', 'Nonce: ' . $r['nonce'],
+    // 0.6.4: that challenge asks for no Token, so its first line is "Sign in with your wallet" (same as the hosted
+    // Approved Wallets challenge and the Node SDK's buildMessage). Token modes keep "Sign in with your Token". The other
+    // lines and their order are unchanged. Was: always 'Sign in with your Token'.
+    return implode("\n", array($wallets ? 'Sign in with your wallet' : 'Sign in with your Token', 'Site: ' . $r['site'], 'Requires: ' . $req, 'Via: self-verify', 'Nonce: ' . $r['nonce'],
         'Issued: ' . $r['issued_at'], 'Expires: ' . $r['expires_at'], 'Signing proves you control this address. It moves no funds.'));
 }
 
@@ -1138,7 +1142,7 @@ function tokenlock_sv_reasons()
         'environment_not_allowed' => 'This key is not allowed in this environment.', 'bad_path' => 'Not a valid path.', 'unknown_challenge' => 'This sign-in request is unknown or was already used. Start again.',
         'expired' => 'This sign-in request expired. Start again.', 'bad_signature' => 'The signature does not match this address and message.', 'bad_address' => 'Not a Bitcoin address we support.',
         'not_holder' => 'This wallet does not hold the token.', 'lookup_failed' => 'Could not read holdings right now. Try again in a minute.', 'lookup_disagreement' => 'Holdings sources disagree. Try again in a minute.',
-        'name_required' => 'Give the name you hold.', 'not_registered' => 'This wallet is not a registered key for this site.', 'key_revoked' => 'This key was revoked.', 'key_expired' => 'This key has expired.',
+        'name_required' => 'Give the name you hold.', 'not_registered' => 'This wallet is not an Approved Wallet for this site.', 'key_revoked' => 'This key was revoked.', 'key_expired' => 'This key has expired.',
         'pending_approval' => 'Waiting for the site admin to approve this wallet.', 'org_not_approved' => 'The organization for this key is not approved.',
         'org_required' => 'This site requires keys to belong to an organization.', 'entitlement_revoked' => 'This token no longer unlocks this site.',
         'policy_expired' => 'Access policy is out of date. Try again in a minute.', 'policy_invalid' => 'Access policy is malformed, so access is denied. Fix the policy.', 'policy_unavailable' => 'Access policy is unavailable. Try again in a minute.',

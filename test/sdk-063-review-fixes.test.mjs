@@ -245,6 +245,7 @@ test('C5 Approved Wallets answers (with an access object) are never cached, with
 import { readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { undoSdk063, sdk063Base, sha256, SDK063_FILES, SDK063_HUNKS, SDK063_BASE_SHA256, SDK063_NEW_FILES, SDK063_BASE } from './lib/sdk063-undo.mjs';
+import { undoSdk064, SDK064_FILES } from './lib/sdk064-undo.mjs'; // 0.6.4 retarget: P1-P3 read the 0.6.3 text with 0.6.4 peeled
 const ROOT = new URL('..', import.meta.url);
 const read = (p) => readFileSync(new URL(p, ROOT), 'utf8');
 
@@ -266,11 +267,19 @@ test('P1 undo pack: every 0.6.3-modified file turns back into the exact v0.6.2 b
   });
   for (const f of SDK063_NEW_FILES) { assert.ok(existsSync(new URL(f, ROOT)), f); assert.ok(!SDK063_FILES.includes(f), f + ' is new, not a hunk'); }
   const changed = execFileSync('git', ['diff', '--name-only', '--diff-filter=M', SDK063_BASE], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(Boolean).sort();
-  assert.deepEqual(changed, [...SDK063_FILES].sort(), 'the hunks cover every modified file');
+  // 0.6.4 retarget: files 0.6.4 modified (and 0.6.3 did not) are covered by the 0.6.4 pack. Was:
+  //   assert.deepEqual(changed, [...SDK063_FILES].sort(), 'the hunks cover every modified file');
+  for (const f of SDK063_FILES) assert.ok(changed.includes(f), f);
+  for (const f of changed) assert.ok(SDK063_FILES.includes(f) || SDK064_FILES.includes(f), f + ' is in the 0.6.3 or the 0.6.4 hunks');
 });
 
 test('P2 README and PHP README: the Token only cache sentences are replaced (old text gone, new text present); the 60 s self-verify refresh is untouched', () => {
-  const r = read('README.md'), p = read('php/README.md');
+  // 0.6.4 retarget: the 0.6.3 wording is checked with 0.6.4's hunks peeled (undoSdk064 asserts the remainder is the 0.6.3
+  // file); the 0.6.4 release lines are checked live below. Was: const r = read('README.md'), p = read('php/README.md');
+  const r = undoSdk064('README.md'), p = undoSdk064('php/README.md');
+  // 0.6.5 retarget. Was (Claude 0.6.4 candidate): read('README.md').includes('Current release: **0.6.4** (SDK and PHP drop-in 0.6.4).')
+  assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.5**, PHP drop-in **0.6.4**.') && read('php/README.md').includes('## Upgrading to 0.6.4 (current)'));
+  assert.ok(read('README.md').includes('## 0.6.3: safer matchers, a literal sign-in page, and no cache without a hint\n\nSDK and PHP drop-in 0.6.3.'), 'the 0.6.3 section stays, no longer "Current release"');
   // Was (README): "Identity answers on token-only sites are cached up to 60 s unless `cache: false`."
   assert.ok(!r.includes('Identity answers on token-only sites are cached up to 60 s unless `cache: false`.'));
   assert.ok(r.includes("Identity answers on Token only sites are reused for at most the API's\n`cache_max_s` (never past the pass expiry, never more than 60 s); an answer without a usable `cache_max_s` is not\ncached, and `cache: false` asks the API every time."));
@@ -286,22 +295,26 @@ test('P2 README and PHP README: the Token only cache sentences are replaced (old
   assert.ok(p.includes("| Token only sites | Holdings checked at sign-in; a pass stays good until it expires or the site revokes it on the hosted API. A good answer is reused for at most the API's `cache_max_s` (the hosted API sends at most 5 s once a site has revoked a pass); an answer without one is not cached. `'cache' => false`: the very next request asks the API |"));
   assert.ok(r.includes('Current release: **0.6.3** (SDK and PHP drop-in 0.6.3).') && p.includes('## Upgrading to 0.6.3 (current)') && p.includes('Current release: **0.6.3**'));
   assert.ok(!r.includes('Current release: **0.6.2**') && !p.includes('Current release: **0.6.2**') && !p.includes('## Upgrading to 0.6.2 (current)'));
-  // 0.6.4 retarget. Was: assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## 0\.6\.3 \(/);
-  assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## 0\.6\.4 \(/);
+  // 0.6.5 retarget: the newest changelog heading is 0.6.5; 0.6.4 peeled gives the 0.6.3 heading. Was (0.6.4 docs-only): assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## 0\.6\.3 \(/);
+  // 0.6.5 rebase: peeled, the changelog starts with the published docs-only 0.6.4 section, and the 0.6.3 section is still there. Was:
+  //   assert.match(undoSdk064('CHANGELOG.md'), /^# Changelog\n\n## 0\.6\.3 \(/);
+  assert.match(undoSdk064('CHANGELOG.md'), /^# Changelog\n\n## 0\.6\.4 \(docs only/);
+  assert.match(undoSdk064('CHANGELOG.md'), /\n## 0\.6\.3 \(/);
+  assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## 0\.6\.5 \(/); // 0.6.5 retarget: newest heading. Was: '## 0.6.4 ('
+  assert.match(read('CHANGELOG.md'), /\n## 0\.6\.4 \(docs only/); // 0.6.5: the published docs-only 0.6.4 section stays
   assert.ok(r.includes('| `cache` | `true` |') && r.includes('| `signInPage` | (required) | One literal path such as `\'/signin\'`.'));
 });
 
-test('P3 npm is 0.6.4 and PHP stays 0.6.3; gate.js is not in this repo; copy rules on the new text; PHP 7.4 syntax only in the changed PHP', () => {
-  // 0.6.4 retarget (docs-only npm): package.json / lock / JS VERSION / worker are 0.6.4; PHP pins stay 0.6.3.
-  // Was: versions agree on 0.6.3 (package.json, lock, core.VERSION, src/core.ts, TOKENLOCK_PHP, worker, signin.js, banners).
-  assert.equal(JSON.parse(read('package.json')).version, '0.6.4');
-  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.4'); assert.equal(lock.packages[''].version, '0.6.4');
-  assert.equal(core.VERSION, '0.6.4');
-  assert.match(read('src/core.ts'), /export const VERSION = '0\.6\.4';/);
-  assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.3'\);/);
-  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.4';/);
-  assert.match(read('php/tokenlock/signin.js'), /TokenlockSignIn = \{ version: '0\.6\.3',/);
-  for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js']) assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\.6\.3:/, f);
+test('P3 npm is 0.6.5 and the PHP drop-in is 0.6.4; gate.js is not in this repo; copy rules on the new text; PHP 7.4 syntax only in the changed PHP', () => {
+  // 0.6.5 retarget: npm pins 0.6.4 → 0.6.5, PHP pins 0.6.3 → 0.6.4. Was (0.6.4 docs-only): package.json / lock / JS VERSION / worker are 0.6.4; PHP pins stay 0.6.3.
+  assert.equal(JSON.parse(read('package.json')).version, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4'
+  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.5'); assert.equal(lock.packages[''].version, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4'
+  assert.equal(core.VERSION, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4'
+  assert.match(read('src/core.ts'), /export const VERSION = '0\.6\.5';/); // 0.6.5 retarget. Was: '0.6.4'
+  assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.4'\);/); // 0.6.5 retarget (PHP drop-in 0.6.4). Was (0.6.4 docs-only): '0.6.3'
+  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.5';/); // 0.6.5 retarget. Was: '0.6.4'
+  assert.match(read('php/tokenlock/signin.js'), /TokenlockSignIn = \{ version: '0\.6\.4',/);
+  for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js']) assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\.6\.4:/, f);
   const files = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' }).split('\n');
   assert.ok(!files.some((f) => /(^|\/)gate\.js$/.test(f)), 'no gate.js in this repo');
   // the new and edited user-facing text

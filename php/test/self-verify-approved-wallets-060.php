@@ -370,7 +370,8 @@ section('V4 create_challenge', function () {
     $store = array('put' => function ($n, $r, $e) use ($puts) { $puts[] = $r; }, 'take' => function ($n) { return null; });
     $c = tokenlock_sv_create_challenge(array('site' => AW_SITE, 'approved_wallets' => true, 'store' => $store, 'now' => $now));
     $lines = explode("\n", $c['message']);
-    same(array($lines[0], $lines[2], $lines[3], count($lines)), array('Sign in with your Token', 'Requires: an approved wallet', 'Via: self-verify', 8), 'message: title, Requires, Via unchanged');
+    // 0.6.4 retarget: was 'Sign in with your Token' as the first line.
+    same(array($lines[0], $lines[2], $lines[3], count($lines)), array('Sign in with your wallet', 'Requires: an approved wallet', 'Via: self-verify', 8), 'message: title, Requires, Via unchanged');
     same(array($c['approved_wallets'] ?? null, $c['assets'], $c['any_name'], $c['mode']), array(true, array(), false, 'self-verify'), 'result');
     same(array($puts[0]['approved_wallets'] ?? null, $puts[0]['assets']), array(true, array()), 'record');
     foreach (array(array('assets' => array('TOKENLOCK')), array('any_name' => true), array('assets' => array('TOKENLOCK'), 'any_name' => true)) as $o) {

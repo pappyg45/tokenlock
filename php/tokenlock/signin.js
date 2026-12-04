@@ -1,5 +1,5 @@
-/*! TOKENLOCK PHP drop-in 0.6.3: sign-in UI (card button, wallet modal, one-click sign, auto-submit, paste fallback).
- * Wallet detection follows gate.js 1.1.0: XCP Wallet is shown as "Bitcoin wallet" (window.xcpwallet, with the
+/*! TOKENLOCK PHP drop-in 0.6.4: sign-in UI (card button, wallet modal, one-click sign, auto-submit, paste fallback).
+ * Wallet detection follows gate.js 1.1.0, but XCP Wallet is labelled "XCP Wallet" (0.6.4; was "Bitcoin wallet") (window.xcpwallet, with the
  * xcp-wallet#discover / xcp-wallet#initialized wait), then Unisat, Xverse, Leather and Horizon Wallet.
  *
  * The access mode comes from the server (data-mode on this script tag, written by signin.php). The server decides
@@ -47,7 +47,7 @@
 
   // ------------------------------------------------------------------ wallets (gate.js 1.1.0)
   var WALLETS = [
-    { id: 'xcpwallet', label: 'Bitcoin wallet', present: function () { return !!window.xcpwallet; } },
+    { id: 'xcpwallet', label: 'XCP Wallet', present: function () { return !!window.xcpwallet; } },
     { id: 'unisat', label: 'Unisat', present: function () { return !!window.unisat; } },
     { id: 'xverse', label: 'Xverse', present: function () { return !!xverse(); } },
     { id: 'leather', label: 'Leather', present: function () { return !!(window.LeatherProvider || window.HiroWalletProvider); } },
@@ -333,6 +333,6 @@
     };
   }
 
-  window.TokenlockSignIn = { version: '0.6.3', mode: MODE, sign: sign, wallets: wallets, renderSigner: renderSigner, signIn: signIn };
+  window.TokenlockSignIn = { version: '0.6.4', mode: MODE, sign: sign, wallets: wallets, renderSigner: renderSigner, signIn: signIn };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
 })();

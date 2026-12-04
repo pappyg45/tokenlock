@@ -185,7 +185,8 @@ test('V4 createChallenge: approvedWallets true; bad_options otherwise; other mod
   const store = { async put(n, r, e) { puts.push(r); }, async take() { return null; } };
   const c = await SV.createChallenge({ site: SITE, approvedWallets: true, store, now });
   const lines = c.message.split('\n');
-  assert.deepEqual([lines[0], lines[2], lines[3]], ['Sign in with your Token', 'Requires: an approved wallet', 'Via: self-verify']);
+  // 0.6.4 retarget: an Approved Wallets challenge starts with "Sign in with your wallet". Was: 'Sign in with your Token'.
+  assert.deepEqual([lines[0], lines[2], lines[3]], ['Sign in with your wallet', 'Requires: an approved wallet', 'Via: self-verify']);
   assert.equal(lines.length, 8);
   assert.equal(c.approved_wallets, true);
   assert.deepEqual([c.assets, c.any_name, c.mode], [[], false, 'self-verify']);

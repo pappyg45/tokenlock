@@ -29,6 +29,17 @@ NEXT_PUBLIC_TOKENLOCK_SITE_KEY=pk_…
 TOKENLOCK_SECRET_KEY=sk_…
 ```
 
+## 0.6.5: wording (Approved Wallets sign-in message, XCP Wallet button)
+
+Current release: npm `@tokenlock/sdk` **0.6.5**, PHP drop-in **0.6.4**. Wording only; no access decision changes:
+
+- **Approved Wallets sign-in message.** A self-verify challenge that asks for no Token (Approved Wallets) now starts
+  with `Sign in with your wallet`, in Node (`buildMessage`) and PHP alike. Token modes (Token only, Approved Wallets +
+  TOKEN) still start with `Sign in with your Token`. The other lines and their order are unchanged. A challenge issued
+  before you upgrade and still open (10 minutes by default) no longer verifies; the visitor signs in again.
+- **PHP drop-in:** the refusal for a wallet that is not on the list reads "This wallet is not an Approved Wallet for
+  this site.", and the first wallet button reads "XCP Wallet".
+
 ## 0.6.4: docs only
 
 Docs-only release of `@tokenlock/sdk`. The README (and `php/README.md`) now match the product copy on
@@ -36,7 +47,7 @@ Docs-only release of `@tokenlock/sdk`. The README (and `php/README.md`) now matc
 
 ## 0.6.3: safer matchers, a literal sign-in page, and no cache without a hint
 
-Current release: **0.6.3** (SDK and PHP drop-in 0.6.3). Three fixes, the same in Node and PHP:
+SDK and PHP drop-in 0.6.3. Three fixes, the same in Node and PHP:
 
 - **A `RegExp` in `protect`, `publicPaths` or `apiPaths` with the `g` (global) or `y` (sticky) flag is refused at
   startup (`bad_config`).** Such an expression remembers where its last match ended, so the same protected path could go

@@ -12,9 +12,21 @@ You choose the access rule in the [TOKENLOCK dashboard](https://tokenlock.ai/das
 
 This drop-in works on PHP 7.4 or newer (shared hosting and cPanel are fine). It needs no Composer packages. It uses `curl` when it is available, and falls back to `file_get_contents` if it is not. Enterprise or pilot teams can [self-verify](https://tokenlock.ai/docs/self-verify) on their own server instead. [Try access demo](https://tokenlock.ai/). Questions: [hello@tokenlock.ai](mailto:hello@tokenlock.ai).
 
-## Upgrading to 0.6.3 (current)
+## Upgrading to 0.6.4 (current)
 
-Current release: **0.6.3** (SDK and PHP drop-in 0.6.3). Upload the whole `tokenlock/` folder, keeping your `config.php`.
+Current release: **0.6.4** (PHP drop-in 0.6.4; npm SDK 0.6.5). Wording only; upload the whole `tokenlock/`
+folder, keeping your `config.php`.
+
+- **Approved Wallets sign-in message:** a self-verify challenge that asks for no Token (Approved Wallets) now starts with
+  `Sign in with your wallet`. Token modes (Token only, Approved Wallets + TOKEN) still start with
+  `Sign in with your Token`. The other lines and their order are unchanged. Challenges issued by 0.6.3 and still open
+  when you upload (at most their lifetime, 10 minutes by default) fail to verify; the visitor signs in again.
+- **Not an Approved Wallet:** the refusal reads "This wallet is not an Approved Wallet for this site."
+- **Wallet list:** the first wallet button reads "XCP Wallet" (was "Bitcoin wallet").
+
+## Upgrading to 0.6.3
+
+SDK and PHP drop-in 0.6.3. Upload the whole `tokenlock/` folder, keeping your `config.php`.
 
 - **`'sign_in_page'` must be one literal path**, such as the default `'/tokenlock/signin.php'` or `'/signin'`: no
   wildcards, `:params`, query, fragment, host, percent-escapes or trailing slash (`bad_config` otherwise). The early
@@ -401,8 +413,8 @@ Settings go in `config.php`:
 
 ## Sign-in UI for every access mode (0.6.1)
 
-`tokenlock/signin.php` shows the same card in every mode, opens the wallet modal from `tokenlock/signin.js` (XCP Wallet is
-shown as "Bitcoin wallet", then Unisat, Xverse, Leather and Horizon Wallet; a wallet that is not installed is shown as
+`tokenlock/signin.php` shows the same card in every mode, opens the wallet modal from `tokenlock/signin.js` (XCP Wallet,
+then Unisat, Xverse, Leather and Horizon Wallet; a wallet that is not installed is shown as
 "not detected"), submits as soon as the wallet returns a signature, and offers "Paste a signature instead" for any wallet
 with "Sign message" (Sparrow, Electrum, Bitcoin Core). The mode is decided on the server, never by the browser:
 

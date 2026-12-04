@@ -59,8 +59,8 @@ foreach (array('token' => $T, 'wallets' => $W, 'wallets_token' => $X) as $mode =
     $t = $text($html);
     ok(strpos($html, '<h1>' . tokenlock_h($c['heading']) . '</h1>') !== false && strpos($t, $c['lead']) !== false && strpos($t, $c['note']) !== false, "$mode: heading, lead and footnote");
     ok(strpos($html, '<button type="button" id="tokenlock-go">' . tokenlock_h($c['button']) . '</button>') !== false, "$mode: button");
-    // 0.6.3 retarget (version only). Was: ?v=0\.6\.2
-    ok(preg_match('#<script src="/tokenlock/signin\.js\?v=0\.6\.3" data-tokenlock-signin data-mode="' . $mode . '" data-fallback="/holders/"#', $html) === 1, "$mode: includes the local signin.js with the server's mode");
+    // 0.6.4 retarget (version only). Was: ?v=0\.6\.3 (0.6.3 retarget, was ?v=0\.6\.2)
+    ok(preg_match('#<script src="/tokenlock/signin\.js\?v=0\.6\.4" data-tokenlock-signin data-mode="' . $mode . '" data-fallback="/holders/"#', $html) === 1, "$mode: includes the local signin.js with the server's mode");
     ok(stripos($html, 'gate.js') === false && stripos($html, 'proveitonchain') === false, "$mode: no gate.js, no other site's script");
     ok(strpos($html, 'data-next="/holders/area?x=1"') !== false, "$mode: data-next kept (open-redirect protection)");
     ok(strpos($html, 'sk_') === false, "$mode: no secret key");
@@ -75,7 +75,8 @@ ok(strpos($off, 'id="tokenlock-go"') === false && strpos($off, 'signin.js') === 
 
 echo "U3 signin.js\n";
 $js = file_get_contents($ROOT . '/tokenlock/signin.js');
-foreach (array("id: 'xcpwallet', label: 'Bitcoin wallet'", 'window.xcpwallet', 'xcp-wallet#discover', 'xcp-wallet#initialized', "id: 'unisat', label: 'Unisat'", "id: 'xverse', label: 'Xverse'",
+// 0.6.4 retarget: the XCP Wallet button reads "XCP Wallet". Was: "id: 'xcpwallet', label: 'Bitcoin wallet'"
+foreach (array("id: 'xcpwallet', label: 'XCP Wallet'", 'window.xcpwallet', 'xcp-wallet#discover', 'xcp-wallet#initialized', "id: 'unisat', label: 'Unisat'", "id: 'xverse', label: 'Xverse'",
     "id: 'leather', label: 'Leather'", "id: 'horizon', label: 'Horizon Wallet'", 'not detected', 'Paste a signature instead', 'Message to sign', 'Copy message', 'Signing address',
     'Check signature', 'No wallet extension found. Sign the message in any Bitcoin wallet that has "Sign message" (Sparrow, Electrum, Bitcoin Core) and paste the signature.',
     'Signing proves you control the address. It moves no funds and costs nothing.', 'This page is for approved wallets. Sign a one-time message with your approved wallet.',

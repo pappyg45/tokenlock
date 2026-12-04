@@ -246,7 +246,7 @@ foreach (array(null, 5, 60) as $h) {
 }
 
 echo "versions\n";
-ok(TOKENLOCK_PHP === '0.6.3', 'TOKENLOCK_PHP is 0.6.3');
+ok(TOKENLOCK_PHP === '0.6.4', 'TOKENLOCK_PHP is 0.6.4'); // 0.6.4 retarget. Was: === '0.6.3'
 
 foreach (glob($cacheDir . '/*') ?: array() as $f) {
     @unlink($f);

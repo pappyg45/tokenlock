@@ -1,0 +1,273 @@
+{
+  "base": "d38d99cc127e299b405f099e2b4751dcd8ccfcfd",
+  "files": {
+    "CHANGELOG.md": [
+      {
+        "old": "# Changelog\n\n",
+        "new": "# Changelog\n\n## 0.6.5 (wording: Approved Wallets sign-in message, XCP Wallet button; npm SDK 0.6.5, PHP drop-in 0.6.4)\n\n- npm `@tokenlock/sdk` 0.6.4 was a docs-only release, so this change is npm 0.6.5. The PHP drop-in goes from 0.6.3 to 0.6.4.\n- **Approved Wallets self-verify message:** a challenge with no assets and no \"any name\" starts with\n  `Sign in with your wallet` (Node `buildMessage` and PHP `tokenlock_sv_build_message`, byte-identical). Token modes\n  keep `Sign in with your Token`. Line order unchanged. The hosted Approved Wallets challenge uses the same first line.\n- **PHP drop-in copy:** `not_registered` reads \"This wallet is not an Approved Wallet for this site.\"; the XCP Wallet\n  button in `signin.js` reads \"XCP Wallet\" (was \"Bitcoin wallet\").\n- **Tests:** `test/sdk-064-copy.test.mjs`, `php/test/sdk-064-copy.php`; version and wording pins updated (old lines kept as\n  comments); undo pack `test/lib/sdk064-undo.mjs` + `sdk064-hunks.json` (back to 0.6.3), and the 0.6.3 pack peels it first.\n- Versions: npm `package.json`, `package-lock.json` (top-level), `src/core.ts` `VERSION` and the worker example are 0.6.5.\n  `TOKENLOCK_PHP`, `signin.js` (`TokenlockSignIn.version`) and the PHP banners are 0.6.4.\n\n"
+      }
+    ],
+    "README.md": [
+      {
+        "old": "\n## 0.6.4: docs only\n",
+        "new": "\n## 0.6.5: wording (Approved Wallets sign-in message, XCP Wallet button)\n\nCurrent release: npm `@tokenlock/sdk` **0.6.5**, PHP drop-in **0.6.4**. Wording only; no access decision changes:\n\n- **Approved Wallets sign-in message.** A self-verify challenge that asks for no Token (Approved Wallets) now starts\n  with `Sign in with your wallet`, in Node (`buildMessage`) and PHP alike. Token modes (Token only, Approved Wallets +\n  TOKEN) still start with `Sign in with your Token`. The other lines and their order are unchanged. A challenge issued\n  before you upgrade and still open (10 minutes by default) no longer verifies; the visitor signs in again.\n- **PHP drop-in:** the refusal for a wallet that is not on the list reads \"This wallet is not an Approved Wallet for\n  this site.\", and the first wallet button reads \"XCP Wallet\".\n\n## 0.6.4: docs only\n"
+      },
+      {
+        "old": "Current release: **0.6.3** (SDK and PHP drop-in 0.6.3). Three fixes, the same in Node and PHP:\n",
+        "new": "SDK and PHP drop-in 0.6.3. Three fixes, the same in Node and PHP:\n"
+      }
+    ],
+    "examples/cloudflare-worker/worker.js": [
+      {
+        "old": "const VERSION = '0.6.4';\n",
+        "new": "const VERSION = '0.6.5';\n"
+      }
+    ],
+    "package-lock.json": [
+      {
+        "old": "  \"name\": \"@tokenlock/sdk\",\n  \"version\": \"0.6.4\",\n  \"lockfileVersion\": 3,\n",
+        "new": "  \"name\": \"@tokenlock/sdk\",\n  \"version\": \"0.6.5\",\n  \"lockfileVersion\": 3,\n"
+      },
+      {
+        "old": "      \"version\": \"0.6.4\",\n",
+        "new": "      \"version\": \"0.6.5\",\n"
+      }
+    ],
+    "package.json": [
+      {
+        "old": "  \"version\": \"0.6.4\",\n",
+        "new": "  \"version\": \"0.6.5\",\n"
+      },
+      {
+        "old": "    \"test\": \"node --test test/unit.test.mjs test/security.test.mjs test/review2.test.mjs test/self-verify.test.mjs test/self-verify-enterprise.test.mjs test/review3.test.mjs test/authz-matrix.test.mjs test/hardening-042.test.mjs test/correction-043.test.mjs test/correction-044.test.mjs test/correction-045.test.mjs test/authz-contract.test.mjs test/identity-selector-045.test.mjs test/fuzz-exports.test.mjs test/fuzz-identity-045.test.mjs test/widening-045.test.mjs test/rc5-045.test.mjs test/rc6-045.test.mjs test/next-real-app.test.mjs test/next-data-routes.test.mjs test/default-origin-051.test.mjs test/wallet-sig-vectors.test.mjs test/self-verify-approved-wallets-060.test.mjs test/shipped-js-ascii.test.mjs test/sdk-063-review-fixes.test.mjs\",\n",
+        "new": "    \"test\": \"node --test test/unit.test.mjs test/security.test.mjs test/review2.test.mjs test/self-verify.test.mjs test/self-verify-enterprise.test.mjs test/review3.test.mjs test/authz-matrix.test.mjs test/hardening-042.test.mjs test/correction-043.test.mjs test/correction-044.test.mjs test/correction-045.test.mjs test/authz-contract.test.mjs test/identity-selector-045.test.mjs test/fuzz-exports.test.mjs test/fuzz-identity-045.test.mjs test/widening-045.test.mjs test/rc5-045.test.mjs test/rc6-045.test.mjs test/next-real-app.test.mjs test/next-data-routes.test.mjs test/default-origin-051.test.mjs test/wallet-sig-vectors.test.mjs test/self-verify-approved-wallets-060.test.mjs test/shipped-js-ascii.test.mjs test/sdk-063-review-fixes.test.mjs test/sdk-064-copy.test.mjs\",\n"
+      }
+    ],
+    "php/README.md": [
+      {
+        "old": "## Upgrading to 0.6.3 (current)\n",
+        "new": "## Upgrading to 0.6.4 (current)\n"
+      },
+      {
+        "old": "Current release: **0.6.3** (SDK and PHP drop-in 0.6.3). Upload the whole `tokenlock/` folder, keeping your `config.php`.\n",
+        "new": "Current release: **0.6.4** (PHP drop-in 0.6.4; npm SDK 0.6.5). Wording only; upload the whole `tokenlock/`\nfolder, keeping your `config.php`.\n\n- **Approved Wallets sign-in message:** a self-verify challenge that asks for no Token (Approved Wallets) now starts with\n  `Sign in with your wallet`. Token modes (Token only, Approved Wallets + TOKEN) still start with\n  `Sign in with your Token`. The other lines and their order are unchanged. Challenges issued by 0.6.3 and still open\n  when you upload (at most their lifetime, 10 minutes by default) fail to verify; the visitor signs in again.\n- **Not an Approved Wallet:** the refusal reads \"This wallet is not an Approved Wallet for this site.\"\n- **Wallet list:** the first wallet button reads \"XCP Wallet\" (was \"Bitcoin wallet\").\n\n## Upgrading to 0.6.3\n\nSDK and PHP drop-in 0.6.3. Upload the whole `tokenlock/` folder, keeping your `config.php`.\n"
+      },
+      {
+        "old": "`tokenlock/signin.php` shows the same card in every mode, opens the wallet modal from `tokenlock/signin.js` (XCP Wallet is\nshown as \"Bitcoin wallet\", then Unisat, Xverse, Leather and Horizon Wallet; a wallet that is not installed is shown as\n",
+        "new": "`tokenlock/signin.php` shows the same card in every mode, opens the wallet modal from `tokenlock/signin.js` (XCP Wallet,\nthen Unisat, Xverse, Leather and Horizon Wallet; a wallet that is not installed is shown as\n"
+      }
+    ],
+    "php/test/dropin-ui-061.mjs": [
+      {
+        "old": "    // 0.6.3 retarget (version only). Was: ?v=0\\.6\\.2\n    assert.match(h, /<script src=\"\\/tokenlock\\/signin\\.js\\?v=0\\.6\\.3\" data-tokenlock-signin data-mode=\"token\" data-fallback=\"\\/holders\\/\" data-site-key=\"pk_b{43}\" data-api=\"http:\\/\\/127\\.0\\.0\\.1:\\d+\"><\\/script>/);\n",
+        "new": "    // 0.6.4 retarget (version only). Was: ?v=0\\.6\\.3 (0.6.3 retarget, was ?v=0\\.6\\.2)\n    assert.match(h, /<script src=\"\\/tokenlock\\/signin\\.js\\?v=0\\.6\\.4\" data-tokenlock-signin data-mode=\"token\" data-fallback=\"\\/holders\\/\" data-site-key=\"pk_b{43}\" data-api=\"http:\\/\\/127\\.0\\.0\\.1:\\d+\"><\\/script>/);\n"
+      },
+      {
+        "old": "    const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.3'); // 0.6.3 retarget. Was: ?v=0.6.2\n",
+        "new": "    const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.4'); // 0.6.4 retarget. Was: ?v=0.6.3 (0.6.3 retarget, was ?v=0.6.2)\n"
+      },
+      {
+        "old": "    for (const s of [\"label: 'Bitcoin wallet'\", 'window.xcpwallet', \"label: 'Unisat'\", \"label: 'Xverse'\", \"label: 'Leather'\", \"label: 'Horizon Wallet'\", 'Paste a signature instead', 'Check signature', 'xcp-wallet#discover'])\n",
+        "new": "    // 0.6.4 retarget: was \"label: 'Bitcoin wallet'\"\n    for (const s of [\"label: 'XCP Wallet'\", 'window.xcpwallet', \"label: 'Unisat'\", \"label: 'Xverse'\", \"label: 'Leather'\", \"label: 'Horizon Wallet'\", 'Paste a signature instead', 'Check signature', 'xcp-wallet#discover'])\n"
+      }
+    ],
+    "php/test/dropin-ui-061.php": [
+      {
+        "old": "    // 0.6.3 retarget (version only). Was: ?v=0\\.6\\.2\n    ok(preg_match('#<script src=\"/tokenlock/signin\\.js\\?v=0\\.6\\.3\" data-tokenlock-signin data-mode=\"' . $mode . '\" data-fallback=\"/holders/\"#', $html) === 1, \"$mode: includes the local signin.js with the server's mode\");\n",
+        "new": "    // 0.6.4 retarget (version only). Was: ?v=0\\.6\\.3 (0.6.3 retarget, was ?v=0\\.6\\.2)\n    ok(preg_match('#<script src=\"/tokenlock/signin\\.js\\?v=0\\.6\\.4\" data-tokenlock-signin data-mode=\"' . $mode . '\" data-fallback=\"/holders/\"#', $html) === 1, \"$mode: includes the local signin.js with the server's mode\");\n"
+      },
+      {
+        "old": "foreach (array(\"id: 'xcpwallet', label: 'Bitcoin wallet'\", 'window.xcpwallet', 'xcp-wallet#discover', 'xcp-wallet#initialized', \"id: 'unisat', label: 'Unisat'\", \"id: 'xverse', label: 'Xverse'\",\n",
+        "new": "// 0.6.4 retarget: the XCP Wallet button reads \"XCP Wallet\". Was: \"id: 'xcpwallet', label: 'Bitcoin wallet'\"\nforeach (array(\"id: 'xcpwallet', label: 'XCP Wallet'\", 'window.xcpwallet', 'xcp-wallet#discover', 'xcp-wallet#initialized', \"id: 'unisat', label: 'Unisat'\", \"id: 'xverse', label: 'Xverse'\",\n"
+      }
+    ],
+    "php/test/http.mjs": [
+      {
+        "old": "    assert.match(t, /<script src=\"\\/tokenlock\\/signin\\.js\\?v=0\\.6\\.2\" data-tokenlock-signin data-mode=\"token\"/);\n",
+        "new": "    // 0.6.4 retarget (version only). Was: ?v=0\\.6\\.2 — this pin was missed in 0.6.3 (the file was not run in that round), so\n    // it failed at 0.6.3; it now follows TOKENLOCK_PHP.\n    assert.match(t, /<script src=\"\\/tokenlock\\/signin\\.js\\?v=0\\.6\\.4\" data-tokenlock-signin data-mode=\"token\"/);\n"
+      }
+    ],
+    "php/test/sdk-063-review-fixes.php": [
+      {
+        "old": "ok(TOKENLOCK_PHP === '0.6.3', 'TOKENLOCK_PHP is 0.6.3');\n",
+        "new": "ok(TOKENLOCK_PHP === '0.6.4', 'TOKENLOCK_PHP is 0.6.4'); // 0.6.4 retarget. Was: === '0.6.3'\n"
+      }
+    ],
+    "php/test/self-verify-approved-wallets-060.php": [
+      {
+        "old": "    same(array($lines[0], $lines[2], $lines[3], count($lines)), array('Sign in with your Token', 'Requires: an approved wallet', 'Via: self-verify', 8), 'message: title, Requires, Via unchanged');\n",
+        "new": "    // 0.6.4 retarget: was 'Sign in with your Token' as the first line.\n    same(array($lines[0], $lines[2], $lines[3], count($lines)), array('Sign in with your wallet', 'Requires: an approved wallet', 'Via: self-verify', 8), 'message: title, Requires, Via unchanged');\n"
+      }
+    ],
+    "php/test/signin-js-dom-062.mjs": [
+      {
+        "old": "    '<script src=\"/tokenlock/signin.js?v=0.6.3\" data-tokenlock-signin data-mode=\"' + mode + '\" data-fallback=\"/holders/\"' + extra + '></script></body></html>';\n",
+        "new": "    '<script src=\"/tokenlock/signin.js?v=0.6.4\" data-tokenlock-signin data-mode=\"' + mode + '\" data-fallback=\"/holders/\"' + extra + '></script></body></html>';\n"
+      },
+      {
+        "old": "  // 0.6.3 retarget (version only; was '0.6.2' here and in ?v= above).\n  ok(typeof p.w.TokenlockSignIn === 'object' && p.w.TokenlockSignIn.version === '0.6.3' && p.w.TokenlockSignIn.mode === mode, `${mode}: the script ran (TokenlockSignIn ${p.w.TokenlockSignIn && p.w.TokenlockSignIn.version})`);\n",
+        "new": "  // 0.6.4 retarget (version only; was '0.6.3' here and in ?v= above; 0.6.3 retarget, was '0.6.2').\n  ok(typeof p.w.TokenlockSignIn === 'object' && p.w.TokenlockSignIn.version === '0.6.4' && p.w.TokenlockSignIn.mode === mode, `${mode}: the script ran (TokenlockSignIn ${p.w.TokenlockSignIn && p.w.TokenlockSignIn.version})`);\n"
+      }
+    ],
+    "php/test/unit.php": [
+      {
+        "old": "// 0.6.3 retarget. Was: eq(TOKENLOCK_PHP, '0.6.2', 'version 0.6.2');\neq(TOKENLOCK_PHP, '0.6.3', 'version 0.6.3');\n",
+        "new": "// 0.6.4 retarget. Was: eq(TOKENLOCK_PHP, '0.6.3', 'version 0.6.3'); (0.6.3 retarget, was '0.6.2')\neq(TOKENLOCK_PHP, '0.6.4', 'version 0.6.4');\n"
+      }
+    ],
+    "php/tokenlock/challenge.php": [
+      {
+        "old": " * TOKENLOCK PHP drop-in 0.6.3: a one-time challenge for the local sign-in (Approved Wallets, Approved Wallets + TOKEN).\n",
+        "new": " * TOKENLOCK PHP drop-in 0.6.4: a one-time challenge for the local sign-in (Approved Wallets, Approved Wallets + TOKEN).\n"
+      }
+    ],
+    "php/tokenlock/self-verify.php": [
+      {
+        "old": "    $req = (!count($assets) && empty($r['any_name'])) ? 'an approved wallet'\n",
+        "new": "    $wallets = !count($assets) && empty($r['any_name']);\n    $req = $wallets ? 'an approved wallet'\n"
+      },
+      {
+        "old": "    return implode(\"\\n\", array('Sign in with your Token', 'Site: ' . $r['site'], 'Requires: ' . $req, 'Via: self-verify', 'Nonce: ' . $r['nonce'],\n",
+        "new": "    // 0.6.4: that challenge asks for no Token, so its first line is \"Sign in with your wallet\" (same as the hosted\n    // Approved Wallets challenge and the Node SDK's buildMessage). Token modes keep \"Sign in with your Token\". The other\n    // lines and their order are unchanged. Was: always 'Sign in with your Token'.\n    return implode(\"\\n\", array($wallets ? 'Sign in with your wallet' : 'Sign in with your Token', 'Site: ' . $r['site'], 'Requires: ' . $req, 'Via: self-verify', 'Nonce: ' . $r['nonce'],\n"
+      },
+      {
+        "old": "        'name_required' => 'Give the name you hold.', 'not_registered' => 'This wallet is not a registered key for this site.', 'key_revoked' => 'This key was revoked.', 'key_expired' => 'This key has expired.',\n",
+        "new": "        'name_required' => 'Give the name you hold.', 'not_registered' => 'This wallet is not an Approved Wallet for this site.', 'key_revoked' => 'This key was revoked.', 'key_expired' => 'This key has expired.',\n"
+      }
+    ],
+    "php/tokenlock/signin-ui.php": [
+      {
+        "old": " * TOKENLOCK PHP drop-in 0.6.3: sign-in UI for every access mode (Token only, Approved Wallets, Approved Wallets + TOKEN).\n",
+        "new": " * TOKENLOCK PHP drop-in 0.6.4: sign-in UI for every access mode (Token only, Approved Wallets, Approved Wallets + TOKEN).\n"
+      }
+    ],
+    "php/tokenlock/signin.js": [
+      {
+        "old": "/*! TOKENLOCK PHP drop-in 0.6.3: sign-in UI (card button, wallet modal, one-click sign, auto-submit, paste fallback).\n * Wallet detection follows gate.js 1.1.0: XCP Wallet is shown as \"Bitcoin wallet\" (window.xcpwallet, with the\n",
+        "new": "/*! TOKENLOCK PHP drop-in 0.6.4: sign-in UI (card button, wallet modal, one-click sign, auto-submit, paste fallback).\n * Wallet detection follows gate.js 1.1.0, but XCP Wallet is labelled \"XCP Wallet\" (0.6.4; was \"Bitcoin wallet\") (window.xcpwallet, with the\n"
+      },
+      {
+        "old": "    { id: 'xcpwallet', label: 'Bitcoin wallet', present: function () { return !!window.xcpwallet; } },\n",
+        "new": "    { id: 'xcpwallet', label: 'XCP Wallet', present: function () { return !!window.xcpwallet; } },\n"
+      },
+      {
+        "old": "  window.TokenlockSignIn = { version: '0.6.3', mode: MODE, sign: sign, wallets: wallets, renderSigner: renderSigner, signIn: signIn };\n",
+        "new": "  window.TokenlockSignIn = { version: '0.6.4', mode: MODE, sign: sign, wallets: wallets, renderSigner: renderSigner, signIn: signIn };\n"
+      }
+    ],
+    "php/tokenlock/signin.php": [
+      {
+        "old": " * TOKENLOCK PHP drop-in 0.6.3: the sign-in page for every access mode. The mode is decided on the server\n",
+        "new": " * TOKENLOCK PHP drop-in 0.6.4: the sign-in page for every access mode. The mode is decided on the server\n"
+      }
+    ],
+    "php/tokenlock/tokenlock.php": [
+      {
+        "old": "define('TOKENLOCK_PHP', '0.6.3');\n",
+        "new": "define('TOKENLOCK_PHP', '0.6.4');\n"
+      }
+    ],
+    "php/tokenlock/verify.php": [
+      {
+        "old": " * TOKENLOCK PHP drop-in 0.6.3: check a signed challenge (Approved Wallets, Approved Wallets + TOKEN) and set the pass\n",
+        "new": " * TOKENLOCK PHP drop-in 0.6.4: check a signed challenge (Approved Wallets, Approved Wallets + TOKEN) and set the pass\n"
+      }
+    ],
+    "src/core.ts": [
+      {
+        "old": "export const VERSION = '0.6.4';\n",
+        "new": "export const VERSION = '0.6.5';\n"
+      }
+    ],
+    "src/self-verify/index.ts": [
+      {
+        "old": "  return ['Sign in with your Token', `Site: ${r.site}`, `Requires: ${req}`, 'Via: self-verify', `Nonce: ${r.nonce}`, `Issued: ${r.issued_at}`, `Expires: ${r.expires_at}`,\n",
+        "new": "  // 0.6.4: that challenge asks for no Token, so its first line is \"Sign in with your wallet\" (same as PHP and the hosted\n  // Approved Wallets challenge). Token modes keep \"Sign in with your Token\"; the other lines and their order are unchanged.\n  return [!r.assets.length && !r.any_name ? 'Sign in with your wallet' : 'Sign in with your Token', `Site: ${r.site}`, `Requires: ${req}`, 'Via: self-verify', `Nonce: ${r.nonce}`, `Issued: ${r.issued_at}`, `Expires: ${r.expires_at}`,\n"
+      }
+    ],
+    "test/default-origin-051.test.mjs": [
+      {
+        "old": "// 0.6.4 retarget: npm / JS VERSION / worker example are 0.6.4; PHP drop-in stays 0.6.3 (docs-only npm release).\n// Was (0.6.3): version pins 0.6.2 → 0.6.3 (O1 and O7). Was: '… are 0.6.2' and every '0.6.2' below.\ntest('O1 package.json, JS VERSION and the packed worker example are 0.6.4; the PHP drop-in stays 0.6.3', () => {\n  assert.equal(JSON.parse(read('package.json')).version, '0.6.4');\n",
+        "new": "// 0.6.5 retarget: npm / JS VERSION / worker example are 0.6.5; the PHP drop-in is 0.6.4 (npm 0.6.4 was docs-only).\n// Was (0.6.4 docs-only): npm / JS VERSION / worker example are 0.6.4; PHP drop-in stays 0.6.3. Was (0.6.3): version pins 0.6.2 → 0.6.3 (O1 and O7). Was: '… are 0.6.2' and every '0.6.2' below.\ntest('O1 package.json, JS VERSION and the packed worker example are 0.6.5; the PHP drop-in is 0.6.4', () => {\n  assert.equal(JSON.parse(read('package.json')).version, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4'\n"
+      },
+      {
+        "old": "  assert.equal(lock.version, '0.6.4'); assert.equal(lock.packages[''].version, '0.6.4');\n",
+        "new": "  assert.equal(lock.version, '0.6.5'); assert.equal(lock.packages[''].version, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4'\n"
+      },
+      {
+        "old": "  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.3'\\);/);\n  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.4';/);\n",
+        "new": "  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.4'\\);/); // 0.6.5 retarget (PHP drop-in 0.6.4). Was (0.6.4 docs-only): '0.6.3'\n  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.5';/); // 0.6.5 retarget. Was: '0.6.4'\n"
+      },
+      {
+        "old": "  assert.equal(core.VERSION, '0.6.4'); // 0.6.4 retarget. Was: '0.6.3' (0.6.3 retarget. Was: '0.6.2')\n",
+        "new": "  assert.equal(core.VERSION, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4' (0.6.4 docs-only retarget. Was: '0.6.3')\n"
+      }
+    ],
+    "test/lib/sdk063-undo.mjs": [
+      {
+        "old": "import { fileURLToPath } from 'node:url';\n\n",
+        "new": "import { fileURLToPath } from 'node:url';\nimport { undoSdk064 } from './sdk064-undo.mjs'; // 0.6.4: peeled first\n\n"
+      },
+      {
+        "old": "export function undoSdk063(p, text = readFileSync(join(ROOT, p), 'utf8')) {\n  const pairs = PACK.files[p];\n",
+        "new": "export function undoSdk063(p, text = readFileSync(join(ROOT, p), 'utf8')) {\n  text = undoSdk064(p, text); // 0.6.4: peel 0.6.4 first (identity for files 0.6.4 did not change)\n  const pairs = PACK.files[p];\n"
+      }
+    ],
+    "test/sdk-063-review-fixes.test.mjs": [
+      {
+        "old": "import { undoSdk063, sdk063Base, sha256, SDK063_FILES, SDK063_HUNKS, SDK063_BASE_SHA256, SDK063_NEW_FILES, SDK063_BASE } from './lib/sdk063-undo.mjs';\nconst ROOT = new URL('..', import.meta.url);\n",
+        "new": "import { undoSdk063, sdk063Base, sha256, SDK063_FILES, SDK063_HUNKS, SDK063_BASE_SHA256, SDK063_NEW_FILES, SDK063_BASE } from './lib/sdk063-undo.mjs';\nimport { undoSdk064, SDK064_FILES } from './lib/sdk064-undo.mjs'; // 0.6.4 retarget: P1-P3 read the 0.6.3 text with 0.6.4 peeled\nconst ROOT = new URL('..', import.meta.url);\n"
+      },
+      {
+        "old": "  assert.deepEqual(changed, [...SDK063_FILES].sort(), 'the hunks cover every modified file');\n",
+        "new": "  // 0.6.4 retarget: files 0.6.4 modified (and 0.6.3 did not) are covered by the 0.6.4 pack. Was:\n  //   assert.deepEqual(changed, [...SDK063_FILES].sort(), 'the hunks cover every modified file');\n  for (const f of SDK063_FILES) assert.ok(changed.includes(f), f);\n  for (const f of changed) assert.ok(SDK063_FILES.includes(f) || SDK064_FILES.includes(f), f + ' is in the 0.6.3 or the 0.6.4 hunks');\n"
+      },
+      {
+        "old": "  const r = read('README.md'), p = read('php/README.md');\n",
+        "new": "  // 0.6.4 retarget: the 0.6.3 wording is checked with 0.6.4's hunks peeled (undoSdk064 asserts the remainder is the 0.6.3\n  // file); the 0.6.4 release lines are checked live below. Was: const r = read('README.md'), p = read('php/README.md');\n  const r = undoSdk064('README.md'), p = undoSdk064('php/README.md');\n  // 0.6.5 retarget. Was (Claude 0.6.4 candidate): read('README.md').includes('Current release: **0.6.4** (SDK and PHP drop-in 0.6.4).')\n  assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.5**, PHP drop-in **0.6.4**.') && read('php/README.md').includes('## Upgrading to 0.6.4 (current)'));\n  assert.ok(read('README.md').includes('## 0.6.3: safer matchers, a literal sign-in page, and no cache without a hint\\n\\nSDK and PHP drop-in 0.6.3.'), 'the 0.6.3 section stays, no longer \"Current release\"');\n"
+      },
+      {
+        "old": "  // 0.6.4 retarget. Was: assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n## 0\\.6\\.3 \\(/);\n  assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n## 0\\.6\\.4 \\(/);\n",
+        "new": "  // 0.6.5 retarget: the newest changelog heading is 0.6.5; 0.6.4 peeled gives the 0.6.3 heading. Was (0.6.4 docs-only): assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n## 0\\.6\\.3 \\(/);\n  assert.match(undoSdk064('CHANGELOG.md'), /^# Changelog\\n\\n## 0\\.6\\.3 \\(/); // 0.6.4 retarget: was read('CHANGELOG.md')\n  assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n## 0\\.6\\.5 \\(/); // 0.6.5 retarget: newest heading. Was: '## 0.6.4 ('\n  assert.match(read('CHANGELOG.md'), /\\n## 0\\.6\\.4 \\(docs only/); // 0.6.5: the published docs-only 0.6.4 section stays\n"
+      },
+      {
+        "old": "test('P3 npm is 0.6.4 and PHP stays 0.6.3; gate.js is not in this repo; copy rules on the new text; PHP 7.4 syntax only in the changed PHP', () => {\n  // 0.6.4 retarget (docs-only npm): package.json / lock / JS VERSION / worker are 0.6.4; PHP pins stay 0.6.3.\n  // Was: versions agree on 0.6.3 (package.json, lock, core.VERSION, src/core.ts, TOKENLOCK_PHP, worker, signin.js, banners).\n  assert.equal(JSON.parse(read('package.json')).version, '0.6.4');\n  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.4'); assert.equal(lock.packages[''].version, '0.6.4');\n  assert.equal(core.VERSION, '0.6.4');\n  assert.match(read('src/core.ts'), /export const VERSION = '0\\.6\\.4';/);\n  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.3'\\);/);\n  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.4';/);\n  assert.match(read('php/tokenlock/signin.js'), /TokenlockSignIn = \\{ version: '0\\.6\\.3',/);\n  for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js']) assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\\.6\\.3:/, f);\n",
+        "new": "test('P3 npm is 0.6.5 and the PHP drop-in is 0.6.4; gate.js is not in this repo; copy rules on the new text; PHP 7.4 syntax only in the changed PHP', () => {\n  // 0.6.5 retarget: npm pins 0.6.4 → 0.6.5, PHP pins 0.6.3 → 0.6.4. Was (0.6.4 docs-only): package.json / lock / JS VERSION / worker are 0.6.4; PHP pins stay 0.6.3.\n  assert.equal(JSON.parse(read('package.json')).version, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4'\n  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.5'); assert.equal(lock.packages[''].version, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4'\n  assert.equal(core.VERSION, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4'\n  assert.match(read('src/core.ts'), /export const VERSION = '0\\.6\\.5';/); // 0.6.5 retarget. Was: '0.6.4'\n  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.4'\\);/); // 0.6.5 retarget (PHP drop-in 0.6.4). Was (0.6.4 docs-only): '0.6.3'\n  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.5';/); // 0.6.5 retarget. Was: '0.6.4'\n  assert.match(read('php/tokenlock/signin.js'), /TokenlockSignIn = \\{ version: '0\\.6\\.4',/);\n  for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js']) assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\\.6\\.4:/, f);\n"
+      }
+    ],
+    "test/self-verify-approved-wallets-060.test.mjs": [
+      {
+        "old": "  assert.deepEqual([lines[0], lines[2], lines[3]], ['Sign in with your Token', 'Requires: an approved wallet', 'Via: self-verify']);\n",
+        "new": "  // 0.6.4 retarget: an Approved Wallets challenge starts with \"Sign in with your wallet\". Was: 'Sign in with your Token'.\n  assert.deepEqual([lines[0], lines[2], lines[3]], ['Sign in with your wallet', 'Requires: an approved wallet', 'Via: self-verify']);\n"
+      }
+    ]
+  },
+  "base_sha256": {
+    "CHANGELOG.md": "885672105880fd86d19660ff76ec6f48d6445557cee6f704c037d4b34b1d8ac6",
+    "README.md": "802efc16bf25e119174d50df098f60f4f9db248c852556fc588b07330ceb53d2",
+    "examples/cloudflare-worker/worker.js": "f169b35e9ff38c416f11adcd7d65877ee5431943f32bd2514eba05fa932820e0",
+    "package-lock.json": "4be63275bd38444ae8f7803298a2f7fef07e48d02af0d2f2e674a321ba61e903",
+    "package.json": "d75ecc4caaad31cd33373d945d5724c3de5f5da608195dee026a0a4e2f5715f5",
+    "php/README.md": "9bc47528be4ec14620e332ec5e9d54bc4d4b47ec1fb6c14fcf41a506dd6ef0c6",
+    "php/test/dropin-ui-061.mjs": "aec597b3d82c71503c5d0c58cab3f16af0d3ba7666c29e6dd402161c4d3f8d78",
+    "php/test/dropin-ui-061.php": "0db56bdb9627da62f01e973f53b7c3edf0f534fa875cb382c743962333be2784",
+    "php/test/http.mjs": "31578e519ec5f8a0e8e8c999993707d0259da5e4808729ecd1b74eb2786c78be",
+    "php/test/sdk-063-review-fixes.php": "41e8b441d5a3dc8c94f2206ff1cbafc07b773cf3fd1e35467fc5b22f3c0c0982",
+    "php/test/self-verify-approved-wallets-060.php": "6f7ac2b1774cdc1ad6c0cae4326834d5f16b27e4b5fae2dd9ce85cce92a0d649",
+    "php/test/signin-js-dom-062.mjs": "47c8ba36e9a6d36adb25b211326f8e92b28b069acbc8912f711ae114e579a206",
+    "php/test/unit.php": "10c3314f24894a09d7f93bf914cdbe779c297609ccf17f6902518c4a112287c8",
+    "php/tokenlock/challenge.php": "ef1a7a0b71909ebd43ca9ecaba16d204dfdb46348a229801467939eb83c26866",
+    "php/tokenlock/self-verify.php": "4a039021681bcd731d5830a26b2277302f03929da42d99f9dbb93ea857788240",
+    "php/tokenlock/signin-ui.php": "2de0d54d2dd47ed0787e52f95a22b7430f5d0c64ca86e24c2724d77ad97e6eb3",
+    "php/tokenlock/signin.js": "c2e3fb055b0aa60052f21f5cb1c9f868ab141b8a2bcf71b758f2aed0a6f00db2",
+    "php/tokenlock/signin.php": "3522bd0c7013464e6b304d2e6e30de064a148180e0c84116e7ad30a98b8b6ecd",
+    "php/tokenlock/tokenlock.php": "48c1cb2cc34149f14b25122bb4d6598e746cb2818279d32dd03fcc098898c04b",
+    "php/tokenlock/verify.php": "3eda19e815ceb3b7c7d47fd389964be70df4575a6696a70c25fe84ff47194b23",
+    "src/core.ts": "24ebea0f320c2356f7d3e52aaa89500eb5e4515869932832bc1d4f347f7846e1",
+    "src/self-verify/index.ts": "5240ae5f58490d862f1bc2fe6fa73c39608906524ff043cd171c919beb7bd224",
+    "test/default-origin-051.test.mjs": "7566b1415687fd82ba2d6c0f6c6aeb5666babf0b7ebf01b143d8377811107bfd",
+    "test/lib/sdk063-undo.mjs": "f9c199d222746bab46900b0f70d7d33d83c46fe11b761d4d4eee34118b0fbdb1",
+    "test/sdk-063-review-fixes.test.mjs": "49dc3c6b7195de152a2e3ee0844bdb7d19847f0f7a3ed49be4cb87772c7bdfa6",
+    "test/self-verify-approved-wallets-060.test.mjs": "6b1d7d0af6d22d3e40764b4ba18b8f11a201d2579ec304b830e2bb762fd00aa5"
+  }
+}

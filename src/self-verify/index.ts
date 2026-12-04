@@ -37,7 +37,9 @@ export interface ChallengeRecord { v: 1; nonce: string; site: string; assets: st
 export function buildMessage(r: Pick<ChallengeRecord, 'site' | 'assets' | 'any_name' | 'nonce' | 'issued_at' | 'expires_at'>): string {
   // 0.6.0: a challenge with no assets and no "any name" (Approved wallets) reads "Requires: an approved wallet".
   const req = !r.assets.length && !r.any_name ? 'an approved wallet' : `${r.assets.length ? r.assets.join(' or ') : ''}${r.assets.length && r.any_name ? ' or ' : ''}${r.any_name ? 'any name on Bitcoin' : ''}`;
-  return ['Sign in with your Token', `Site: ${r.site}`, `Requires: ${req}`, 'Via: self-verify', `Nonce: ${r.nonce}`, `Issued: ${r.issued_at}`, `Expires: ${r.expires_at}`,
+  // 0.6.4: that challenge asks for no Token, so its first line is "Sign in with your wallet" (same as PHP and the hosted
+  // Approved Wallets challenge). Token modes keep "Sign in with your Token"; the other lines and their order are unchanged.
+  return [!r.assets.length && !r.any_name ? 'Sign in with your wallet' : 'Sign in with your Token', `Site: ${r.site}`, `Requires: ${req}`, 'Via: self-verify', `Nonce: ${r.nonce}`, `Issued: ${r.issued_at}`, `Expires: ${r.expires_at}`,
     'Signing proves you control this address. It moves no funds.'].join('\n');
 }
 

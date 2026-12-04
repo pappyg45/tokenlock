@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { undoSdk064 } from './sdk064-undo.mjs'; // 0.6.4: peeled first
 
 export const SDK063_BASE = 'aa70d11eeb2e2f551cecd45c8eb8c47b38bf66b7';
 export const SDK063_BASE_TREE = '386f5841c65887dd78137777e70b34df0887ae59';
@@ -32,6 +33,7 @@ function once(s, a, b, label) {
 }
 /** Reverse every 0.6.3 hunk of `p` (each must occur exactly once); the remainder must be the v0.6.2 file, byte for byte. */
 export function undoSdk063(p, text = readFileSync(join(ROOT, p), 'utf8')) {
+  text = undoSdk064(p, text); // 0.6.4: peel 0.6.4 first (identity for files 0.6.4 did not change)
   const pairs = PACK.files[p];
   if (!pairs) return text;
   for (const [i, h] of pairs.entries()) text = once(text, h.new, h.old, `${p} hunk ${i}`);

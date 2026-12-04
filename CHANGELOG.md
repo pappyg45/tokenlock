@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.5 (wording: Approved Wallets sign-in message, XCP Wallet button; npm SDK 0.6.5, PHP drop-in 0.6.4)
+
+- npm `@tokenlock/sdk` 0.6.4 was a docs-only release, so this change is npm 0.6.5. The PHP drop-in goes from 0.6.3 to 0.6.4.
+- **Approved Wallets self-verify message:** a challenge with no assets and no "any name" starts with
+  `Sign in with your wallet` (Node `buildMessage` and PHP `tokenlock_sv_build_message`, byte-identical). Token modes
+  keep `Sign in with your Token`. Line order unchanged. The hosted Approved Wallets challenge uses the same first line.
+- **PHP drop-in copy:** `not_registered` reads "This wallet is not an Approved Wallet for this site."; the XCP Wallet
+  button in `signin.js` reads "XCP Wallet" (was "Bitcoin wallet").
+- **Tests:** `test/sdk-064-copy.test.mjs`, `php/test/sdk-064-copy.php`; version and wording pins updated (old lines kept as
+  comments); undo pack `test/lib/sdk064-undo.mjs` + `sdk064-hunks.json` (back to 0.6.3), and the 0.6.3 pack peels it first.
+- Versions: npm `package.json`, `package-lock.json` (top-level), `src/core.ts` `VERSION` and the worker example are 0.6.5.
+  `TOKENLOCK_PHP`, `signin.js` (`TokenlockSignIn.version`) and the PHP banners are 0.6.4.
+
 ## 0.6.4 (docs only: README aligned with tokenlock.ai)
 
 - Docs-only release. The SDK and PHP READMEs now match the product copy on tokenlock.ai: the three access modes are
