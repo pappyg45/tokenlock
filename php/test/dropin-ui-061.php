@@ -34,22 +34,28 @@ $D = "\xE2\x80\x94"; // em dash
 echo "U1 exact copy per mode\n";
 $T = tokenlock_ui_copy('token');
 same(array($T['heading'], $T['lead'], $T['button'], $T['note'], $T['modal_title'], $T['granted_lead']), array(
-    'Holders only', "Sign in with your Token to continue. We do the Token check $D nothing is paid or sent.", 'Sign in with your Token',
+    // r31g: was "Sign in with your Token to continue. We do the Token check $D nothing is paid or sent."
+    'Holders only', 'Sign in with your Token to continue. Nothing is paid or sent.', 'Sign in with your Token',
     'A pass proves you held a token on Bitcoin when you signed in. It does not prove who you are.', 'Sign in with your Token',
-    'This page is only shown after we do the Token check.'), 'Token only (the 0.5.3 / 0.6.0 wording, footnote unchanged)');
+    // r31g: was 'This page is only shown after we do the Token check.'
+    'This page is only shown to wallets holding the Token.'), 'Token only (the 0.5.3 / 0.6.0 wording; 0.6.5 lead and granted line)');
+ok(stripos(implode(' ', $T), 'we do the token check') === false && stripos(implode(' ', $T), 'we check') === false, 'Token only: no "we do the Token check" / "we check"'); // r31g
 same(array($T['access_line'], $T['held_line']), array(false, true), 'Token only: Held line, no Access line');
 $W = tokenlock_ui_copy('wallets');
 same(array($W['heading'], $W['lead'], $W['button'], $W['note'], $W['modal_title'], $W['modal_body'], $W['granted_lead']), array(
     'Approved wallets only', "Sign in with your wallet to continue. Only approved wallets get in $D nothing is paid or sent.", 'Sign in with your wallet',
     'A pass proves you controlled an approved wallet when you signed in. It does not prove who you are.', 'Sign in with your wallet',
-    'This page is for approved wallets. Sign a one-time message with your approved wallet.', 'This page is only shown after we check your wallet is approved.'), 'Approved wallets (the /wallets/ wording)');
+    // r31g: was 'This page is only shown after we check your wallet is approved.' (last item)
+    'This page is for approved wallets. Sign a one-time message with your approved wallet.', 'This page is only shown to Approved Wallets.'), 'Approved wallets (the /wallets/ wording)');
 same(array($W['access_line'], $W['held_line']), array(true, false), 'Approved wallets: Access line, no Held line');
 $X = tokenlock_ui_copy('wallets_token');
 same(array($X['heading'], $X['lead'], $X['button'], $X['note'], $X['modal_title'], $X['modal_body'], $X['granted_lead']), array(
     'Approved wallets only', "Sign in with your wallet to continue. Only approved wallets that also hold the Token get in $D nothing is paid or sent.", 'Sign in with your wallet',
     'A pass proves you controlled an approved wallet and held a Token on Bitcoin when you signed in. It does not prove who you are.', 'Sign in with your wallet',
     'This page is for approved wallets that hold the Token. Sign a one-time message with your approved wallet.',
-    'This page is only shown after we check your wallet is approved and we do the Token check.'), 'Approved wallets + TOKEN (the combined wording)');
+    // r31g: was 'This page is only shown after we check your wallet is approved and we do the Token check.'
+    'This page is only shown to Approved Wallets holding the Token.'), 'Approved wallets + TOKEN (the combined wording)');
+foreach (array($W, $X) as $c) ok(stripos(implode(' ', array_filter($c, 'is_string')), 'we check') === false && stripos(implode(' ', array_filter($c, 'is_string')), 'we do the token check') === false, 'Approved Wallets modes: no "we check" / "we do the Token check"'); // r31g
 same(array($X['access_line'], $X['held_line']), array(true, true), 'Approved wallets + TOKEN: Access line and Held line');
 
 echo "U2 sign-in page per mode\n";
@@ -59,8 +65,8 @@ foreach (array('token' => $T, 'wallets' => $W, 'wallets_token' => $X) as $mode =
     $t = $text($html);
     ok(strpos($html, '<h1>' . tokenlock_h($c['heading']) . '</h1>') !== false && strpos($t, $c['lead']) !== false && strpos($t, $c['note']) !== false, "$mode: heading, lead and footnote");
     ok(strpos($html, '<button type="button" id="tokenlock-go">' . tokenlock_h($c['button']) . '</button>') !== false, "$mode: button");
-    // 0.6.4 retarget (version only). Was: ?v=0\.6\.3 (0.6.3 retarget, was ?v=0\.6\.2)
-    ok(preg_match('#<script src="/tokenlock/signin\.js\?v=0\.6\.4" data-tokenlock-signin data-mode="' . $mode . '" data-fallback="/holders/"#', $html) === 1, "$mode: includes the local signin.js with the server's mode");
+    // r31g retarget (version only). Was: ?v=0\.6\.4 (0.6.4 retarget, was ?v=0\.6\.3; 0.6.3 retarget, was ?v=0\.6\.2)
+    ok(preg_match('#<script src="/tokenlock/signin\.js\?v=0\.6\.5" data-tokenlock-signin data-mode="' . $mode . '" data-fallback="/holders/"#', $html) === 1, "$mode: includes the local signin.js with the server's mode");
     ok(stripos($html, 'gate.js') === false && stripos($html, 'proveitonchain') === false, "$mode: no gate.js, no other site's script");
     ok(strpos($html, 'data-next="/holders/area?x=1"') !== false, "$mode: data-next kept (open-redirect protection)");
     ok(strpos($html, 'sk_') === false, "$mode: no secret key");

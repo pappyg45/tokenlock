@@ -183,11 +183,13 @@ try {
     const r = await fetch(LOCAL + '/tokenlock/signin.php');
     const t = await r.text();
     assert.match(t, /Sign in with your Token/);
-    assert.match(t, /We do the Token check/);
+    // r31g: was assert.match(t, /We do the Token check/);
+    assert.match(t, /Sign in with your Token to continue\. Nothing is paid or sent\./); assert.doesNotMatch(t, /we do the token check/i);
     // 0.6.1: was assert.match(t, /tokenlock\.ai\/gate\.js/). The wallet modal is the drop-in's own script now.
     // 0.6.4 retarget (version only). Was: ?v=0\.6\.2 — this pin was missed in 0.6.3 (the file was not run in that round), so
     // it failed at 0.6.3; it now follows TOKENLOCK_PHP.
-    assert.match(t, /<script src="\/tokenlock\/signin\.js\?v=0\.6\.4" data-tokenlock-signin data-mode="token"/);
+    // r31g retarget (version only). Was: ?v=0\.6\.4
+    assert.match(t, /<script src="\/tokenlock\/signin\.js\?v=0\.6\.5" data-tokenlock-signin data-mode="token"/);
     assert.doesNotMatch(t, /gate\.js/);
     assert.match(t, new RegExp('data-site-key="' + PK + '"'));
     assert.doesNotMatch(t, /sk_/);

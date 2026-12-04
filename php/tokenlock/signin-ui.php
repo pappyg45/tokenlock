@@ -1,6 +1,6 @@
 <?php
 /**
- * TOKENLOCK PHP drop-in 0.6.4: sign-in UI for every access mode (Token only, Approved Wallets, Approved Wallets + TOKEN).
+ * TOKENLOCK PHP drop-in 0.6.5: sign-in UI for every access mode (Token only, Approved Wallets, Approved Wallets + TOKEN).
  *
  * The access mode is decided here, on the server, and never from anything the browser sends:
  *   - no 'self_verify' block in config.php, or a signed policy in token mode → Token only (the hosted sign-in, unchanged);
@@ -31,7 +31,7 @@ function tokenlock_ui_copy($mode)
             'note' => 'A pass proves you controlled an approved wallet when you signed in. It does not prove who you are.',
             'modal_title' => 'Sign in with your wallet',
             'modal_body' => 'This page is for approved wallets. Sign a one-time message with your approved wallet.',
-            'granted_lead' => 'This page is only shown after we check your wallet is approved.',
+            'granted_lead' => 'This page is only shown to Approved Wallets.',
             'access_line' => true,
             'held_line' => false,
         );
@@ -45,21 +45,21 @@ function tokenlock_ui_copy($mode)
             'note' => 'A pass proves you controlled an approved wallet and held a Token on Bitcoin when you signed in. It does not prove who you are.',
             'modal_title' => 'Sign in with your wallet',
             'modal_body' => 'This page is for approved wallets that hold the Token. Sign a one-time message with your approved wallet.',
-            'granted_lead' => 'This page is only shown after we check your wallet is approved and we do the Token check.',
+            'granted_lead' => 'This page is only shown to Approved Wallets holding the Token.',
             'access_line' => true,
             'held_line' => true,
         );
     }
-    // Token only: the wording of the 0.5.3 / 0.6.0 drop-in, unchanged.
+    // Token only: the wording of the 0.5.3 / 0.6.0 drop-in; 0.6.5 shortened the lead and the granted-page line.
     return array(
         'title' => 'Sign in with your Token',
         'heading' => 'Holders only',
-        'lead' => "Sign in with your Token to continue. We do the Token check \xE2\x80\x94 nothing is paid or sent.",
+        'lead' => 'Sign in with your Token to continue. Nothing is paid or sent.',
         'button' => 'Sign in with your Token',
         'note' => 'A pass proves you held a token on Bitcoin when you signed in. It does not prove who you are.',
         'modal_title' => 'Sign in with your Token',
         'modal_body' => null, // built in signin.js from the challenge: "This page is for holders of {ASSET}. …"
-        'granted_lead' => 'This page is only shown after we do the Token check.',
+        'granted_lead' => 'This page is only shown to wallets holding the Token.',
         'access_line' => false,
         'held_line' => true,
     );

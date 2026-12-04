@@ -100,11 +100,12 @@ try {
     assert.equal(r.status, 200);
     const h = await r.text(); const t = text(h);
     assert.match(h, /<h1>Holders only<\/h1>/);
-    assert.ok(t.includes('Sign in with your Token to continue. We do the Token check — nothing is paid or sent.'));
+    // r31g: was assert.ok(t.includes('Sign in with your Token to continue. We do the Token check — nothing is paid or sent.'));
+    assert.ok(t.includes('Sign in with your Token to continue. Nothing is paid or sent.')); assert.doesNotMatch(t, /we do the token check|we check the list/i);
     assert.match(h, /<button type="button" id="tokenlock-go">Sign in with your Token<\/button>/);
     assert.ok(t.includes('A pass proves you held a token on Bitcoin when you signed in. It does not prove who you are.'));
-    // 0.6.4 retarget (version only). Was: ?v=0\.6\.3 (0.6.3 retarget, was ?v=0\.6\.2)
-    assert.match(h, /<script src="\/tokenlock\/signin\.js\?v=0\.6\.4" data-tokenlock-signin data-mode="token" data-fallback="\/holders\/" data-site-key="pk_b{43}" data-api="http:\/\/127\.0\.0\.1:\d+"><\/script>/);
+    // r31g retarget (version only). Was: ?v=0\.6\.4 (0.6.4 retarget, was ?v=0\.6\.3; 0.6.3 retarget, was ?v=0\.6\.2)
+    assert.match(h, /<script src="\/tokenlock\/signin\.js\?v=0\.6\.5" data-tokenlock-signin data-mode="token" data-fallback="\/holders\/" data-site-key="pk_b{43}" data-api="http:\/\/127\.0\.0\.1:\d+"><\/script>/);
     assert.doesNotMatch(h, /gate\.js/);
     assert.doesNotMatch(h, /tokenlock\.ai\/gate|proveitonchain/);
     assert.doesNotMatch(h, /sk_/);
@@ -113,7 +114,8 @@ try {
     assert.match(evil, /data-next="\/holders\/"/);
   });
   await step('H2 signin.js is served from the drop-in and holds the wallet modal (Bitcoin wallet / xcpwallet, Unisat, Xverse, Leather, Horizon Wallet, paste fallback)', async () => {
-    const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.4'); // 0.6.4 retarget. Was: ?v=0.6.3 (0.6.3 retarget, was ?v=0.6.2)
+    // r31g retarget. Was: const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.4'); (0.6.4 retarget. Was: ?v=0.6.3; 0.6.3 retarget, was ?v=0.6.2)
+    const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.5');
     assert.equal(r.status, 200);
     const js = await r.text();
     // 0.6.2: the served file must parse (0.6.1 shipped one that did not). node --check on a temp copy, then vm.Script
@@ -149,11 +151,14 @@ try {
     const r = await fetch(T.url + '/holders/', { headers: { cookie: 'tokenlock_pass=' + GOOD } });
     assert.equal(r.status, 200);
     const h = await r.text(); const t = text(h);
-    for (const s of ['You’re in', 'This page is only shown after we do the Token check.', 'Signed in as', 'bc1qtest', 'Held: TOKENLOCK', 'Sign out']) assert.ok(t.includes(s), s);
+    // r31g: was for (const s of ['You’re in', 'This page is only shown after we do the Token check.', 'Signed in as', …
+    for (const s of ['You’re in', 'This page is only shown to wallets holding the Token.', 'Signed in as', 'bc1qtest', 'Held: TOKENLOCK', 'Sign out']) assert.ok(t.includes(s), s);
+    assert.doesNotMatch(t, /we do the token check|we check/i);
     assert.doesNotMatch(h, /Access: Approved wallet|tokenlock-slot/);
     fs.writeFileSync(path.join(T.docroot, 'holders', 'content.php'), '<video controls src="/members/video.php"></video>');
     const v = await (await fetch(T.url + '/holders/', { headers: { cookie: 'tokenlock_pass=' + GOOD } })).text();
-    const iLead = v.indexOf('This page is only shown after'), iSlot = v.indexOf('<div class="tokenlock-slot"><video'), iSigned = v.indexOf('Signed in as');
+    // r31g retarget (the lead text). Was: const iLead = v.indexOf('This page is only shown after'), …
+    const iLead = v.indexOf('This page is only shown to wallets holding the Token.'), iSlot = v.indexOf('<div class="tokenlock-slot"><video'), iSigned = v.indexOf('Signed in as');
     assert.ok(iLead > 0 && iLead < iSlot && iSlot < iSigned, 'slot between the lead and Signed in as');
     assert.match(v, /\.card \{ max-width: 720px; \}/); assert.match(v, /border: 1px solid #F7931A/);
     assert.ok(text(v).includes('You’re in') && text(v).includes('Sign out'));
@@ -248,7 +253,8 @@ try {
     assert.equal(g.status, 200);
     const gt = text(await g.text());
     assert.ok(gt.includes('You’re in') && gt.includes('Signed in as') && gt.includes(listed.address) && gt.includes('Access: Approved wallet') && gt.includes('Sign out'), label + ': granted page');
-    assert.ok(gt.includes(v2 ? 'This page is only shown after we check your wallet is approved.' : 'This page is only shown after we check your wallet is approved and we do the Token check.'));
+    // r31g: was assert.ok(gt.includes(v2 ? 'This page is only shown after we check your wallet is approved.' : 'This page is only shown after we check your wallet is approved and we do the Token check.'));
+    assert.ok(gt.includes(v2 ? 'This page is only shown to Approved Wallets.' : 'This page is only shown to Approved Wallets holding the Token.')); assert.doesNotMatch(gt, /we check|we do the token check/i);
     assert.equal(gt.includes('Held: '), !v2, label + ': Held line only with the Token');
     const forged = await fetch(S.url + '/holders/', { redirect: 'manual', headers: { cookie: pass.replace(/.$/, (ch) => (ch === 'A' ? 'B' : 'A')) } });
     assert.equal(forged.status, 302, 'a tampered pass goes to sign-in');

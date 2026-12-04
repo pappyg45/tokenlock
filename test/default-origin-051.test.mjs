@@ -14,13 +14,15 @@ const NEW = 'https://tokenlock.ai';
 
 // 0.6.5 retarget: npm / JS VERSION / worker example are 0.6.5; the PHP drop-in is 0.6.4 (npm 0.6.4 was docs-only).
 // Was (0.6.4 docs-only): npm / JS VERSION / worker example are 0.6.4; PHP drop-in stays 0.6.3. Was (0.6.3): version pins 0.6.2 → 0.6.3 (O1 and O7). Was: '… are 0.6.2' and every '0.6.2' below.
-test('O1 package.json, JS VERSION and the packed worker example are 0.6.5; the PHP drop-in is 0.6.4', () => {
+// r31g: was test('O1 package.json, JS VERSION and the packed worker example are 0.6.5; the PHP drop-in is 0.6.4', …
+test('O1 package.json, JS VERSION and the packed worker example are 0.6.5; the PHP drop-in is 0.6.5', () => {
   assert.equal(JSON.parse(read('package.json')).version, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4'
   const lock = JSON.parse(read('package-lock.json'));
   assert.equal(lock.version, '0.6.5'); assert.equal(lock.packages[''].version, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4'
   assert.equal(lock.name, '@tokenlock/sdk'); assert.equal(lock.packages[''].name, '@tokenlock/sdk');
   assert.equal(JSON.parse(read('package.json')).homepage, 'https://tokenlock.ai');
-  assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.4'\);/); // 0.6.5 retarget (PHP drop-in 0.6.4). Was (0.6.4 docs-only): '0.6.3'
+  // r31g retarget (PHP drop-in 0.6.5). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.4'\);/); (0.6.5 retarget; was '0.6.3')
+  assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.5'\);/);
   assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.5';/); // 0.6.5 retarget. Was: '0.6.4'
 });
 

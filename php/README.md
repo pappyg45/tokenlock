@@ -12,9 +12,20 @@ You choose the access rule in the [TOKENLOCK dashboard](https://tokenlock.ai/das
 
 This drop-in works on PHP 7.4 or newer (shared hosting and cPanel are fine). It needs no Composer packages. It uses `curl` when it is available, and falls back to `file_get_contents` if it is not. Enterprise or pilot teams can [self-verify](https://tokenlock.ai/docs/self-verify) on their own server instead. [Try access demo](https://tokenlock.ai/). Questions: [hello@tokenlock.ai](mailto:hello@tokenlock.ai).
 
-## Upgrading to 0.6.4 (current)
+## Upgrading to 0.6.5 (current)
 
-Current release: **0.6.4** (PHP drop-in 0.6.4; npm SDK 0.6.5). Wording only; upload the whole `tokenlock/`
+Current release: **0.6.5** (PHP drop-in 0.6.5; npm SDK 0.6.5, unchanged). Wording only; upload the whole `tokenlock/`
+folder, keeping your `config.php`. No access decision changes.
+
+- **Token only sign-in page:** the lead reads "Sign in with your Token to continue. Nothing is paid or sent."
+- **Granted page:** the line under the heading reads "This page is only shown to wallets holding the Token." (Token
+  only), "This page is only shown to Approved Wallets." (Approved Wallets) or "This page is only shown to Approved
+  Wallets holding the Token." (Approved Wallets + TOKEN).
+- The page now loads `signin.js?v=0.6.5`, so browsers and caches fetch the new file.
+
+## Upgrading to 0.6.4
+
+Release: **0.6.4** (PHP drop-in 0.6.4; npm SDK 0.6.5). Wording only; upload the whole `tokenlock/`
 folder, keeping your `config.php`.
 
 - **Approved Wallets sign-in message:** a self-verify challenge that asks for no Token (Approved Wallets) now starts with

@@ -34,7 +34,8 @@ test('C2 PHP and Node build byte-identical messages for every mode (needs php)',
   }
 });
 
-test('C3 sources: Node and PHP pick the first line the same way; PHP copy (not_registered, XCP Wallet); versions 0.6.4', () => {
+// r31g: was test('C3 sources: … versions 0.6.4', …): the PHP drop-in is 0.6.5 now
+test('C3 sources: Node and PHP pick the first line the same way; PHP copy (not_registered, XCP Wallet); PHP version 0.6.5', () => {
   const ts = read('src/self-verify/index.ts');
   assert.match(ts, /return \[!r\.assets\.length && !r\.any_name \? 'Sign in with your wallet' : 'Sign in with your Token', `Site: \$\{r\.site\}`,/);
   const sv = read('php/tokenlock/self-verify.php');
@@ -43,8 +44,10 @@ test('C3 sources: Node and PHP pick the first line the same way; PHP copy (not_r
   assert.match(sv, /'not_registered' => 'This wallet is not an Approved Wallet for this site\.'/); assert.doesNotMatch(sv, /registered key for this site/);
   const js = read('php/tokenlock/signin.js');
   assert.match(js, /\{ id: 'xcpwallet', label: 'XCP Wallet', present:/); assert.doesNotMatch(js, /label: 'Bitcoin wallet'/);
-  assert.match(js, /TokenlockSignIn = \{ version: '0\.6\.4',/);
-  assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.4'\);/);
+  // r31g retarget. Was: assert.match(js, /TokenlockSignIn = \{ version: '0\.6\.4',/);
+  assert.match(js, /TokenlockSignIn = \{ version: '0\.6\.5',/);
+  // r31g retarget. Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.4'\);/);
+  assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.5'\);/);
   assert.equal(JSON.parse(read('package.json')).version, '0.6.5'); // 0.6.5 retarget (npm). Was: '0.6.4'
 });
 

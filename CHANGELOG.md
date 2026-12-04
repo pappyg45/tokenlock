@@ -1,5 +1,18 @@
 # Changelog
 
+## PHP drop-in 0.6.5 (wording: Token only sign-in page and granted pages; npm SDK stays 0.6.5)
+
+- PHP drop-in only. No JavaScript or TypeScript under `src/` changed, so npm `@tokenlock/sdk` stays 0.6.5 and is not
+  republished for this.
+- **Token only sign-in page:** the lead reads "Sign in with your Token to continue. Nothing is paid or sent."
+- **Granted page lines:** "This page is only shown to wallets holding the Token." (Token only), "This page is only shown
+  to Approved Wallets." (Approved Wallets), "This page is only shown to Approved Wallets holding the Token." (Approved
+  Wallets + TOKEN).
+- `tokenlock.php` banner: "Your content stays on your server."
+- Versions 0.6.5: `TOKENLOCK_PHP`, `signin.js` (`TokenlockSignIn.version`, so `signin.js?v=0.6.5`) and the PHP file banners.
+- **Tests:** `test/sdk-r31g-php065.test.mjs`, `php/test/sdk-r31g-php065.php`; version and wording pins updated (old lines
+  kept as comments); undo pack `test/lib/r31g-undo.mjs` + `r31g-hunks.json` (back to cada27a9), peeled first by the 0.6.4 pack.
+
 ## 0.6.5 (wording: Approved Wallets sign-in message, XCP Wallet button; npm SDK 0.6.5, PHP drop-in 0.6.4)
 
 - npm `@tokenlock/sdk` 0.6.4 was a docs-only release, so this change is npm 0.6.5. The PHP drop-in goes from 0.6.3 to 0.6.4.

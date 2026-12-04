@@ -3,7 +3,7 @@
  * TOKENLOCK for PHP 7.4+
  *
  * Lock any page to people who hold a name or token on Bitcoin.
- * Your content stays on your server. We do the Token check.
+ * Your content stays on your server.
  *
  * At the top of a locked page (before any HTML):
  *
@@ -19,7 +19,7 @@
 if (defined('TOKENLOCK_PHP')) {
     return;
 }
-define('TOKENLOCK_PHP', '0.6.4');
+define('TOKENLOCK_PHP', '0.6.5');
 
 class TokenlockException extends Exception
 {

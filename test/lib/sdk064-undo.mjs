@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { undoR31g } from './r31g-undo.mjs'; // r31g (PHP drop-in 0.6.5): peeled first
 
 export const SDK064_BASE = 'd38d99cc127e299b405f099e2b4751dcd8ccfcfd'; // 0.6.5 rebase: published main (docs-only npm 0.6.4). Was: '8b771757…' (Claude's 0.6.3 sandbox commit, same tree 11cc0817 as 32693b5)
 export const SDK064_BASE_TREE = '11cc081778d4d28996da757c2321cd4a9e667ce0';
@@ -31,6 +32,7 @@ function once(s, a, b, label) {
 }
 /** Reverse every 0.6.4 hunk of `p` (each must occur exactly once); the remainder must be the 0.6.3 file, byte for byte. */
 export function undoSdk064(p, text = readFileSync(join(ROOT, p), 'utf8')) {
+  text = undoR31g(p, text); // r31g: peel r31g first (identity for files r31g did not change)
   const pairs = PACK.files[p];
   if (!pairs) return text;
   if (sha256(text) === PACK.base_sha256[p]) return text;
