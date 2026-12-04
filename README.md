@@ -1,18 +1,25 @@
 # @tokenlock/sdk
 
-**Zero-trust access for the token era.** An extra layer in front of your login, admin, or API. Only verified token holders get through.
+**Zero-trust access for the token era.**
 
-Your content stays on your server. We do the Token check. Built for security teams, AI agents, and mining operations. Self-verify (public spec, no dependence on our API) is included in 0.3.0 for Enterprise or pilot sites: see [Self-verify (0.3.0)](#self-verify-030).
+Control what your partners and their AI agents can access. Give a vendor access to a private portal, or let its agent read one API endpoint. Your partner signs in with a Bitcoin wallet. You choose which wallets qualify and what each can do. Your content stays on your server.
 
-Visitors click **Sign in with your Token**, sign a one-time message in their wallet (nothing is paid or sent), and get a short-lived pass. Your middleware checks the pass with your secret key on every request to a locked path.
+Visitors sign a one-time message in a BIP-322 compatible Bitcoin wallet (XCP Wallet, Horizon, Unisat, Xverse and Leather). Nothing is paid or sent, and the private key never leaves the wallet. They get a short-lived pass. Your middleware checks the pass with your secret key on every request to a locked path. You can revoke a pass, or sign a wallet out everywhere, from the [dashboard](https://tokenlock.ai/dashboard). For a Token only site that needs that revoke to take effect on the very next request, set `cache: false`.
+
+You choose the access rule in the dashboard, not in code:
+
+- **Approved Wallets** — choose which Bitcoin wallets can sign in. Wallet approval is enough.
+- **Approved Wallets + TOKEN** — require an Approved Wallet to also hold a Token you accept for that wallet.
+- **Token only** — let anyone whose wallet holds an accepted Token sign in. There's no wallet list to maintain.
+
+Enterprise or pilot teams can [self-verify](https://tokenlock.ai/docs/self-verify) on their own server instead. [Try access demo](https://tokenlock.ai/). Questions: [hello@tokenlock.ai](mailto:hello@tokenlock.ai).
 
 - Next.js middleware + route handlers, Express middleware, a React button, and a Cloudflare Worker template
 - TypeScript, ESM + CommonJS, zero dependencies
-- Which tokens unlock your site is set in your [dashboard](https://tokenlock.ai/dashboard), not in code
 
 ## 1. Get your keys
 
-Sign in at **https://tokenlock.ai/dashboard**, add your site (its address, e.g. `https://yoursite.com`, plus `http://localhost:3000` while developing) and pick the tokens that unlock it. You get:
+Sign in at **https://tokenlock.ai/dashboard**, add your site (its address, e.g. `https://yoursite.com`, plus `http://localhost:3000` while developing) and choose the access rule: Approved Wallets, Approved Wallets + TOKEN, or Token only. You get:
 
 - `pk_…` publishable site key, safe in the browser
 - `sk_…` secret key, server only, shown once
@@ -59,21 +66,21 @@ your `config.php`). See the [CHANGELOG](./CHANGELOG.md).
 0.6.1 (SDK and PHP drop-in 0.6.1): the PHP drop-in ships its own sign-in UI: the card, the dark
 wallet modal (one-click sign with XCP Wallet, shown as "Bitcoin wallet", Unisat, Xverse, Leather and Horizon Wallet;
 automatic submit after the signature; "Paste a signature instead"), and the granted page, with copy that follows the
-site's access mode. The mode is decided on the server: Token only keeps the hosted Token check; Approved wallets and
-Approved wallets + TOKEN sign in on your server with self-verify (`'self_verify'` in `config.php`). `signin.php` no longer
+site's access mode. The mode is decided on the server: Token only keeps the hosted Token check; Approved Wallets and
+Approved Wallets + TOKEN sign in on your server with self-verify (`'self_verify'` in `config.php`). `signin.php` no longer
 loads `gate.js` from another site. The granted page has an optional slot for your own content or a video. Self-verify
 checks themselves are unchanged from 0.6.0. See [php/README.md](./php/README.md#sign-in-ui-for-every-access-mode-061)
 and the [CHANGELOG](./CHANGELOG.md).
 
-## 0.6.0: Approved wallets in self-verify
+## 0.6.0: Approved Wallets in self-verify
 
 0.6.0 (SDK and PHP drop-in 0.6.0) made self-verify work in all three access modes: Token only,
-Approved wallets + TOKEN and Approved wallets. In Approved wallets no Token is checked: your server checks the wallet
+Approved Wallets + TOKEN and Approved Wallets. In Approved Wallets no Token is checked: your server checks the wallet
 signature and the signed list of approved wallets from the TOKENLOCK API (Enterprise or a pilot), and every other check
 still runs. New: `createChallenge({ approvedWallets: true })`, and `holdings` is optional in `verifySignIn` when the
-signed list is for Approved wallets. Older versions (SDK 0.5.4, PHP drop-in 0.5.5 and earlier) refuse the new list with
-`policy_invalid`, so upgrade before you switch a self-verify site to Approved wallets. See
-[Approved wallets self-verify](#approved-wallets-self-verify-060) and the [CHANGELOG](./CHANGELOG.md).
+signed list is for Approved Wallets. Older versions (SDK 0.5.4, PHP drop-in 0.5.5 and earlier) refuse the new list with
+`policy_invalid`, so upgrade before you switch a self-verify site to Approved Wallets. See
+[Approved Wallets self-verify](#approved-wallets-self-verify-060) and the [CHANGELOG](./CHANGELOG.md).
 
 ## 0.5.4: wallet signature compatibility
 
@@ -301,7 +308,7 @@ import { tokenlock } from '@tokenlock/sdk/next';
 export default tokenlock({
   protect: ['/members/:path*'], // TOKENLOCK decides which paths are protected (canonical, case-insensitive)
   signInPage: '/signin',
-  tokenOnly: true, // any holder may open every protected path (no registered keys). Leave out to require route rules.
+  tokenOnly: true, // any holder may open every protected path (Token only). Leave out to require route rules.
 });
 
 // Keep this broad. Next's own matcher is case-sensitive and would skip /MEMBERS
@@ -330,7 +337,7 @@ export default function SignIn() {
 }
 ```
 
-The button opens a wallet picker (Unisat, Xverse, Leather, Horizon and other browser wallets when installed) and always lets people paste a signature from any wallet with "Sign message" (Sparrow, Electrum, Bitcoin Core).
+The button opens a wallet picker (XCP Wallet, Horizon, Unisat, Xverse and Leather, and other browser wallets when installed) and always lets people paste a signature from any wallet with "Sign message" (Sparrow, Electrum, Bitcoin Core).
 
 ## 5. Who is signed in: `getPass`
 
@@ -450,7 +457,7 @@ async function requireAccess(req, res, next) {
 | `caseSensitive` | `false` | `/ADMIN` is the same as `/admin` unless set |
 | `cache` | `true` | Token only answers are reused for at most the API's `cache_max_s`; an answer without one is not cached. `false` asks the API on every request (set it on every instance when a revoked pass must stop on the very next request). Approved Wallets answers are never cached |
 | `cache` | `true` | `false` asks the API on every request |
-| `tokenOnly` | `false` | 0.4.0. Token-only site: any holder may open every protected path (identity + token check). Without it, a site with no route policy answers `403 policy_required`. On a site with registered keys, routes are still enforced. Must be a boolean |
+| `tokenOnly` | `false` | 0.4.0. Token-only site: any holder may open every protected path (identity + token check). Without it, a site with no route policy answers `403 policy_required`. On a site with Approved Wallets, routes are still enforced. Must be a boolean |
 
 Removed in 0.4.2 (passing them throws `bad_config`): `failOpen`, `checkResource`, `strict: false`. Unknown middleware options are
 refused too (`bad_config`). Since 0.4.3 unknown options and authorization fields are refused on every call as well
@@ -466,25 +473,25 @@ refused too (`bad_config`). Since 0.4.3 unknown options and authorization fields
 
 ## How it stays safe
 
-**Server-side check recommended.** This package checks the pass on your server, so locked content is never sent until we do the Token check. A browser-only setup with `gate.js` that just hides content in the page is a soft gate: the content still reaches the visitor and can be bypassed with an extension or dev tools. Fine for teasers and soft paywalls, not for anything that must stay private.
+**Server-side check recommended.** This package checks the pass on your server, so locked content is never sent until the pass is checked. A browser-only setup with `gate.js` that just hides content in the page is a soft gate: the content still reaches the visitor and can be bypassed with an extension or dev tools. Fine for teasers and soft paywalls, not for anything that must stay private.
 
 - The secret key never leaves your server. Passes are checked with it, so a pass made for another site is refused.
 - The pass cookie is HttpOnly, Secure and SameSite=Lax, and the session endpoint refuses requests from other sites.
 - Good checks are cached in memory (see "Revocation window") and never past the pass's expiry.
 - Your dashboard shows every sign-in attempt, and Business plans can get webhook alerts on failure spikes.
-- A pass proves the visitor controlled a wallet holding your token when they signed in. It does not prove who they are.
+- A pass proves the visitor controlled the wallet at sign-in. If your rule requires a Token, holdings are also checked. It does not prove who they are.
 
 ## Plans
 
-Unlimited sign-ins on every plan; plans are priced by monthly active wallets (each wallet that signs in to your sites counts once a month). Free: 1 site, 100 active wallets a month. Business ($149/mo) includes 20 sites, 10,000 active wallets, branding and webhooks. Enterprise is a custom contract. Paid in BTC. See https://tokenlock.ai/pricing. Going over never breaks your site.
+Unlimited sign-ins on every plan; plans are priced by monthly active wallets (each wallet that signs in to your sites counts once a month). Free: 1 site, 100 active wallets a month, Token only. Business ($149/mo) includes 20 sites, 10,000 active wallets, branding and webhooks, plus Approved Wallets and Approved Wallets + TOKEN. Enterprise is a custom annual contract, with the same Approved Wallets modes. Paid in BTC. See https://tokenlock.ai/pricing. Going over never breaks your site. Approved Wallets and Approved Wallets + TOKEN need Business, Enterprise, or a pilot.
 
 A successful sign-in (`TokenlockClient.signIn`, `ProveItGate.signIn`) also returns `usage`: `{ month, active_wallets, limit, pct, over, new_wallet, site_signins, signins: 'unlimited', note? }` (type `SignInUsage`). `over` is informational only; sign-ins keep working.
 
 MIT
 
-## Enterprise access controls (0.3.0)
+## Enterprise access controls
 
-Sites with **registered keys** turned on (Business, Enterprise, or a pilot) check every request against the key's routes, methods, environment and expiry. In **strict** mode (the 0.3.0 default) the SDK never caches registered-key answers, so an admin revoke or permission change is visible on the next request. A token transfer is noticed on the next hosted holdings re-check (at most `recheck_holdings_s`, 300 seconds by default), not immediately, even with `cache: false`. See [Revocation window](#revocation-window). Organizations are optional unless the site turns on `require_org`. The same site secret verifies passes and manages access, organizations and keys; separate credentials are planned, not shipped. Token-only sites (registered keys off) have no route rules: since 0.4.0 a check that names a path, method or environment answers `policy_required`; use identity-only checks or the middleware's `tokenOnly: true`. Full docs: https://tokenlock.ai/docs/enterprise
+Sites with **Approved Wallets** or **Approved Wallets + TOKEN** (Business, Enterprise, or a pilot) check every request against the wallet's routes, methods, environment and expiry. In **strict** mode (the default) the SDK never caches Approved Wallets answers, so a revoke or permission change is visible on the next request. A Token transfer is noticed on the next hosted holdings re-check (at most `recheck_holdings_s`, 300 seconds by default), not immediately, even with `cache: false`. See [Revocation window](#revocation-window). Organizations are optional unless the site turns on `require_org`. The same site secret verifies passes and manages access, organizations and Approved Wallets; separate credentials are planned, not shipped. **Token only** sites have no route rules: since 0.4.0 a check that names a path, method or environment answers `policy_required`; use identity-only checks or the middleware's `tokenOnly: true`. Full docs: https://tokenlock.ai/docs/enterprise
 
 ```js
 const info = await verifyPass(pass, { secretKey, path: '/api/partner/prices', method: 'GET', environment: 'production' });
@@ -495,7 +502,7 @@ info.access; // { mode: 'registered_keys', allowed, reason, key: { id, label, ow
 - The Express and Next.js middleware send the request path and method with each pass check (set `environment: 'production'` to check environments). An out-of-scope route answers `403` JSON instead of redirecting to sign-in.
 - `correlation_id` matches the entry in your decision log. See [Decision records: retention, modification and purge](#decision-records-retention-modification-and-purge) for where those records live, who can change or purge them, and why retention is not tamper evidence.
 
-## Security model (0.3.0)
+## Security model
 
 ### Sessions: a bearer pass, not a per-request signature
 
@@ -519,14 +526,14 @@ An answer counts only if it is complete, unambiguous and says `allowed: true` fo
 
 ### Revocation window
 
-Three kinds of change reach your server at different speeds. Only admin changes to registered keys can be **0 s**.
+Three kinds of change reach your server at different speeds. Only admin changes to Approved Wallets can be **0 s**.
 
 **1. Key revocation and expiry** (admin revokes or expires a key, suspends its organization, or revokes an asset):
 
 | Setup | How long the old access can still get in |
 | --- | --- |
-| **Hosted verification**, strict (default), registered keys | **0 s**: never cached; every protected request asks the API, which reads the key live |
-| **Hosted verification**, `cache: false`, registered keys | **0 s** for these admin changes (holdings changes still follow table 3) |
+| **Hosted verification**, strict (default), Approved Wallets | **0 s**: never cached; every protected request asks the API, which reads the key live |
+| **Hosted verification**, `cache: false`, Approved Wallets | **0 s** for these admin changes (holdings changes still follow table 3) |
 | **Hosted verification**, Token only sites (no Approved Wallets) | No keys to revoke (access controls are off). An existing pass stays good until it expires or the site revokes it on the hosted API. A good answer is reused for at most the API's `cache_max_s` (the hosted API sends at most 5 s once a site has revoked a pass); an answer without a usable `cache_max_s` is not cached. For revocation on the very next request, set `cache: false` on every instance |
 | 0.1.x SDKs (hosted) | up to 60 s |
 | **Self-verify**, signed policy bundle | On the next successful policy refresh (**60 s** by default). If refreshes fail, the cached bundle is used until it expires (**600 s** by default, the bundle's `ttl`), then access fails closed (`policy_expired`) |
@@ -538,7 +545,7 @@ Three kinds of change reach your server at different speeds. Only admin changes 
 
 | Setup | When the transfer is noticed |
 | --- | --- |
-| **Hosted verification**, registered keys (strict or `cache: false`) | On the next hosted holdings re-check: up to `recheck_holdings_s` (**300 s** by default; 60–86400, or 0 = only at sign-in) after the last successful check. The key is then paused (`pending_approval`). `cache: false` only turns off the SDK's own cache; it does **not** shorten this hosted re-check interval |
+| **Hosted verification**, Approved Wallets (strict or `cache: false`) | On the next hosted holdings re-check: up to `recheck_holdings_s` (**300 s** by default; 60–86400, or 0 = only at sign-in) after the last successful check. The key is then paused (`pending_approval`). `cache: false` only turns off the SDK's own cache; it does **not** shorten this hosted re-check interval |
 | **Hosted verification**, token-only sites | Holdings are checked at sign-in only. An existing pass stays good until it expires (15 min by default, at most 24 h); the next sign-in is refused |
 | **Self-verify** | Holdings are read at sign-in (`verifySignIn`). `verifyLocalPass` does not re-read them, so a pass stays good until it expires (`pass_ttl_s`, 900 s by default, capped by the key and agent TTLs). The policy bundle carries key status, not live holdings; the hosted re-check does not apply. Use short pass lifetimes, or re-check holdings yourself, if a transfer must cut access sooner |
 
@@ -550,11 +557,11 @@ During a holdings-source outage, hosted verification keeps passes younger than 2
 
 Requests with `Accept: application/json` (and not `text/html`), or under `apiPaths`, get JSON instead of a redirect, for every denial: `401` when there is no pass or it is invalid or expired (sign in again), `403` when signed in but not allowed (route, method, environment, revoked, expired or pending key, organization, entitlement), `400` for a rejected path, `503` when the API can't answer. Body: `{ error, code, reason, correlation_id }`.
 
-## Self-verify (0.3.0)
+## Self-verify
 
-Run the whole sign-in on your server: you issue the challenge, keep the nonce, verify the wallet signature locally
-(BIP-322 and legacy; XCP Wallet, Horizon, Unisat, Xverse, Leather) and read holdings from a source you choose.
-Spec: [docs/self-verify-spec.md](docs/self-verify-spec.md) · https://tokenlock.ai/docs/self-verify
+For Enterprise or pilot sites. Run the whole sign-in on your own server: you issue the challenge, keep the nonce, verify the wallet signature locally
+(BIP-322 and legacy; XCP Wallet, Horizon, Unisat, Xverse, Leather) and read holdings from a source you choose. There is no call to our API for the check itself.
+Guide: https://tokenlock.ai/docs/self-verify · spec: [docs/self-verify-spec.md](docs/self-verify-spec.md)
 
 ```js
 import { createChallenge, verifySignIn, verifyLocalPass, fileNonceStore, tokenscanProvider, requireAgreement,
@@ -575,7 +582,7 @@ const v = await verifyLocalPass(cookie, { passSecret: process.env.MY_PASS_SECRET
 With `anyName: true`, the visitor must **own** a registered name (4–12 letters A–Z, not starting with A), as on hosted
 sign-in: numeric assets and a balance of someone else's name are refused.
 
-### Enterprise self-verify (registered keys, path, method, environment)
+### Enterprise self-verify (Approved Wallets, path, method, environment)
 
 Pin the policy-signing key, pull a signed policy bundle, and enforce **both** `valid` and `allowed` for a resource. A runnable copy of this flow (including expired-bundle and holdings-outage cases) is in [`examples/self-verify-enterprise.mjs`](examples/self-verify-enterprise.mjs) and is exercised by `test/self-verify-enterprise.test.mjs`.
 
@@ -613,16 +620,16 @@ const v = await verifyLocalPass(r.pass, {
 if (!(v.valid && v.allowed)) deny(v.code, v.reason); // route_not_allowed, policy_expired, policy_required, …
 ```
 
-Registered keys offline: `signedPolicy({ siteId, secretKey, publicKeys: { kid: key } })` pulls a BIP-340-signed bundle
+Approved Wallets offline: `signedPolicy({ siteId, secretKey, publicKeys: { kid: key } })` pulls a BIP-340-signed bundle
 (Enterprise or pilot), checks it against the key you pinned from `/.well-known/tokenlock-policy-keys.json`, refreshes
 every 60 s, uses the cached bundle while refreshes fail until it expires (default 600 s), then fails closed. After a
 failed load it backs off (5 s, doubling, capped at `refreshSeconds`) and concurrent calls share one in-flight load, so an
 outage doesn't add a slow request to every call. `policy.status()` reports `failures`, `last_error` and `next_retry_at`
 for health checks. Or use `localPolicy(...)` if you keep the policy yourself.
 
-### Approved wallets self-verify (0.6.0)
+### Approved Wallets self-verify (0.6.0)
 
-In Approved wallets the signed list decides who gets in: no Token is checked, so you don't configure a holdings source.
+In Approved Wallets the signed list decides who gets in: no Token is checked, so you don't configure a holdings source.
 Your server still checks the wallet signature, the wallet's status and expiry, its organization and, for a resource, its
 routes, methods and environments. The signed list comes from the TOKENLOCK API (`GET /api/v1/tokenlock/access/policy`,
 Enterprise or a pilot) and needs SDK and PHP drop-in 0.6.0 or later. A runnable copy is `createApprovedWalletsVerifier`
@@ -646,18 +653,18 @@ if (!(v.valid && v.allowed)) deny(v.code, v.reason);
 ```
 
 - **How fast a change reaches you.** The list is refreshed every 60 seconds by default. If refreshes fail, the last signed
-  list keeps working until it expires: 5 minutes by default in Approved wallets, 10 minutes in the other modes. After that
+  list keeps working until it expires: 5 minutes by default in Approved Wallets, 10 minutes in the other modes. After that
   every sign-in and pass check is refused until a refresh works. A removed or revoked wallet's pass stops working at the
   next successful refresh.
 - **Old versions refuse the new list.** SDK 0.5.4, PHP drop-in 0.5.5 and earlier answer `policy_invalid` for an Approved
   wallets list, so they deny everyone instead of asking for a Token.
-- **A list that drops the Token requirement must be newer.** After a list that requires a Token, an Approved wallets list
+- **A list that drops the Token requirement must be newer.** After a list that requires a Token, an Approved Wallets list
   is accepted only with a higher `state_version`; otherwise the refresh is refused (`policy_relaxation`) and the stricter
   list stays in force. A brand-new process has nothing to compare with, so its first list is accepted on its signature.
 - `createChallenge({ approvedWallets: true })` takes no `assets` or `anyName` (`bad_options`). A challenge for approved
   wallets with no `policy` configured answers `policy_required`; under a list that requires a Token it answers
   `not_holder`. A Token sign-in with no `holdings` configured answers `lookup_failed`.
-- Passes issued in Approved wallets carry no Token (`assets_held: []`) and stay bound to the wallet's key id.
+- Passes issued in Approved Wallets carry no Token (`assets_held: []`) and stay bound to the wallet's key id.
 - TOKENLOCK does not log self-verify decisions. If you need an audit trail, keep your own log of the `verifySignIn` and
   `verifyLocalPass` results.
 
@@ -670,7 +677,7 @@ expire. `evaluate(policy, { address, held, resource | identityOnly: true, now? }
 **A `resource` needs a policy.** `verifyLocalPass(pass, { passSecret, resource })` without `policy` answers
 `{ valid: false, allowed: false, code: 'policy_required' }`: route, method and environment rules live in the policy, so
 they can't be checked without one (0.3.2 answered `allowed: true`). For an identity-only check pass `identityOnly: true` instead of `resource` (explicit since 0.4.3; no resource and no `identityOnly` answers `bad_resource`).
-A token-mode policy (registered keys off) has no per-route rules either, so since 0.4.0 a `resource` with it also
+A token-mode policy (Approved Wallets off) has no per-route rules either, so since 0.4.0 a `resource` with it also
 answers `policy_required` (0.3.3 and earlier: `allowed: true`). The answer includes `identity_valid: true` when the pass
 itself is good.
 

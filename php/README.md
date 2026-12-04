@@ -1,12 +1,16 @@
 # TOKENLOCK for PHP
 
-Lock a section of a PHP site to people who hold a name or token on Bitcoin. **Your content stays on your server. We do the Token check.**
+**Zero-trust access for the token era.** Lock a section of a PHP site behind a Bitcoin wallet sign-in. Your content stays on your server.
 
-Visitors click **Sign in with your Token**, sign a one-time message in their wallet (nothing is paid or sent), and get a short-lived pass. Your page checks that pass with your secret key before anything is shown.
+Visitors sign a one-time message in a BIP-322 compatible Bitcoin wallet (XCP Wallet, Horizon, Unisat, Xverse and Leather). Nothing is paid or sent, and the private key never leaves the wallet. They get a short-lived pass. Your page checks that pass with your secret key before anything is shown. You can revoke a pass, or sign a wallet out everywhere, from the [dashboard](https://tokenlock.ai/dashboard). For a Token only site that needs that revoke to take effect on the very next request, set `'cache' => false`.
 
-This drop-in works on PHP 7.4 or newer (shared hosting and cPanel are fine). It needs no Composer packages. It uses `curl` when it is available, and falls back to `file_get_contents` if it is not.
+You choose the access rule in the [TOKENLOCK dashboard](https://tokenlock.ai/dashboard), not in this code:
 
-Which tokens unlock the site is set in your [TOKENLOCK dashboard](https://tokenlock.ai/dashboard), not in this code.
+- **Approved Wallets** — choose which Bitcoin wallets can sign in. Wallet approval is enough.
+- **Approved Wallets + TOKEN** — require an Approved Wallet to also hold a Token you accept for that wallet.
+- **Token only** — let anyone whose wallet holds an accepted Token sign in. There's no wallet list to maintain.
+
+This drop-in works on PHP 7.4 or newer (shared hosting and cPanel are fine). It needs no Composer packages. It uses `curl` when it is available, and falls back to `file_get_contents` if it is not. Enterprise or pilot teams can [self-verify](https://tokenlock.ai/docs/self-verify) on their own server instead. [Try access demo](https://tokenlock.ai/). Questions: [hello@tokenlock.ai](mailto:hello@tokenlock.ai).
 
 ## Upgrading to 0.6.3 (current)
 
@@ -33,19 +37,19 @@ the fixed file. Nothing else changes: same copy, same modes, same checks.
 0.6.1 (SDK and PHP drop-in 0.6.1): the drop-in has its own sign-in UI for every access mode: the card,
 the wallet modal and the granted page, in the same style as before. `signin.php` no longer loads `gate.js` from another
 site: the modal is `tokenlock/signin.js`. Token only sites need no change (same `site_key` + `secret_key`, the same hosted
-Token check, the same copy). Approved wallets and Approved wallets + TOKEN sites can now sign in on their own server: add
+Token check, the same copy). Approved Wallets and Approved Wallets + TOKEN sites can now sign in on their own server: add
 a `'self_verify'` block to `config.php`. Upload every file in `tokenlock/` and `holders/index.php` (keep your
 `config.php`). See [Sign-in UI for every access mode](#sign-in-ui-for-every-access-mode-061) below.
 
 ## Upgrading to 0.6.0
 
 0.6.0 (SDK and PHP drop-in 0.6.0): self-verify works in all three access modes: Token only,
-Approved wallets + TOKEN and Approved wallets. In Approved wallets no Token is checked: `tokenlock/self-verify.php` checks
+Approved Wallets + TOKEN and Approved Wallets. In Approved Wallets no Token is checked: `tokenlock/self-verify.php` checks
 the wallet signature and the signed list of approved wallets from the TOKENLOCK API (Enterprise or a pilot), and every
 other check still runs. New: `tokenlock_sv_create_challenge(array('approved_wallets' => true, …))`, and `'holdings'` is
-optional in `tokenlock_sv_verify_sign_in()` when the signed list is for Approved wallets. PHP 0.5.5 and earlier (and SDK
-0.5.4) refuse that list with `policy_invalid`, so upgrade before you switch a self-verify site to Approved wallets. The
-hosted sign-in (`signin.php`, `tokenlock_require_pass()`) is unchanged. See [Approved wallets](#approved-wallets-060) below.
+optional in `tokenlock_sv_verify_sign_in()` when the signed list is for Approved Wallets. PHP 0.5.5 and earlier (and SDK
+0.5.4) refuse that list with `policy_invalid`, so upgrade before you switch a self-verify site to Approved Wallets. The
+hosted sign-in (`signin.php`, `tokenlock_require_pass()`) is unchanged. See [Approved Wallets](#approved-wallets-060) below.
 
 ## Upgrading to 0.5.5
 
@@ -194,7 +198,7 @@ setting that turns this off. Each of these denies:
 | An invalid configuration (removed or unknown options, wrong types, missing or malformed secret key) | `500 bad_config` (logged) |
 | A malformed, oversized (> 64 KiB), non-JSON or contradictory API answer | denied (503 for an unreadable answer) |
 
-Remaining limits (not configuration switches): on hosted registered-keys sites, a pass younger than
+Remaining limits (not configuration switches): on hosted Approved Wallets sites, a pass younger than
 2 × `recheck_holdings_s` keeps working during a holdings-source outage unless `require_fresh_holdings` is on (the route
 policy is still enforced). `'early' => array('admin_ips' => …)` is an explicit IP allowlist that skips the pass check.
 Identity answers on Token only sites are reused from disk for at most the API's `cache_max_s` (never past the pass
@@ -216,8 +220,8 @@ public_html/
     signin.php            (sign-in page; the card copy follows your access mode)
     signin.js             (0.6.1: the wallet modal, served from your site)
     signin-ui.php         (0.6.1: sign-in UI library; blocked from the web)
-    challenge.php         (0.6.1: Approved wallets sign-in only)
-    verify.php            (0.6.1: Approved wallets sign-in only)
+    challenge.php         (0.6.1: Approved Wallets sign-in only)
+    verify.php            (0.6.1: Approved Wallets sign-in only)
     session.php
     signout.php
     self-verify.php, btcsig.php (self-verify library; blocked)
@@ -236,12 +240,12 @@ The example locked page is `/holders/`. Your public homepage is not changed.
 2. Add a site. For pepeproject.com, use both addresses:
    - `https://pepeproject.com`
    - `https://www.pepeproject.com`
-3. Pick the tokens that unlock it (any one is enough).
+3. Choose the access rule (Approved Wallets, Approved Wallets + TOKEN, or Token only). If the rule needs a Token, pick the Tokens that unlock the site (any one is enough).
 4. Copy the two keys:
    - `pk_…` publishable site key, safe in the browser
    - `sk_…` secret key, server only, shown once
 
-If you also want to test on your computer, add `http://localhost:8080` as another site address (or add it later). You can change addresses and tokens anytime in the dashboard.
+If you also want to test on your computer, add `http://localhost:8080` as another site address (or add it later). You can change addresses, the access rule and Tokens anytime in the dashboard.
 
 ## 2. Upload with cPanel File Manager
 
@@ -304,14 +308,14 @@ Paths are matched in canonical form, case-insensitively (see Security below), so
 - Good checks are cached on disk (see "Revocation window") and never past the pass’s expiry.
 - If the TOKENLOCK API cannot be reached, the page shows a friendly “try again” message and does **not** let the visitor in.
 - `.htaccess` blocks web access to `config.php` and the cache. (Your PHP pages can still include them.)
-- A pass proves the visitor controlled a wallet holding your token when they signed in. It does not prove who they are.
+- A pass proves the visitor controlled the wallet at sign-in. If your rule requires a Token, holdings are also checked. It does not prove who they are.
 
 ## Requirements
 
 - PHP 7.4 or newer (7.4.33 on A2 / LiteSpeed is fine)
 - `curl` recommended; otherwise `allow_url_fopen` must be on
 - HTTPS on the live site (the cookie is marked Secure)
-- Self-verify only (0.3.0): the GMP extension (`php-gmp`; on cPanel, "Select PHP Version" → Extensions → gmp)
+- Self-verify only: the GMP extension (`php-gmp`; on cPanel, "Select PHP Version" → Extensions → gmp)
 
 ## Local test
 
@@ -325,9 +329,9 @@ php -S localhost:8080 -t .
 
 MIT
 
-## Enterprise access controls (0.2.0)
+## Enterprise access controls
 
-For sites with registered keys turned on (Business and Enterprise), `tokenlock_require()` now sends the page path and method with each check, so the key's routes, methods, environment and expiry are enforced and revocations take effect within seconds (the answer is cached for at most `cache_max_s`, 5 s). A signed-in key that isn't allowed on a page gets a 403 "Not allowed here" page instead of a sign-in redirect. Token-only sites have no per-page rules: since 0.4.0 they need `'token_only' => true` (see Upgrading to 0.4.0), and `tokenlock_verify_pass()` with a path on a token-only site answers `policy_required`.
+For sites with **Approved Wallets** or **Approved Wallets + TOKEN** (Business, Enterprise, or a pilot), `tokenlock_require()` sends the page path and method with each check, so the wallet's routes, methods, environment and expiry are enforced and a revoke takes effect on the next request (Approved Wallets answers are never cached). A signed-in wallet that isn't allowed on a page gets a 403 "Not allowed here" page instead of a sign-in redirect. **Token only** sites have no per-page rules: since 0.4.0 they need `'token_only' => true` (see Upgrading to 0.4.0), and `tokenlock_verify_pass()` with a path on a Token only site answers `policy_required`.
 
 ```php
 // config.php (optional)
@@ -336,7 +340,7 @@ For sites with registered keys turned on (Business and Enterprise), `tokenlock_r
 $info = tokenlock_verify_pass($pass, array('path' => '/api/partner/prices', 'method' => 'GET'));
 ```
 
-## Security model (0.2.1)
+## Security model
 
 - **Sessions are bearer passes.** The wallet signature happens once, at sign-in, and gets a pass (a signed, expiring token in an HttpOnly cookie). Later requests present the pass; they are not signed one by one. A stolen pass works until it expires or the key is revoked. Per-request signing for agent APIs is on the roadmap.
 - **Path rules v1.1** (same as the Node SDK and the API): query dropped, percent-decoded once, `//` collapsed, trailing `/` dropped, matched case-insensitively. Rejected with `400 bad_path`: backslashes, control bytes, encoded `/` `\` NUL `%` `.` or `;` (`%2f`, `%5c`, `%00`, `%25`, `%2e`, `%3b`), invalid encoding, any `;` and any `.` or `..` segment. Ambiguous forms are refused, not resolved: `/admin/..` would be `/` to a resolver but most PHP routers serve it as `/admin`. The path sent to the API, the cache key and the answer check use the canonical path lowercased (`tokenlock_resource_path()`). `tokenlock_canonical_path()`, `tokenlock_path_matches()`. Test vectors: `test/fixtures/path-vectors.json`.
@@ -352,7 +356,7 @@ $info = tokenlock_verify_pass($pass, array('path' => '/api/partner/prices', 'met
 
 | Setup | How long a revoked key can still get in |
 | --- | --- |
-| 0.2.1 or later (strict), registered keys | 0: never cached |
+| 0.2.1 or later (strict), Approved Wallets | 0: never cached |
 | 0.2.0 | up to 5 s (`cache_max_s`) |
 | Token only sites | Holdings checked at sign-in; a pass stays good until it expires or the site revokes it on the hosted API. A good answer is reused for at most the API's `cache_max_s` (the hosted API sends at most 5 s once a site has revoked a pass); an answer without one is not cached. `'cache' => false`: the very next request asks the API |
 
@@ -405,14 +409,14 @@ with "Sign message" (Sparrow, Electrum, Bitcoin Core). The mode is decided on th
 | Mode | When | Sign-in |
 |---|---|---|
 | Token only | no `'self_verify'` block (default), or the signed policy is in token mode | the hosted Token check (`/api/v1/gate/challenge` and `/api/v1/gate/signin` on `api_base`), then `session.php` checks the pass with your secret key; `tokenlock_require()` as before |
-| Approved wallets | signed policy v 2 (`registered_keys`, `token_required: false`) | on your server: `challenge.php`, `verify.php` (self-verify, the list decides) |
-| Approved wallets + TOKEN | signed policy v 1 in `registered_keys` | on your server: a Token challenge for the policy's Token; the wallet must be on the list **and** hold the Token |
+| Approved Wallets | signed policy v 2 (`registered_keys`, `token_required: false`) | on your server: `challenge.php`, `verify.php` (self-verify, the list decides) |
+| Approved Wallets + TOKEN | signed policy v 1 in `registered_keys` | on your server: a Token challenge for the policy's Token; the wallet must be on the list **and** hold the Token |
 
 Everything fails closed: when the signed policy is missing, expired or invalid, when PHP has no GMP extension, or when a
 check cannot be done, the sign-in page shows no button (503), `challenge.php` and `verify.php` answer 503, no cookie is
 set and no granted content is shown. `verify.php` sets the pass cookie only when the result is valid and has a pass.
 
-To sign Approved wallets in on your server, add to `config.php` (needs the GMP extension and the signed access list from
+To use Approved Wallets sign-in on your server, add to `config.php` (needs the GMP extension and the signed access list from
 the TOKENLOCK API, Enterprise or a pilot):
 
 ```php
@@ -420,7 +424,7 @@ the TOKENLOCK API, Enterprise or a pilot):
     'site_id' => 'site_…',
     'public_keys' => array('kid_…' => '…64 hex characters…'),  // the policy signing key(s) to trust (pinned)
     'pass_secret' => '…a long random string, 32+ characters, used only by this site…',
-    // 'holdings' => 'tokenlock',  // Approved wallets + TOKEN: 'tokenlock' (default) or 'tokenscan'
+    // 'holdings' => 'tokenlock',  // Approved Wallets + TOKEN: 'tokenlock' (default) or 'tokenscan'
     // 'pass_ttl_seconds' => 900,
 ),
 ```
@@ -431,13 +435,13 @@ with `pass_secret`; the hosted `tokenlock_require()` does not accept it. To lock
 ```php
 <?php
 require_once $_SERVER['DOCUMENT_ROOT'] . '/tokenlock/signin-ui.php';
-$visitor = tokenlock_ui_require(); // Token only: tokenlock_require(); Approved wallets: the local pass for this path
+$visitor = tokenlock_ui_require(); // Token only: tokenlock_require(); Approved Wallets: the local pass for this path
 ```
 
 ### Granted page: content or a video
 
 `holders/index.php` shows the check mark, "You’re in", the lead for your mode, "Signed in as" and the address, "Access:
-Approved wallet" in the Approved wallets modes, "Held: …" when a Token was held, and "Sign out". To show your own
+Approved wallet" in the Approved Wallets modes, "Held: …" when a Token was held, and "Sign out". To show your own
 content after the lead, create `holders/content.php`; it is included only after the access check, between the lead and
 "Signed in as". Without it the page shows only the lines above. A `<video>` (or `<iframe>`) there gets a rounded frame with an orange
 border and the card widens to 720px.
@@ -461,13 +465,13 @@ readfile($file);
 
 and in `holders/content.php`: `<video controls playsinline preload="metadata" src="/holders/video.php"></video>`.
 (For seeking in long videos, add HTTP range support or let your web server send the file after the same check.)
-In the Approved wallets modes, the key's routes must include the video path (for example `/holders/*`).
+In the Approved Wallets modes, the key's routes must include the video path (for example `/holders/*`).
 
-## Self-verify (0.3.0, preview, Enterprise)
+## Self-verify
 
-`tokenlock/self-verify.php` runs the whole sign-in on your server. It needs the **GMP** extension. You issue the
+For Enterprise or pilot sites. `tokenlock/self-verify.php` runs the whole sign-in on your own server. It needs the **GMP** extension. You issue the
 challenge, keep the nonce, verify the wallet signature locally (BIP-322 and legacy: XCP Wallet, Horizon, Unisat, Xverse,
-Leather) and read holdings from a source you choose. The formats are the same as the Node SDK. Spec:
+Leather) and read holdings from a source you choose. There is no call to our API for the check itself. The formats are the same as the Node SDK. Guide:
 https://tokenlock.ai/docs/self-verify
 
 ```php
@@ -480,17 +484,17 @@ $r = tokenlock_sv_verify_sign_in($_POST, array('store' => $store, 'holdings' => 
 $v = tokenlock_sv_verify_local_pass($_COOKIE['tl_pass'] ?? '', array('pass_secret' => getenv('MY_PASS_SECRET'), 'identity_only' => true));
 ```
 
-To check registered keys offline, use `tokenlock_sv_signed_policy(array('site_id' => …, 'secret_key' => …, 'public_keys' => array($kid => $key), 'cache_dir' => …))`.
+To check Approved Wallets offline, use `tokenlock_sv_signed_policy(array('site_id' => …, 'secret_key' => …, 'public_keys' => array($kid => $key), 'cache_dir' => …))`.
 It caches the BIP-340-signed bundle on disk, refreshes it every 60 s, and rejects rollbacks. If refreshes fail, it keeps
 using the cached bundle until that bundle expires, then fails closed. You can also use `tokenlock_sv_local_policy(...)`.
 The cache directory must be writable: updates are locked and the newest bundle wins (0.5.0), and without a writable
 cache there is no fallback to an older bundle during an outage (`policy_unavailable`).
 
-A resource always needs a registered-keys policy: with no policy, or a token-mode policy, `tokenlock_sv_verify_local_pass()` answers `policy_required` (0.4.0; `identity_valid` says whether the pass itself is good).
+A resource always needs an Approved Wallets policy: with no policy, or a token-mode policy, `tokenlock_sv_verify_local_pass()` answers `policy_required` (0.4.0; `identity_valid` says whether the pass itself is good).
 
-### Approved wallets (0.6.0)
+### Approved Wallets (0.6.0)
 
-In Approved wallets the signed list decides who gets in: no Token is checked, so you don't configure `'holdings'`. The
+In Approved Wallets the signed list decides who gets in: no Token is checked, so you don't configure `'holdings'`. The
 wallet signature, the wallet's status and expiry, its organization and, for a resource, its routes, methods and
 environments are still checked. The signed list comes from the TOKENLOCK API (Enterprise or a pilot) and needs PHP
 drop-in 0.6.0 or later.
@@ -508,11 +512,11 @@ $v = tokenlock_sv_verify_local_pass($_COOKIE['tl_pass'] ?? '', array('pass_secre
 ```
 
 - **How fast a change reaches you.** The list is refreshed every 60 seconds by default. If refreshes fail, the last signed
-  list keeps working until it expires: 5 minutes by default in Approved wallets, 10 minutes in the other modes. After that
+  list keeps working until it expires: 5 minutes by default in Approved Wallets, 10 minutes in the other modes. After that
   every sign-in and pass check is refused until a refresh works. A removed or revoked wallet's pass stops working at the
   next successful refresh.
 - **Old versions refuse the new list** (`policy_invalid`): PHP 0.5.5 and earlier deny everyone instead of asking for a Token.
-- **A list that drops the Token requirement must be newer.** After a list that requires a Token, an Approved wallets list
+- **A list that drops the Token requirement must be newer.** After a list that requires a Token, an Approved Wallets list
   is accepted only with a higher `state_version`; otherwise the refresh fails with `policy_relaxation` and the cached
   bundle is not used as a fallback. The cache file keeps the list's version for this check. A fresh install with an
   empty cache has nothing to compare with, so its first list is accepted on its signature.
