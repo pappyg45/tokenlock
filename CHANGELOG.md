@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.4 (docs only: README aligned with tokenlock.ai)
+
+- Docs-only release. The SDK and PHP READMEs now match the product copy on tokenlock.ai: the three access modes are
+  named Approved Wallets, Approved Wallets + TOKEN and Token only; "We do the Token check" and the stale 0.3.0 note are
+  gone. No code changes. Runtime behavior is unchanged from 0.6.3.
+- The PHP drop-in remains 0.6.3. This release does not change the PHP sources or ship a new PHP zip.
+- Versions 0.6.4: `package.json`, `package-lock.json` (top-level), `src/core.ts` `VERSION`, the Cloudflare Worker
+  example `VERSION`. `TOKENLOCK_PHP`, `signin.js` (`TokenlockSignIn.version`) and the PHP file banners stay 0.6.3.
+
 ## 0.6.3 (safer matchers, a literal sign-in page, no cache without a hint; SDK and PHP drop-in 0.6.3)
 
 - **Refused: a `RegExp` matcher with the `g` or `y` flag.** `protect`, `publicPaths`, `apiPaths` and `createMatcher()`

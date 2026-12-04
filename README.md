@@ -29,6 +29,11 @@ NEXT_PUBLIC_TOKENLOCK_SITE_KEY=pk_…
 TOKENLOCK_SECRET_KEY=sk_…
 ```
 
+## 0.6.4: docs only
+
+Docs-only release of `@tokenlock/sdk`. The README (and `php/README.md`) now match the product copy on
+[tokenlock.ai](https://tokenlock.ai). No code changes. Runtime behavior and the PHP drop-in are unchanged from 0.6.3.
+
 ## 0.6.3: safer matchers, a literal sign-in page, and no cache without a hint
 
 Current release: **0.6.3** (SDK and PHP drop-in 0.6.3). Three fixes, the same in Node and PHP:

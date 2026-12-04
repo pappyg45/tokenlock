@@ -286,17 +286,20 @@ test('P2 README and PHP README: the Token only cache sentences are replaced (old
   assert.ok(p.includes("| Token only sites | Holdings checked at sign-in; a pass stays good until it expires or the site revokes it on the hosted API. A good answer is reused for at most the API's `cache_max_s` (the hosted API sends at most 5 s once a site has revoked a pass); an answer without one is not cached. `'cache' => false`: the very next request asks the API |"));
   assert.ok(r.includes('Current release: **0.6.3** (SDK and PHP drop-in 0.6.3).') && p.includes('## Upgrading to 0.6.3 (current)') && p.includes('Current release: **0.6.3**'));
   assert.ok(!r.includes('Current release: **0.6.2**') && !p.includes('Current release: **0.6.2**') && !p.includes('## Upgrading to 0.6.2 (current)'));
-  assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## 0\.6\.3 \(/);
+  // 0.6.4 retarget. Was: assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## 0\.6\.3 \(/);
+  assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## 0\.6\.4 \(/);
   assert.ok(r.includes('| `cache` | `true` |') && r.includes('| `signInPage` | (required) | One literal path such as `\'/signin\'`.'));
 });
 
-test('P3 versions agree on 0.6.3; gate.js is not in this repo; copy rules on the new text; PHP 7.4 syntax only in the changed PHP', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '0.6.3');
-  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.3'); assert.equal(lock.packages[''].version, '0.6.3');
-  assert.equal(core.VERSION, '0.6.3');
-  assert.match(read('src/core.ts'), /export const VERSION = '0\.6\.3';/);
+test('P3 npm is 0.6.4 and PHP stays 0.6.3; gate.js is not in this repo; copy rules on the new text; PHP 7.4 syntax only in the changed PHP', () => {
+  // 0.6.4 retarget (docs-only npm): package.json / lock / JS VERSION / worker are 0.6.4; PHP pins stay 0.6.3.
+  // Was: versions agree on 0.6.3 (package.json, lock, core.VERSION, src/core.ts, TOKENLOCK_PHP, worker, signin.js, banners).
+  assert.equal(JSON.parse(read('package.json')).version, '0.6.4');
+  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.4'); assert.equal(lock.packages[''].version, '0.6.4');
+  assert.equal(core.VERSION, '0.6.4');
+  assert.match(read('src/core.ts'), /export const VERSION = '0\.6\.4';/);
   assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.3'\);/);
-  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.3';/);
+  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.4';/);
   assert.match(read('php/tokenlock/signin.js'), /TokenlockSignIn = \{ version: '0\.6\.3',/);
   for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js']) assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\.6\.3:/, f);
   const files = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' }).split('\n');
@@ -304,7 +307,9 @@ test('P3 versions agree on 0.6.3; gate.js is not in this repo; copy rules on the
   // the new and edited user-facing text
   const added = execFileSync('git', ['diff', '-U0', SDK063_BASE, '--', 'README.md', 'php/README.md', 'CHANGELOG.md', 'php/tokenlock', 'src', 'examples'], { cwd: ROOT, encoding: 'utf8' })
     .split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).join('\n');
-  assert.doesNotMatch(added, /registered.key/i); assert.doesNotMatch(added, /Counterparty/);
+  // 0.6.4: the site-aligned README names the policy field `registered_keys` (API field names stay unchanged).
+  // Was: assert.doesNotMatch(added, /registered.key/i);
+  assert.doesNotMatch(added.replace(/`registered_keys`/g, ''), /registered.key/i); assert.doesNotMatch(added, /Counterparty/);
   assert.doesNotMatch(added.replace(/XCP Wallet/g, ''), /\bXCP\b/); assert.doesNotMatch(added, /Prove It Onchain|we check the list|2FA/);
   assert.doesNotMatch(added, /\btoken[- ]only\b/, 'Token only takes a capital T'); assert.doesNotMatch(added, /Approved wallets/, 'Approved Wallets');
   assert.doesNotMatch(added, /audit(ed)? (is )?complete|independently audited/i);
