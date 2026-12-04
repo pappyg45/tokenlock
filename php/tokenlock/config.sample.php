@@ -58,7 +58,8 @@ return array(
     // 'environment' => 'production',
 
     // Security options (defaults shown). Strict mode is always on (0.4.2).
-    // 'cache' => true,       // false = check with the API on every request (registered-key answers are never cached)
+    // 'cache' => true,       // Token only answers are reused for at most the API's cache_max_s (never without one);
+    //                        // false = ask the API on every request. Approved Wallets answers are never cached.
     // 'api_paths' => array(),// e.g. array('/api'): JSON 401/403 instead of a redirect (Accept: application/json also)
     // 'timeout_seconds' => 8,// 1-60; a slow or unreachable API denies protected pages (503)
     //

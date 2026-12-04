@@ -13,7 +13,8 @@ const FORGED = 'pp1.' + 'Y'.repeat(40) + '.' + 'Q'.repeat(43);
 const future = () => new Date(Date.now() + 3600e3).toISOString();
 
 // Mock API: records calls; GOOD is a valid pass for site s1, everything else is bad.
-function mockFetch(calls = []) {
+// 0.6.3: `extra` is merged into GOOD's answer (e.g. { cache_max_s: 5 }); without it the answer has no cache hint.
+function mockFetch(calls = [], extra = {}) {
   return async (url, init = {}) => {
     const body = init.body ? JSON.parse(init.body) : {};
     calls.push({ url, method: init.method, auth: init.headers?.authorization, body });
@@ -21,7 +22,7 @@ function mockFetch(calls = []) {
     if (url.endsWith('/api/v1/gate/verify')) {
       if (init.headers?.authorization !== 'Bearer ' + SK) return J({ valid: false, code: 'bad_secret_key' });
       const echo = body.path || body.method || body.environment ? { allowed: true, resource: { path: body.path ?? null, method: body.method ?? null, environment: body.environment ?? null } } : {};
-      if (body.pass === GOOD) return J({ valid: true, address: 'bc1qtest', assets_held: ['TOKENLOCK'], site_id: 's1', origin: 'https://example.com', expires_at: future(), ...echo });
+      if (body.pass === GOOD) return J({ valid: true, address: 'bc1qtest', assets_held: ['TOKENLOCK'], site_id: 's1', origin: 'https://example.com', expires_at: future(), ...echo, ...extra });
       return J({ valid: false, code: 'bad_pass', reason: 'Not a valid pass.' });
     }
     if (url.endsWith('/api/v1/gate/challenge')) {
@@ -40,8 +41,14 @@ test('verifyPass: good pass, Bearer secret key sent, result cached', async () =>
   const v = await c.verifyPass(GOOD, { identityOnly: true });
   assert.equal(v.valid, true); assert.equal(v.address, 'bc1qtest');
   assert.equal(calls[0].auth, 'Bearer ' + SK); assert.equal(calls[0].method, 'POST');
+  // 0.6.3 retarget: an answer without cache_max_s is no longer cached (0.6.2 kept it 60 s); a hinted answer still is.
+  // Was: await c.verifyPass(GOOD, { identityOnly: true }); assert.equal(calls.length, 1, 'second check served from cache');
   await c.verifyPass(GOOD, { identityOnly: true });
-  assert.equal(calls.length, 1, 'second check served from cache');
+  assert.equal(calls.length, 2, '0.6.3: no cache_max_s → the second check asks the API');
+  core.clearCache(); const hc = [];
+  const h = new core.TokenlockClient({ secretKey: SK, fetch: mockFetch(hc, { cache_max_s: 5 }) });
+  await h.verifyPass(GOOD, { identityOnly: true }); await h.verifyPass(GOOD, { identityOnly: true });
+  assert.equal(hc.length, 1, 'second check served from cache (cache_max_s: 5)');
 });
 test('verifyPass: forged / malformed / missing pass rejected', async () => {
   const c = new core.TokenlockClient({ secretKey: SK, fetch: mockFetch() });
@@ -235,8 +242,13 @@ test('0.4.0 token-only answers: identity-only checks behave like 0.1.x; a resour
   const c = new core.TokenlockClient({ secretKey: SK, fetch: mockFetch(calls) });
   const r = await c.verifyPass(GOOD, { identityOnly: true });
   assert.equal(r.valid, true); assert.equal(r.access, undefined);
-  await c.verifyPass(GOOD, { identityOnly: true }); assert.equal(calls.length, 1, 'token-only identity answers: 60 s cache when the server sends no cache_max_s');
-  await c.verifyPass(GOOD, { identityOnly: true }, { cache: false }); assert.equal(calls.length, 2, 'cache: false → always asks');
+  // 0.6.3 retarget: no cache_max_s → not cached (was a 60 s cache); with cache_max_s the answer is cached for that long.
+  // Was: await c.verifyPass(GOOD, { identityOnly: true }); assert.equal(calls.length, 1, 'token-only identity answers: 60 s cache when the server sends no cache_max_s');
+  // Was: await c.verifyPass(GOOD, { identityOnly: true }, { cache: false }); assert.equal(calls.length, 2, 'cache: false → always asks');
+  await c.verifyPass(GOOD, { identityOnly: true }); assert.equal(calls.length, 2, 'Token only identity answers: not cached when the server sends no cache_max_s');
+  const hc = []; const h = new core.TokenlockClient({ secretKey: SK, fetch: mockFetch(hc, { cache_max_s: 5 }) });
+  await h.verifyPass(GOOD, { identityOnly: true }); await h.verifyPass(GOOD, { identityOnly: true }); assert.equal(hc.length, 1, 'cache_max_s: 5 → cached');
+  await h.verifyPass(GOOD, { identityOnly: true }, { cache: false }); assert.equal(hc.length, 2, 'cache: false → always asks');
   const x = await c.verifyPass(GOOD, { path: '/members', method: 'GET' });
   assert.equal(x.valid, false); assert.equal(x.allowed, false); assert.equal(x.code, 'policy_required'); assert.equal(x.identity_valid, true);
   assert.equal(calls.at(-1).body.path, '/members');

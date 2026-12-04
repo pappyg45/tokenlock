@@ -103,7 +103,8 @@ try {
     assert.ok(t.includes('Sign in with your Token to continue. We do the Token check — nothing is paid or sent.'));
     assert.match(h, /<button type="button" id="tokenlock-go">Sign in with your Token<\/button>/);
     assert.ok(t.includes('A pass proves you held a token on Bitcoin when you signed in. It does not prove who you are.'));
-    assert.match(h, /<script src="\/tokenlock\/signin\.js\?v=0\.6\.2" data-tokenlock-signin data-mode="token" data-fallback="\/holders\/" data-site-key="pk_b{43}" data-api="http:\/\/127\.0\.0\.1:\d+"><\/script>/);
+    // 0.6.3 retarget (version only). Was: ?v=0\.6\.2
+    assert.match(h, /<script src="\/tokenlock\/signin\.js\?v=0\.6\.3" data-tokenlock-signin data-mode="token" data-fallback="\/holders\/" data-site-key="pk_b{43}" data-api="http:\/\/127\.0\.0\.1:\d+"><\/script>/);
     assert.doesNotMatch(h, /gate\.js/);
     assert.doesNotMatch(h, /tokenlock\.ai\/gate|proveitonchain/);
     assert.doesNotMatch(h, /sk_/);
@@ -112,7 +113,7 @@ try {
     assert.match(evil, /data-next="\/holders\/"/);
   });
   await step('H2 signin.js is served from the drop-in and holds the wallet modal (Bitcoin wallet / xcpwallet, Unisat, Xverse, Leather, Horizon Wallet, paste fallback)', async () => {
-    const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.2');
+    const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.3'); // 0.6.3 retarget. Was: ?v=0.6.2
     assert.equal(r.status, 200);
     const js = await r.text();
     // 0.6.2: the served file must parse (0.6.1 shipped one that did not). node --check on a temp copy, then vm.Script

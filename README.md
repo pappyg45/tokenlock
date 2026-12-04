@@ -22,9 +22,32 @@ NEXT_PUBLIC_TOKENLOCK_SITE_KEY=pk_…
 TOKENLOCK_SECRET_KEY=sk_…
 ```
 
+## 0.6.3: safer matchers, a literal sign-in page, and no cache without a hint
+
+Current release: **0.6.3** (SDK and PHP drop-in 0.6.3). Three fixes, the same in Node and PHP:
+
+- **A `RegExp` in `protect`, `publicPaths` or `apiPaths` with the `g` (global) or `y` (sticky) flag is refused at
+  startup (`bad_config`).** Such an expression remembers where its last match ended, so the same protected path could go
+  unmatched on a later request and be let through unchecked. Drop the flag (`i`, `m`, `u` and `s` are fine), or use a
+  string pattern such as `'/members/:path*'` or a function.
+- **`signInPage` must be one literal path, such as `'/signin'`** (PHP: `'sign_in_page'`). Wildcards, `:params`, a query,
+  a fragment, a host, percent-escapes or a trailing slash are refused at startup (`bad_config`). Only that exact page is
+  left open, even when `protect` covers it: `/signin` opens, `/signin/child`, `/signin-x` and the rest of `protect` stay
+  locked. 0.6.2 treated the setting as a pattern, so `'/members/:path*'` or `'*'` could open a protected section. In the
+  PHP early block, the built-in exclusion is now the TOKENLOCK folder and the exact sign-in page; a sign-in page at the
+  site root (`'/signin'`) no longer turns into `/*`.
+- **Token only answers are cached only as long as the API says.** The SDK reuses a good Token only answer for at most the
+  API's `cache_max_s` (never past the pass expiry, never more than 60 s). An answer without a usable `cache_max_s` is not
+  cached; 0.6.2 kept it for 60 s. Approved Wallets answers are never cached, as before. For a Token only site that needs a
+  revoked pass to stop working on the very next request, set `cache: false` (PHP: `'cache' => false`) on every instance
+  from the start.
+
+Upgrading: if your `signInPage` or a matcher is refused, the error says what to change. PHP drop-in users: upload the
+whole `tokenlock/` folder, keeping your `config.php`. See the [CHANGELOG](./CHANGELOG.md).
+
 ## 0.6.2: PHP drop-in sign-in fix
 
-Current release: **0.6.2** (SDK and PHP drop-in 0.6.2). In 0.6.1, `php/tokenlock/signin.js` did not parse (a regular
+SDK and PHP drop-in 0.6.2. In 0.6.1, `php/tokenlock/signin.js` did not parse (a regular
 expression held raw U+2028 / U+2029 line separators), so the Sign in button did nothing. 0.6.2 fixes that line (same
 characters, written as `\u2028\u2029`), loads the script as `signin.js?v=0.6.2` so browsers fetch the fixed file, and adds
 tests that parse every shipped browser script and refuse raw non-ASCII in shipped JavaScript. PHP drop-in users: upload
@@ -243,7 +266,9 @@ no setting that turns this off. Each of these denies:
 Remaining limits (not configuration switches): on hosted registered-keys sites, a pass younger than
 2 × `recheck_holdings_s` keeps working during a holdings-source outage unless `require_fresh_holdings` is on (the route
 policy is still enforced). A site switched between token-only and registered keys can take up to 30 s per server
-instance to be seen by the hosted API. Identity answers on token-only sites are cached up to 60 s unless `cache: false`.
+instance to be seen by the hosted API. Identity answers on Token only sites are reused for at most the API's
+`cache_max_s` (never past the pass expiry, never more than 60 s); an answer without a usable `cache_max_s` is not
+cached, and `cache: false` asks the API every time.
 Self-verify code in versions you installed earlier keeps its old behavior until you upgrade.
 
 ## 2. Install
@@ -409,8 +434,8 @@ async function requireAccess(req, res, next) {
 
 | Option | Default | |
 | --- | --- | --- |
-| `protect` | (required) | `'/members/:path*'`, `'/admin'`, a `RegExp`, or `(path) => boolean` |
-| `signInPage` | (required) | Visitors without a valid pass go here with `?next=<path>` |
+| `protect` | (required) | `'/members/:path*'`, `'/admin'`, a `RegExp` (not `g` or `y`), or `(path) => boolean` |
+| `signInPage` | (required) | One literal path such as `'/signin'`. Visitors without a valid pass go here with `?next=<path>`. Only this exact page is left open, even if `protect` covers it |
 | `secretKey` | `process.env.TOKENLOCK_SECRET_KEY` | |
 | `cookieName` | `tokenlock_pass` | HttpOnly, Secure, SameSite=Lax, ends when the pass ends |
 | `cookiePath` | `/` | |
@@ -423,6 +448,7 @@ async function requireAccess(req, res, next) {
 | `timeoutMs` | `8000` | 1–120000. A slow API denies protected requests with `503` |
 | `apiPaths` | none | Paths that always get JSON 401/403 (API mode) |
 | `caseSensitive` | `false` | `/ADMIN` is the same as `/admin` unless set |
+| `cache` | `true` | Token only answers are reused for at most the API's `cache_max_s`; an answer without one is not cached. `false` asks the API on every request (set it on every instance when a revoked pass must stop on the very next request). Approved Wallets answers are never cached |
 | `cache` | `true` | `false` asks the API on every request |
 | `tokenOnly` | `false` | 0.4.0. Token-only site: any holder may open every protected path (identity + token check). Without it, a site with no route policy answers `403 policy_required`. On a site with registered keys, routes are still enforced. Must be a boolean |
 
@@ -501,7 +527,7 @@ Three kinds of change reach your server at different speeds. Only admin changes 
 | --- | --- |
 | **Hosted verification**, strict (default), registered keys | **0 s**: never cached; every protected request asks the API, which reads the key live |
 | **Hosted verification**, `cache: false`, registered keys | **0 s** for these admin changes (holdings changes still follow table 3) |
-| **Hosted verification**, token-only sites (no registered keys) | No keys to revoke (access controls are off). An existing pass stays good until it expires; good answers are cached in the SDK up to 60 s unless `cache: false` |
+| **Hosted verification**, Token only sites (no Approved Wallets) | No keys to revoke (access controls are off). An existing pass stays good until it expires or the site revokes it on the hosted API. A good answer is reused for at most the API's `cache_max_s` (the hosted API sends at most 5 s once a site has revoked a pass); an answer without a usable `cache_max_s` is not cached. For revocation on the very next request, set `cache: false` on every instance |
 | 0.1.x SDKs (hosted) | up to 60 s |
 | **Self-verify**, signed policy bundle | On the next successful policy refresh (**60 s** by default). If refreshes fail, the cached bundle is used until it expires (**600 s** by default, the bundle's `ttl`), then access fails closed (`policy_expired`) |
 | **Self-verify**, `localPolicy` | On your next `get()` of that policy (you control how fresh it is) |

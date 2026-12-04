@@ -156,6 +156,24 @@ function tokenlock_early_could_hit($raw, $patterns)
     return false;
 }
 
+/**
+ * 0.6.3: the built-in exclusions (lockout safety): the TOKENLOCK folder and the exact sign-in page. The folder is the one
+ * the sign-in page lives in when that folder is named "tokenlock" (the default /tokenlock/signin.php gives /tokenlock/*),
+ * otherwise /tokenlock (where signin.js, session.php and sign-out are served). 0.6.2 used dirname(sign_in_page) . '/*',
+ * so a root-level page such as '/signin' gave '/*' and the early block let every path through. An unusable sign_in_page
+ * falls back to the default.
+ */
+function tokenlock_early_own_paths($signIn)
+{
+    $page = tokenlock_literal_sign_in_page($signIn);
+    if ($page === null) {
+        $page = '/tokenlock/signin.php';
+    }
+    $dir = rtrim(str_replace('\\', '/', dirname($page)), '/');
+    $folder = strtolower(substr($dir, -10)) === '/tokenlock' ? $dir : '/tokenlock';
+    return array($folder . '/*', $page);
+}
+
 function tokenlock_early_off()
 {
     $v = tokenlock_env('TOKENLOCK_EARLY');
@@ -196,8 +214,7 @@ function tokenlock_early($early = null)
         // folder and a valid exclude_paths list (lockout safety). Kill switch: tokenlock/early.off or TOKENLOCK_EARLY=off.
         error_log('[TOKENLOCK early] configuration error, requests refused: ' . $why);
         $path0 = tokenlock_canonical_path(tokenlock_request_path());
-        $signin0 = parse_url(is_string($cfg['sign_in_page'] ?? null) ? $cfg['sign_in_page'] : '/tokenlock/signin.php', PHP_URL_PATH);
-        $safe = array(rtrim(str_replace('\\', '/', dirname($signin0 ? $signin0 : '/tokenlock/signin.php')), '/') . '/*');
+        $safe = tokenlock_early_own_paths(isset($cfg['sign_in_page']) ? $cfg['sign_in_page'] : null);
         if (is_array($given) && isset($given['exclude_paths']) && tokenlock_str_list_ok($given['exclude_paths'])) {
             $safe = array_merge($safe, (array) $given['exclude_paths']);
         }
@@ -232,8 +249,7 @@ function tokenlock_early($early = null)
         return 'skip';
     }
     // Built-in exclusions: our own sign-in/session/sign-out pages.
-    $signin = parse_url((string) $cfg['sign_in_page'], PHP_URL_PATH);
-    $own = array(rtrim(str_replace('\\', '/', dirname($signin ? $signin : '/tokenlock/signin.php')), '/') . '/*');
+    $own = tokenlock_early_own_paths($cfg['sign_in_page']);
     foreach (array_merge($own, (array) $e['exclude_paths']) as $p) {
         if (tokenlock_path_matches($p, $path)) {
             return 'skip';

@@ -5,7 +5,7 @@
  */
 export const DEFAULT_API = 'https://tokenlock.ai';
 export const DEFAULT_COOKIE = 'tokenlock_pass';
-export const VERSION = '0.6.2';
+export const VERSION = '0.6.3';
 
 export interface PassInfo {
   /** True only if the pass is real, unexpired, issued for your site and holds a token your site accepts. */
@@ -107,7 +107,12 @@ export interface ClientOptions {
    * `strict: true` is accepted for older configs; `strict: false` (loose mode) was removed and is a config error.
    */
   strict?: true;
-  /** Cache good answers in memory (default true). In strict mode, answers for registered keys are never cached. */
+  /**
+   * Cache good Token only answers in memory (default true), for no longer than the API's `cache_max_s` and never past the
+   * pass expiry. An answer without a usable `cache_max_s` is not cached (0.6.3), and Approved Wallets answers (with an
+   * `access` object) are never cached. `cache: false` asks the API on every check: use it on every instance when a revoked
+   * pass must stop working on the very next request.
+   */
   cache?: boolean;
 }
 
@@ -353,13 +358,17 @@ function strictCheck(info: PassInfo, res: Resource | null): PassInfo {
   } else if (echoes.some((e) => !isObj(e) || e.path != null || e.method != null || e.environment != null)) return deny('conflicting_answer'); // an identity answer must not name a resource
   return info;
 }
-// Small in-memory cache of good verifications: at most 60 s (or the server's cache_max_s), never past the pass expiry.
+// Small in-memory cache of good Token only verifications: for the server's cache_max_s (at most 60 s), never past the pass
+// expiry. 0.6.3: an answer without a usable cache_max_s (missing, not a finite number, or negative) is not cached at all;
+// 0.6.2 kept it for 60 s, so a revocation could wait that long. cache_max_s: 0 is not cached either.
 // Entries are indexed by pass so clearCache(pass) drops every resource-specific answer for it.
 const cache = new Map<string, { until: number; key: string; info: PassInfo; pass: string }>();
 const byPass = new Map<string, Set<string>>();
 function remember(ck: string, pass: string, key: string, info: PassInfo) {
   const exp = Date.parse(info.expires_at || '') || 0;
-  const maxS = typeof info.cache_max_s === 'number' && info.cache_max_s >= 0 ? Math.min(60, info.cache_max_s) : 60;
+  const hint = info.cache_max_s;
+  if (typeof hint !== 'number' || !Number.isFinite(hint) || hint <= 0) return; // 0.6.3: no usable hint → not cached
+  const maxS = Math.min(60, hint);
   const until = Math.min(Date.now() + maxS * 1000, exp);
   if (until <= Date.now()) return;
   if (cache.size > 500) { const old = cache.keys().next().value as string; const e = cache.get(old); cache.delete(old); if (e) byPass.get(e.pass)?.delete(old); }
@@ -485,16 +494,34 @@ export function wantsSecure(url: string): boolean {
 
 // ---------------------------------------------------------------- path matching
 export type Matcher = string | RegExp | ((path: string) => boolean);
+/** 0.6.3: 'g' or 'y' when a RegExp matcher would keep state between tests (refused), else null. Not exported. */
+function statefulRegExpFlag(m: unknown): 'g' | 'y' | null {
+  if (!(m instanceof RegExp)) return null;
+  const f = String(m.flags);
+  return f.includes('g') ? 'g' : f.includes('y') ? 'y' : null;
+}
+function statefulRegExpMessage(where: string, m: RegExp, flag: 'g' | 'y') {
+  return `${where}: the RegExp ${String(m)} uses the ${flag === 'g' ? 'global (g)' : 'sticky (y)'} flag, which remembers where its last match ended, so a protected path could go unmatched on a later request. Remove the ${flag} flag (other flags such as i, m, u and s are fine), or use a string pattern such as '/members/:path*' or a function.`;
+}
 /**
  * Next-style patterns: '/members', '/members/:path*', '/docs/:slug', '/admin/*'. Also RegExp or a function.
  * Paths are matched in canonical form (see canonicalPath) and case-insensitively unless { caseSensitive: true }.
  * RegExp and function matchers get the canonical path (lower-cased unless caseSensitive).
+ * 0.6.3: a RegExp with the global (g) or sticky (y) flag is refused (bad_config). Such a RegExp remembers where its last
+ * match ended (lastIndex), so testing the same protected path twice could answer "not protected" the second time.
  */
 export function createMatcher(protect: Matcher | Matcher[], o: { caseSensitive?: boolean } = {}): (path: string) => boolean {
   const flags = o.caseSensitive ? '' : 'i';
   const list = (Array.isArray(protect) ? protect : [protect]).map((m) => {
     if (typeof m === 'function') return m;
-    if (m instanceof RegExp) return (p: string) => m.test(p);
+    if (m instanceof RegExp) {
+      const bad = statefulRegExpFlag(m);
+      if (bad) throw badConfig(statefulRegExpMessage('createMatcher', m, bad));
+      // A private copy (the caller's object can't be changed later, e.g. by RegExp.prototype.compile), with lastIndex reset
+      // before every test as a second guard.
+      const re = new RegExp(m.source, m.flags);
+      return (p: string) => { re.lastIndex = 0; return re.test(p); };
+    }
     const src = String(m).replace(/\/+$/, '') || '/';
     const re = new RegExp('^' + src
       .replace(/[.+?^${}()|[\]\\]/g, '\\$&')

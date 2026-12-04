@@ -8,9 +8,22 @@ This drop-in works on PHP 7.4 or newer (shared hosting and cPanel are fine). It 
 
 Which tokens unlock the site is set in your [TOKENLOCK dashboard](https://tokenlock.ai/dashboard), not in this code.
 
-## Upgrading to 0.6.2 (current)
+## Upgrading to 0.6.3 (current)
 
-Current release: **0.6.2** (SDK and PHP drop-in 0.6.2). Fixes the 0.6.1 sign-in page: `tokenlock/signin.js` did not parse,
+Current release: **0.6.3** (SDK and PHP drop-in 0.6.3). Upload the whole `tokenlock/` folder, keeping your `config.php`.
+
+- **`'sign_in_page'` must be one literal path**, such as the default `'/tokenlock/signin.php'` or `'/signin'`: no
+  wildcards, `:params`, query, fragment, host, percent-escapes or trailing slash (`bad_config` otherwise). The early
+  block's built-in exclusion is now the TOKENLOCK folder and that exact page. In 0.6.2 it was the sign-in page's folder,
+  so a page at the site root (`'/signin'`) excluded `/*` and the early block let every path through.
+- **Token only answers are cached on disk only as long as the API says** (`cache_max_s`, never past the pass expiry,
+  never more than 60 s). An answer without a usable `cache_max_s` is not cached; 0.6.2 kept it for 60 s. Approved Wallets
+  answers are never cached. For a Token only site that needs a revoked pass to stop working on the very next request,
+  set `'cache' => false` in `config.php` from the start.
+
+## Upgrading to 0.6.2
+
+SDK and PHP drop-in 0.6.2. Fixes the 0.6.1 sign-in page: `tokenlock/signin.js` did not parse,
 so **Sign in** did nothing. Upload `tokenlock/signin.js`, `tokenlock/signin-ui.php` and `tokenlock/tokenlock.php` (or the
 whole `tokenlock/` folder, keeping your `config.php`). The page now loads `signin.js?v=0.6.2`, so browsers and caches fetch
 the fixed file. Nothing else changes: same copy, same modes, same checks.
@@ -184,7 +197,9 @@ setting that turns this off. Each of these denies:
 Remaining limits (not configuration switches): on hosted registered-keys sites, a pass younger than
 2 × `recheck_holdings_s` keeps working during a holdings-source outage unless `require_fresh_holdings` is on (the route
 policy is still enforced). `'early' => array('admin_ips' => …)` is an explicit IP allowlist that skips the pass check.
-Identity answers on token-only sites are cached on disk up to 60 s unless `'cache' => false`. Copies you installed
+Identity answers on Token only sites are reused from disk for at most the API's `cache_max_s` (never past the pass
+expiry, never more than 60 s); an answer without a usable `cache_max_s` is not cached, and `'cache' => false` asks the
+API every time. Copies you installed
 earlier keep their old behavior until you replace the files.
 
 ## What you upload
@@ -331,7 +346,7 @@ $info = tokenlock_verify_pass($pass, array('path' => '/api/partner/prices', 'met
 - **What our tests don't show:** the tests (unit, PHP built-in server, and the SDK's app-level integration matrix) run against a local copy of the API. They don't establish the security of the hosted service or isolation between tenants; an independent security review is on the roadmap.
 - **Strict mode** (always on since 0.4.2): an answer counts only if complete, unambiguous and `allowed === true` for exactly this page's path, method and environment (echoed by the API). `'strict' => false`, `'fail_open'` and `'check_resource'` were removed and are configuration errors (`TokenlockException`, `bad_config`; locked pages answer 500). When the API can't answer, locked pages are denied (503).
 - **API mode:** `Accept: application/json`, or a path under `'api_paths' => array('/api')`, gets JSON for every denial: 401 (no/invalid/expired pass), 403 (signed in but not allowed), 400 (bad path), 503 (unavailable). Body `{ error, code, reason, correlation_id }`.
-- **Cache:** `'cache' => false` asks the API on every request. `tokenlock_clear_cache($pass)` removes every cached answer for that pass (all pages).
+- **Cache:** `'cache' => false` asks the API on every request, for `tokenlock_require()`, the early block and every other check (set it from the start, on every server, when a revoked pass must stop working on the very next request). With the cache on, a Token only answer is reused for at most the API's `cache_max_s`, and an answer without one is not cached. `tokenlock_clear_cache($pass)` removes every cached answer for that pass (all pages).
 
 ### Revocation window
 
@@ -339,7 +354,7 @@ $info = tokenlock_verify_pass($pass, array('path' => '/api/partner/prices', 'met
 | --- | --- |
 | 0.2.1 or later (strict), registered keys | 0: never cached |
 | 0.2.0 | up to 5 s (`cache_max_s`) |
-| Token-only sites | Holdings checked at sign-in; a pass stays good until it expires (cached up to 60 s) |
+| Token only sites | Holdings checked at sign-in; a pass stays good until it expires or the site revokes it on the hosted API. A good answer is reused for at most the API's `cache_max_s` (the hosted API sends at most 5 s once a site has revoked a pass); an answer without one is not cached. `'cache' => false`: the very next request asks the API |
 
 ## Early block (0.3.0, preview)
 
@@ -369,7 +384,8 @@ Settings go in `config.php`:
 ```
 
 - **Order:** CLI → kill switch → bad path (400, protected paths only) → the TOKENLOCK folder and `exclude_paths` → `admin_ips` → `deny_ips` → `public` → `protect`.
-- **You can't lock yourself out.** The sign-in, session and sign-out pages are always reachable, and `exclude_paths`
+- **You can't lock yourself out.** The sign-in, session and sign-out pages are always reachable (0.6.3: the built-in
+  exclusion is the TOKENLOCK folder, `/tokenlock/*`, and the exact `'sign_in_page'`; nothing wider), and `exclude_paths`
   and `admin_ips` win over every other rule. To turn the early block off without editing code, upload an empty file named
   `tokenlock/early.off` (for example over FTP), or set `TOKENLOCK_EARLY=off`.
 - **Outages and mistakes** always fail closed: an outage answers 503 on protected paths. A broken configuration (missing

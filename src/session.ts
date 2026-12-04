@@ -41,7 +41,10 @@ import { ENVIRONMENT_RE, createMatcher, canonicalPath, checkClientOptions, isApi
 export interface GuardOptions extends SessionOptions {
   /** Paths to lock: '/members/:path*', '/admin', RegExp or a function. Matched in canonical form, case-insensitive. */
   protect: Matcher | Matcher[];
-  /** Your public sign-in page, e.g. '/signin'. */
+  /**
+   * Your public sign-in page: one literal path such as '/signin' (0.6.3: no wildcards, ':params', query, fragment or
+   * host). Only that exact page (in canonical form) is left open, even if `protect` covers it.
+   */
   signInPage: string;
   /** Paths that are never locked (besides signInPage). */
   publicPaths?: Matcher | Matcher[];
@@ -72,6 +75,17 @@ export type GuardDecision =
 const GUARD_KEYS = ['protect', 'signInPage', 'publicPaths', 'environment', 'tokenOnly', 'caseSensitive', 'apiPaths', 'cookieName', 'cookiePath', 'maxAgeSeconds', 'afterSignOut',
   'secretKey', 'siteKey', 'apiBase', 'fetch', 'timeoutMs', 'strict', 'cache'];
 // 0.4.3: a string pattern must be a path ('/api/:path*', '/members', or '*'); 'api/*' matched nothing and silently left paths unprotected.
+// 0.6.3: a RegExp with the g or y flag keeps lastIndex between tests and is refused below (statefulFlag).
+const statefulFlag = (m: unknown) => (m instanceof RegExp ? (m.flags.includes('g') ? 'g' : m.flags.includes('y') ? 'y' : null) : null);
+/**
+ * 0.6.3: signInPage must be one literal canonical path: starts with '/', not '//', no '*', ':', '?', '#', '%', '\\' or
+ * whitespace, and canonicalPath() leaves it unchanged (no trailing slash, '//' or dot segments). 0.6.2 compiled it as a
+ * route pattern and exempted it before `protect`, so '/members/:path*' or '*' opened a protected section.
+ */
+function literalSignInPage(v: unknown): string | null {
+  if (typeof v !== 'string' || !v.startsWith('/') || v.startsWith('//') || /[*:?#%\\\s]/.test(v)) return null;
+  return canonicalPath(v) === v ? v : null;
+}
 const isMatcher = (m: unknown) => (typeof m === 'string' && (m === '*' || m.startsWith('/'))) || m instanceof RegExp || typeof m === 'function';
 /**
  * Config-time validation for the middleware (0.4.2). Throws TokenlockError code 'bad_config' for: removed options
@@ -86,12 +100,14 @@ export function validateGuardOptions(opts: Record<string, any>, adapter: string,
   const list = (v: unknown, name: string, required: boolean) => {
     if (v === undefined && !required) return;
     const a = Array.isArray(v) ? v : [v];
+    for (const m of a) { const f = statefulFlag(m); if (f) throw badConfig(`${adapter}: ${name} contains the RegExp ${String(m)} with the ${f === 'g' ? 'global (g)' : 'sticky (y)'} flag, which remembers where its last match ended, so a protected path could go unmatched on a later request. Remove the ${f} flag (other flags such as i, m, u and s are fine), or use a string pattern such as '/members/:path*' or a function.`); }
     if ((required && !a.length) || !a.every(isMatcher)) throw badConfig(`${adapter}: ${name} must be a path pattern starting with '/' (or '*'), a RegExp or a function, or a non-empty list of them.`);
   };
   list(opts.protect, 'protect', true);
   list(opts.publicPaths, 'publicPaths', false);
   list(opts.apiPaths, 'apiPaths', false);
   if (typeof opts.signInPage !== 'string' || !opts.signInPage.trim()) throw badConfig(`${adapter}: signInPage must be your sign-in page path, e.g. '/signin'.`);
+  if (literalSignInPage(opts.signInPage) === null) throw badConfig(`${adapter}: signInPage must be one literal path such as '/signin': it must start with '/' and have no wildcards ('*'), ':params', query ('?'), fragment ('#'), percent-escapes, host or trailing slash. Only that exact page is left open; lock or open other paths with protect and publicPaths.`);
   for (const k of ['tokenOnly', 'caseSensitive']) if (opts[k] !== undefined && typeof opts[k] !== 'boolean') throw badConfig(`${adapter}: ${k} must be true or false.`);
   for (const k of ['environment', 'cookieName', 'cookiePath', 'afterSignOut', ...extraKeys.filter((x) => x !== 'maxAgeSeconds')]) if (opts[k] !== undefined && typeof opts[k] !== 'string') throw badConfig(`${adapter}: ${k} must be a string.`);
   if (opts.environment !== undefined && !ENVIRONMENT_RE.test(opts.environment)) throw badConfig(`${adapter}: environment must be 1–30 letters, digits, '_', '.' or '-' (no spaces, not empty).`);
@@ -106,7 +122,9 @@ export function createGuard(opts: GuardOptions, adapter = 'tokenlock', extraKeys
   const cs = { caseSensitive: !!opts.caseSensitive };
   const isLocked = createMatcher(opts.protect, cs);
   const isPublic = opts.publicPaths ? createMatcher(opts.publicPaths, cs) : () => false;
-  const isSignIn = createMatcher(opts.signInPage, cs);
+  // 0.6.3: exact canonical comparison (same case rule as protect), never a pattern. Was: createMatcher(opts.signInPage, cs).
+  const signIn = cs.caseSensitive ? opts.signInPage : opts.signInPage.toLowerCase();
+  const isSignIn = (p: string) => (cs.caseSensitive ? p : p.toLowerCase()) === signIn;
   const isApiPath = opts.apiPaths ? createMatcher(opts.apiPaths, cs) : undefined;
   const name = opts.cookieName || DEFAULT_COOKIE;
   const client = new TokenlockClient({ secretKey: opts.secretKey, siteKey: opts.siteKey, apiBase: opts.apiBase, fetch: opts.fetch, timeoutMs: opts.timeoutMs, cache: opts.cache });

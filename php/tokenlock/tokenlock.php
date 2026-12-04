@@ -19,7 +19,7 @@
 if (defined('TOKENLOCK_PHP')) {
     return;
 }
-define('TOKENLOCK_PHP', '0.6.2');
+define('TOKENLOCK_PHP', '0.6.3');
 
 class TokenlockException extends Exception
 {
@@ -85,7 +85,8 @@ function tokenlock_defaults()
         // for exactly this request. null or true are accepted; false (loose mode) is a configuration error.
         // 0.4.2 removed 'fail_open' and 'check_resource': setting either (any value) is a configuration error.
         'strict' => null,
-        // Cache good answers on disk. In strict mode, registered-key answers are never cached.
+        // Cache good Token only answers on disk for at most the API's cache_max_s (0.6.3: never without one). Approved
+        // Wallets answers are never cached. false = ask the API on every request.
         'cache' => true,
         // Path prefixes that always get JSON 401/403 (API mode). Accept: application/json also does.
         'api_paths' => array(),
@@ -464,11 +465,14 @@ function tokenlock_cache_put($pass, $secret, $info)
             $exp = 0;
         }
     }
-    // Registered keys: the server says how long the answer may be reused (cache_max_s, 5 s) so revocation is fast.
-    $maxS = 60;
-    if (isset($info['cache_max_s']) && is_numeric($info['cache_max_s'])) {
-        $maxS = max(0, min(60, (int) $info['cache_max_s']));
+    // Token only answers are kept for the server's cache_max_s (at most 60 s), never past the pass expiry. 0.6.3: an
+    // answer without a usable cache_max_s (missing, not a number, not finite, or not above 0) is not cached at all; 0.6.2
+    // kept it for 60 s, so a revocation could wait that long. Approved Wallets answers never reach this function.
+    $hint = isset($info['cache_max_s']) ? $info['cache_max_s'] : null;
+    if (!(is_int($hint) || is_float($hint)) || !is_finite((float) $hint) || $hint <= 0) {
+        return;
     }
+    $maxS = (int) min(60, floor($hint));
     if ($maxS <= 0) {
         return;
     }
@@ -711,6 +715,19 @@ function tokenlock_canonical_path($raw)
         }
     }
     return '/' . implode('/', $out);
+}
+
+/**
+ * 0.6.3: the sign-in page must be one literal canonical path (same rule as the Node SDK's signInPage): starts with '/',
+ * not '//', no '*', ':', '?', '#', '%', backslash or whitespace, and tokenlock_canonical_path() leaves it unchanged.
+ * Returns the path, or null when it is not such a path.
+ */
+function tokenlock_literal_sign_in_page($v)
+{
+    if (!is_string($v) || $v === '' || $v[0] !== '/' || substr($v, 0, 2) === '//' || preg_match('/[*:?#%\\\\\s]/', $v)) {
+        return null;
+    }
+    return tokenlock_canonical_path($v) === $v ? $v : null;
 }
 
 /** The one form used for the resource sent to the API, the cache key and the answer check: canonical, lowercased. */
@@ -1012,6 +1029,9 @@ function tokenlock_config_problem($cfg = null)
         if (isset($cfg[$k]) && !is_string($cfg[$k])) {
             return "'$k' must be a string.";
         }
+    }
+    if (isset($cfg['sign_in_page']) && tokenlock_literal_sign_in_page($cfg['sign_in_page']) === null) {
+        return "'sign_in_page' must be one literal path such as '/tokenlock/signin.php': it must start with '/' and have no wildcards ('*'), ':params', query ('?'), fragment ('#'), percent-escapes, host or trailing slash.";
     }
     if (isset($cfg['environment']) && is_string($cfg['environment']) && $cfg['environment'] !== '' && !preg_match('/^[A-Za-z0-9][A-Za-z0-9_.-]{0,29}$/D', $cfg['environment'])) {
         return "'environment' must be 1-30 letters, digits, '_', '.' or '-' (no spaces), or '' for none.";

@@ -1,0 +1,324 @@
+{
+  "base": "aa70d11eeb2e2f551cecd45c8eb8c47b38bf66b7",
+  "files": {
+    "CHANGELOG.md": [
+      {
+        "old": "",
+        "new": "\n## 0.6.3 (safer matchers, a literal sign-in page, no cache without a hint; SDK and PHP drop-in 0.6.3)\n\n- **Refused: a `RegExp` matcher with the `g` or `y` flag.** `protect`, `publicPaths`, `apiPaths` and `createMatcher()`\n  throw `bad_config` for a global or sticky expression. Such an expression keeps `lastIndex` between tests, so a\n  protected path could go unmatched on a later request and be let through unchecked. Other flags are fine. Accepted\n  expressions are copied and `lastIndex` is reset before each test.\n- **`signInPage` (PHP: `'sign_in_page'`) must be one literal path.** It must start with `/` and have no wildcards,\n  `:params`, query, fragment, host, percent-escapes or trailing slash; anything else is `bad_config` at startup. The\n  middleware leaves only that exact page open (canonical form, same case rule as `protect`), checked by comparison, not\n  as a pattern. 0.6.2 compiled it as a pattern before checking `protect`, so `'/members/:path*'` or `'*'` could open a\n  protected section.\n- **PHP early block:** the built-in exclusion is the TOKENLOCK folder and the exact sign-in page. 0.6.2 used the sign-in\n  page's folder plus `/*`, so `'sign_in_page' => '/signin'` excluded `/*` and the early block let every path through.\n- **Token only verification cache (Node and PHP):** a good Token only answer is reused for at most the API's\n  `cache_max_s` (never past the pass expiry, never more than 60 s). An answer without a usable `cache_max_s` (missing,\n  not a finite number, or not above 0) is not cached; 0.6.2 kept it for 60 s. Approved Wallets answers are never cached,\n  as before. `cache: false` / `'cache' => false` is the documented way to ask the API on every request.\n- **New tests:** `test/sdk-063-review-fixes.test.mjs` and `php/test/sdk-063-review-fixes.php`. Existing cache and\n  version assertions were updated to the new rules (each keeps the old line as a comment).\n- Versions 0.6.3: `package.json`, `package-lock.json` (top-level), `src/core.ts` `VERSION`, `TOKENLOCK_PHP`, the\n  Cloudflare Worker example `VERSION`, `signin.js` (`TokenlockSignIn.version`, and `signin.js?v=` through\n  `TOKENLOCK_PHP`), the PHP file banners.\n"
+      }
+    ],
+    "README.md": [
+      {
+        "old": "## 0.6.2: PHP drop-in sign-in fix\n\nCurrent release: **0.6.2** (SDK and PHP drop-in 0.6.2). In 0.6.1, `php/tokenlock/signin.js` did not parse (a regular\n",
+        "new": "## 0.6.3: safer matchers, a literal sign-in page, and no cache without a hint\n\nCurrent release: **0.6.3** (SDK and PHP drop-in 0.6.3). Three fixes, the same in Node and PHP:\n\n- **A `RegExp` in `protect`, `publicPaths` or `apiPaths` with the `g` (global) or `y` (sticky) flag is refused at\n  startup (`bad_config`).** Such an expression remembers where its last match ended, so the same protected path could go\n  unmatched on a later request and be let through unchecked. Drop the flag (`i`, `m`, `u` and `s` are fine), or use a\n  string pattern such as `'/members/:path*'` or a function.\n- **`signInPage` must be one literal path, such as `'/signin'`** (PHP: `'sign_in_page'`). Wildcards, `:params`, a query,\n  a fragment, a host, percent-escapes or a trailing slash are refused at startup (`bad_config`). Only that exact page is\n  left open, even when `protect` covers it: `/signin` opens, `/signin/child`, `/signin-x` and the rest of `protect` stay\n  locked. 0.6.2 treated the setting as a pattern, so `'/members/:path*'` or `'*'` could open a protected section. In the\n  PHP early block, the built-in exclusion is now the TOKENLOCK folder and the exact sign-in page; a sign-in page at the\n  site root (`'/signin'`) no longer turns into `/*`.\n- **Token only answers are cached only as long as the API says.** The SDK reuses a good Token only answer for at most the\n  API's `cache_max_s` (never past the pass expiry, never more than 60 s). An answer without a usable `cache_max_s` is not\n  cached; 0.6.2 kept it for 60 s. Approved Wallets answers are never cached, as before. For a Token only site that needs a\n  revoked pass to stop working on the very next request, set `cache: false` (PHP: `'cache' => false`) on every instance\n  from the start.\n\nUpgrading: if your `signInPage` or a matcher is refused, the error says what to change. PHP drop-in users: upload the\nwhole `tokenlock/` folder, keeping your `config.php`. See the [CHANGELOG](./CHANGELOG.md).\n\n## 0.6.2: PHP drop-in sign-in fix\n\nSDK and PHP drop-in 0.6.2. In 0.6.1, `php/tokenlock/signin.js` did not parse (a regular\n"
+      },
+      {
+        "old": "instance to be seen by the hosted API. Identity answers on token-only sites are cached up to 60 s unless `cache: false`.\n",
+        "new": "instance to be seen by the hosted API. Identity answers on Token only sites are reused for at most the API's\n`cache_max_s` (never past the pass expiry, never more than 60 s); an answer without a usable `cache_max_s` is not\ncached, and `cache: false` asks the API every time.\n"
+      },
+      {
+        "old": "| `protect` | (required) | `'/members/:path*'`, `'/admin'`, a `RegExp`, or `(path) => boolean` |\n| `signInPage` | (required) | Visitors without a valid pass go here with `?next=<path>` |\n",
+        "new": "| `protect` | (required) | `'/members/:path*'`, `'/admin'`, a `RegExp` (not `g` or `y`), or `(path) => boolean` |\n| `signInPage` | (required) | One literal path such as `'/signin'`. Visitors without a valid pass go here with `?next=<path>`. Only this exact page is left open, even if `protect` covers it |\n"
+      },
+      {
+        "old": "",
+        "new": "| `cache` | `true` | Token only answers are reused for at most the API's `cache_max_s`; an answer without one is not cached. `false` asks the API on every request (set it on every instance when a revoked pass must stop on the very next request). Approved Wallets answers are never cached |\n"
+      },
+      {
+        "old": "| **Hosted verification**, token-only sites (no registered keys) | No keys to revoke (access controls are off). An existing pass stays good until it expires; good answers are cached in the SDK up to 60 s unless `cache: false` |\n",
+        "new": "| **Hosted verification**, Token only sites (no Approved Wallets) | No keys to revoke (access controls are off). An existing pass stays good until it expires or the site revokes it on the hosted API. A good answer is reused for at most the API's `cache_max_s` (the hosted API sends at most 5 s once a site has revoked a pass); an answer without a usable `cache_max_s` is not cached. For revocation on the very next request, set `cache: false` on every instance |\n"
+      }
+    ],
+    "examples/cloudflare-worker/worker.js": [
+      {
+        "old": "const VERSION = '0.6.2';\n",
+        "new": "const VERSION = '0.6.3';\n"
+      }
+    ],
+    "package-lock.json": [
+      {
+        "old": "  \"name\": \"@tokenlock/sdk\",\n  \"version\": \"0.6.2\",\n",
+        "new": "  \"name\": \"@tokenlock/sdk\",\n  \"version\": \"0.6.3\",\n"
+      },
+      {
+        "old": "      \"version\": \"0.6.2\",\n",
+        "new": "      \"version\": \"0.6.3\",\n"
+      }
+    ],
+    "package.json": [
+      {
+        "old": "  \"version\": \"0.6.2\",\n",
+        "new": "  \"version\": \"0.6.3\",\n"
+      },
+      {
+        "old": "    \"test\": \"node --test test/unit.test.mjs test/security.test.mjs test/review2.test.mjs test/self-verify.test.mjs test/self-verify-enterprise.test.mjs test/review3.test.mjs test/authz-matrix.test.mjs test/hardening-042.test.mjs test/correction-043.test.mjs test/correction-044.test.mjs test/correction-045.test.mjs test/authz-contract.test.mjs test/identity-selector-045.test.mjs test/fuzz-exports.test.mjs test/fuzz-identity-045.test.mjs test/widening-045.test.mjs test/rc5-045.test.mjs test/rc6-045.test.mjs test/next-real-app.test.mjs test/next-data-routes.test.mjs test/default-origin-051.test.mjs test/wallet-sig-vectors.test.mjs test/self-verify-approved-wallets-060.test.mjs test/shipped-js-ascii.test.mjs\",\n",
+        "new": "    \"test\": \"node --test test/unit.test.mjs test/security.test.mjs test/review2.test.mjs test/self-verify.test.mjs test/self-verify-enterprise.test.mjs test/review3.test.mjs test/authz-matrix.test.mjs test/hardening-042.test.mjs test/correction-043.test.mjs test/correction-044.test.mjs test/correction-045.test.mjs test/authz-contract.test.mjs test/identity-selector-045.test.mjs test/fuzz-exports.test.mjs test/fuzz-identity-045.test.mjs test/widening-045.test.mjs test/rc5-045.test.mjs test/rc6-045.test.mjs test/next-real-app.test.mjs test/next-data-routes.test.mjs test/default-origin-051.test.mjs test/wallet-sig-vectors.test.mjs test/self-verify-approved-wallets-060.test.mjs test/shipped-js-ascii.test.mjs test/sdk-063-review-fixes.test.mjs\",\n"
+      }
+    ],
+    "php/README.md": [
+      {
+        "old": "## Upgrading to 0.6.2 (current)\n\nCurrent release: **0.6.2** (SDK and PHP drop-in 0.6.2). Fixes the 0.6.1 sign-in page: `tokenlock/signin.js` did not parse,\n",
+        "new": "## Upgrading to 0.6.3 (current)\n\nCurrent release: **0.6.3** (SDK and PHP drop-in 0.6.3). Upload the whole `tokenlock/` folder, keeping your `config.php`.\n\n- **`'sign_in_page'` must be one literal path**, such as the default `'/tokenlock/signin.php'` or `'/signin'`: no\n  wildcards, `:params`, query, fragment, host, percent-escapes or trailing slash (`bad_config` otherwise). The early\n  block's built-in exclusion is now the TOKENLOCK folder and that exact page. In 0.6.2 it was the sign-in page's folder,\n  so a page at the site root (`'/signin'`) excluded `/*` and the early block let every path through.\n- **Token only answers are cached on disk only as long as the API says** (`cache_max_s`, never past the pass expiry,\n  never more than 60 s). An answer without a usable `cache_max_s` is not cached; 0.6.2 kept it for 60 s. Approved Wallets\n  answers are never cached. For a Token only site that needs a revoked pass to stop working on the very next request,\n  set `'cache' => false` in `config.php` from the start.\n\n## Upgrading to 0.6.2\n\nSDK and PHP drop-in 0.6.2. Fixes the 0.6.1 sign-in page: `tokenlock/signin.js` did not parse,\n"
+      },
+      {
+        "old": "Identity answers on token-only sites are cached on disk up to 60 s unless `'cache' => false`. Copies you installed\n",
+        "new": "Identity answers on Token only sites are reused from disk for at most the API's `cache_max_s` (never past the pass\nexpiry, never more than 60 s); an answer without a usable `cache_max_s` is not cached, and `'cache' => false` asks the\nAPI every time. Copies you installed\n"
+      },
+      {
+        "old": "- **Cache:** `'cache' => false` asks the API on every request. `tokenlock_clear_cache($pass)` removes every cached answer for that pass (all pages).\n",
+        "new": "- **Cache:** `'cache' => false` asks the API on every request, for `tokenlock_require()`, the early block and every other check (set it from the start, on every server, when a revoked pass must stop working on the very next request). With the cache on, a Token only answer is reused for at most the API's `cache_max_s`, and an answer without one is not cached. `tokenlock_clear_cache($pass)` removes every cached answer for that pass (all pages).\n"
+      },
+      {
+        "old": "| Token-only sites | Holdings checked at sign-in; a pass stays good until it expires (cached up to 60 s) |\n",
+        "new": "| Token only sites | Holdings checked at sign-in; a pass stays good until it expires or the site revokes it on the hosted API. A good answer is reused for at most the API's `cache_max_s` (the hosted API sends at most 5 s once a site has revoked a pass); an answer without one is not cached. `'cache' => false`: the very next request asks the API |\n"
+      },
+      {
+        "old": "- **You can't lock yourself out.** The sign-in, session and sign-out pages are always reachable, and `exclude_paths`\n",
+        "new": "- **You can't lock yourself out.** The sign-in, session and sign-out pages are always reachable (0.6.3: the built-in\n  exclusion is the TOKENLOCK folder, `/tokenlock/*`, and the exact `'sign_in_page'`; nothing wider), and `exclude_paths`\n"
+      }
+    ],
+    "php/test/dropin-ui-061.mjs": [
+      {
+        "old": "    assert.match(h, /<script src=\"\\/tokenlock\\/signin\\.js\\?v=0\\.6\\.2\" data-tokenlock-signin data-mode=\"token\" data-fallback=\"\\/holders\\/\" data-site-key=\"pk_b{43}\" data-api=\"http:\\/\\/127\\.0\\.0\\.1:\\d+\"><\\/script>/);\n",
+        "new": "    // 0.6.3 retarget (version only). Was: ?v=0\\.6\\.2\n    assert.match(h, /<script src=\"\\/tokenlock\\/signin\\.js\\?v=0\\.6\\.3\" data-tokenlock-signin data-mode=\"token\" data-fallback=\"\\/holders\\/\" data-site-key=\"pk_b{43}\" data-api=\"http:\\/\\/127\\.0\\.0\\.1:\\d+\"><\\/script>/);\n"
+      },
+      {
+        "old": "    const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.2');\n",
+        "new": "    const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.3'); // 0.6.3 retarget. Was: ?v=0.6.2\n"
+      }
+    ],
+    "php/test/dropin-ui-061.php": [
+      {
+        "old": "    ok(preg_match('#<script src=\"/tokenlock/signin\\.js\\?v=0\\.6\\.2\" data-tokenlock-signin data-mode=\"' . $mode . '\" data-fallback=\"/holders/\"#', $html) === 1, \"$mode: includes the local signin.js with the server's mode\");\n",
+        "new": "    // 0.6.3 retarget (version only). Was: ?v=0\\.6\\.2\n    ok(preg_match('#<script src=\"/tokenlock/signin\\.js\\?v=0\\.6\\.3\" data-tokenlock-signin data-mode=\"' . $mode . '\" data-fallback=\"/holders/\"#', $html) === 1, \"$mode: includes the local signin.js with the server's mode\");\n"
+      }
+    ],
+    "php/test/signin-js-dom-062.mjs": [
+      {
+        "old": "    '<script src=\"/tokenlock/signin.js?v=0.6.2\" data-tokenlock-signin data-mode=\"' + mode + '\" data-fallback=\"/holders/\"' + extra + '></script></body></html>';\n",
+        "new": "    '<script src=\"/tokenlock/signin.js?v=0.6.3\" data-tokenlock-signin data-mode=\"' + mode + '\" data-fallback=\"/holders/\"' + extra + '></script></body></html>';\n"
+      },
+      {
+        "old": "  ok(typeof p.w.TokenlockSignIn === 'object' && p.w.TokenlockSignIn.version === '0.6.2' && p.w.TokenlockSignIn.mode === mode, `${mode}: the script ran (TokenlockSignIn ${p.w.TokenlockSignIn && p.w.TokenlockSignIn.version})`);\n",
+        "new": "  // 0.6.3 retarget (version only; was '0.6.2' here and in ?v= above).\n  ok(typeof p.w.TokenlockSignIn === 'object' && p.w.TokenlockSignIn.version === '0.6.3' && p.w.TokenlockSignIn.mode === mode, `${mode}: the script ran (TokenlockSignIn ${p.w.TokenlockSignIn && p.w.TokenlockSignIn.version})`);\n"
+      }
+    ],
+    "php/test/unit.php": [
+      {
+        "old": "$handler = function ($method, $url, $headers, $body) use (&$calls, $SK, $GOOD, $future) {\n",
+        "new": "$hint = null; // 0.6.3: when set, GOOD's answer carries cache_max_s => $hint (no hint: the answer is not cached)\n$handler = function ($method, $url, $headers, $body) use (&$calls, $SK, $GOOD, $future, &$hint) {\n"
+      },
+      {
+        "old": "            )));\n",
+        "new": "            ) + ($hint === null ? array() : array('cache_max_s' => $hint))));\n"
+      },
+      {
+        "old": "expect($v2['valid'] === true && count($calls) === $n, 'second check served from cache');\n",
+        "new": "// 0.6.3 retarget: an answer without cache_max_s is no longer cached (0.6.2 kept it 60 s); a hinted answer still is.\n// Was: expect($v2['valid'] === true && count($calls) === $n, 'second check served from cache');\nexpect($v2['valid'] === true && count($calls) === $n + 1, '0.6.3: no cache_max_s → the second check asks the API');\n$hint = 5;\ntokenlock_clear_cache();\ntokenlock_verify_pass($GOOD, array('identity_only' => true));\n$n = count($calls);\n$v2 = tokenlock_verify_pass($GOOD, array('identity_only' => true));\nexpect($v2['valid'] === true && count($calls) === $n, 'second check served from cache (cache_max_s 5)');\n$hint = null;\ntokenlock_clear_cache();\n"
+      },
+      {
+        "old": "eq(TOKENLOCK_PHP, '0.6.2', 'version 0.6.2');\n",
+        "new": "// 0.6.3 retarget. Was: eq(TOKENLOCK_PHP, '0.6.2', 'version 0.6.2');\neq(TOKENLOCK_PHP, '0.6.3', 'version 0.6.3');\n"
+      },
+      {
+        "old": "$shape = function ($b, $r) { return array_merge($b, array('valid' => true)); };\n",
+        "new": "// 0.6.3 retarget: identity answers are cached only with a cache_max_s hint (an answer without one is checked below).\n// Was: $shape = function ($b, $r) { return array_merge($b, array('valid' => true)); };\n$shape = function ($b, $r) { return array_merge($b, array('valid' => true, 'cache_max_s' => 5)); };\n"
+      },
+      {
+        "old": "",
+        "new": "$shape = function ($b, $r) { return array_merge($b, array('valid' => true)); };\ntokenlock_clear_cache();\ntokenlock_verify_pass($ENT, array('identity_only' => true));\ntokenlock_verify_pass($ENT, array('identity_only' => true));\neq(count($acalls), 8, '0.6.3: an identity answer without cache_max_s is asked every time');\n$shape = null;\n"
+      }
+    ],
+    "php/tokenlock/challenge.php": [
+      {
+        "old": " * TOKENLOCK PHP drop-in 0.6.2: a one-time challenge for the local sign-in (Approved wallets, Approved wallets + TOKEN).\n",
+        "new": " * TOKENLOCK PHP drop-in 0.6.3: a one-time challenge for the local sign-in (Approved Wallets, Approved Wallets + TOKEN).\n"
+      }
+    ],
+    "php/tokenlock/config.sample.php": [
+      {
+        "old": "    // 'cache' => true,       // false = check with the API on every request (registered-key answers are never cached)\n",
+        "new": "    // 'cache' => true,       // Token only answers are reused for at most the API's cache_max_s (never without one);\n    //                        // false = ask the API on every request. Approved Wallets answers are never cached.\n"
+      }
+    ],
+    "php/tokenlock/early.php": [
+      {
+        "old": "",
+        "new": "/**\n * 0.6.3: the built-in exclusions (lockout safety): the TOKENLOCK folder and the exact sign-in page. The folder is the one\n * the sign-in page lives in when that folder is named \"tokenlock\" (the default /tokenlock/signin.php gives /tokenlock/*),\n * otherwise /tokenlock (where signin.js, session.php and sign-out are served). 0.6.2 used dirname(sign_in_page) . '/*',\n * so a root-level page such as '/signin' gave '/*' and the early block let every path through. An unusable sign_in_page\n * falls back to the default.\n */\nfunction tokenlock_early_own_paths($signIn)\n{\n    $page = tokenlock_literal_sign_in_page($signIn);\n    if ($page === null) {\n        $page = '/tokenlock/signin.php';\n    }\n    $dir = rtrim(str_replace('\\\\', '/', dirname($page)), '/');\n    $folder = strtolower(substr($dir, -10)) === '/tokenlock' ? $dir : '/tokenlock';\n    return array($folder . '/*', $page);\n}\n\n"
+      },
+      {
+        "old": "        $signin0 = parse_url(is_string($cfg['sign_in_page'] ?? null) ? $cfg['sign_in_page'] : '/tokenlock/signin.php', PHP_URL_PATH);\n        $safe = array(rtrim(str_replace('\\\\', '/', dirname($signin0 ? $signin0 : '/tokenlock/signin.php')), '/') . '/*');\n",
+        "new": "        $safe = tokenlock_early_own_paths(isset($cfg['sign_in_page']) ? $cfg['sign_in_page'] : null);\n"
+      },
+      {
+        "old": "    $signin = parse_url((string) $cfg['sign_in_page'], PHP_URL_PATH);\n    $own = array(rtrim(str_replace('\\\\', '/', dirname($signin ? $signin : '/tokenlock/signin.php')), '/') . '/*');\n",
+        "new": "    $own = tokenlock_early_own_paths($cfg['sign_in_page']);\n"
+      }
+    ],
+    "php/tokenlock/signin-ui.php": [
+      {
+        "old": " * TOKENLOCK PHP drop-in 0.6.2: sign-in UI for every access mode (Token only, Approved wallets, Approved wallets + TOKEN).\n",
+        "new": " * TOKENLOCK PHP drop-in 0.6.3: sign-in UI for every access mode (Token only, Approved Wallets, Approved Wallets + TOKEN).\n"
+      }
+    ],
+    "php/tokenlock/signin.js": [
+      {
+        "old": "/*! TOKENLOCK PHP drop-in 0.6.2: sign-in UI (card button, wallet modal, one-click sign, auto-submit, paste fallback).\n",
+        "new": "/*! TOKENLOCK PHP drop-in 0.6.3: sign-in UI (card button, wallet modal, one-click sign, auto-submit, paste fallback).\n"
+      },
+      {
+        "old": "  window.TokenlockSignIn = { version: '0.6.2', mode: MODE, sign: sign, wallets: wallets, renderSigner: renderSigner, signIn: signIn };\n",
+        "new": "  window.TokenlockSignIn = { version: '0.6.3', mode: MODE, sign: sign, wallets: wallets, renderSigner: renderSigner, signIn: signIn };\n"
+      }
+    ],
+    "php/tokenlock/signin.php": [
+      {
+        "old": " * TOKENLOCK PHP drop-in 0.6.2: the sign-in page for every access mode. The mode is decided on the server\n",
+        "new": " * TOKENLOCK PHP drop-in 0.6.3: the sign-in page for every access mode. The mode is decided on the server\n"
+      }
+    ],
+    "php/tokenlock/tokenlock.php": [
+      {
+        "old": "define('TOKENLOCK_PHP', '0.6.2');\n",
+        "new": "define('TOKENLOCK_PHP', '0.6.3');\n"
+      },
+      {
+        "old": "        // Cache good answers on disk. In strict mode, registered-key answers are never cached.\n",
+        "new": "        // Cache good Token only answers on disk for at most the API's cache_max_s (0.6.3: never without one). Approved\n        // Wallets answers are never cached. false = ask the API on every request.\n"
+      },
+      {
+        "old": "    // Registered keys: the server says how long the answer may be reused (cache_max_s, 5 s) so revocation is fast.\n    $maxS = 60;\n    if (isset($info['cache_max_s']) && is_numeric($info['cache_max_s'])) {\n        $maxS = max(0, min(60, (int) $info['cache_max_s']));\n    }\n",
+        "new": "    // Token only answers are kept for the server's cache_max_s (at most 60 s), never past the pass expiry. 0.6.3: an\n    // answer without a usable cache_max_s (missing, not a number, not finite, or not above 0) is not cached at all; 0.6.2\n    // kept it for 60 s, so a revocation could wait that long. Approved Wallets answers never reach this function.\n    $hint = isset($info['cache_max_s']) ? $info['cache_max_s'] : null;\n    if (!(is_int($hint) || is_float($hint)) || !is_finite((float) $hint) || $hint <= 0) {\n        return;\n    }\n    $maxS = (int) min(60, floor($hint));\n"
+      },
+      {
+        "old": "",
+        "new": "}\n\n/**\n * 0.6.3: the sign-in page must be one literal canonical path (same rule as the Node SDK's signInPage): starts with '/',\n * not '//', no '*', ':', '?', '#', '%', backslash or whitespace, and tokenlock_canonical_path() leaves it unchanged.\n * Returns the path, or null when it is not such a path.\n */\nfunction tokenlock_literal_sign_in_page($v)\n{\n    if (!is_string($v) || $v === '' || $v[0] !== '/' || substr($v, 0, 2) === '//' || preg_match('/[*:?#%\\\\\\\\\\s]/', $v)) {\n        return null;\n    }\n    return tokenlock_canonical_path($v) === $v ? $v : null;\n"
+      },
+      {
+        "old": "",
+        "new": "    }\n    if (isset($cfg['sign_in_page']) && tokenlock_literal_sign_in_page($cfg['sign_in_page']) === null) {\n        return \"'sign_in_page' must be one literal path such as '/tokenlock/signin.php': it must start with '/' and have no wildcards ('*'), ':params', query ('?'), fragment ('#'), percent-escapes, host or trailing slash.\";\n"
+      }
+    ],
+    "php/tokenlock/verify.php": [
+      {
+        "old": " * TOKENLOCK PHP drop-in 0.6.2: check a signed challenge (Approved wallets, Approved wallets + TOKEN) and set the pass\n",
+        "new": " * TOKENLOCK PHP drop-in 0.6.3: check a signed challenge (Approved Wallets, Approved Wallets + TOKEN) and set the pass\n"
+      }
+    ],
+    "src/core.ts": [
+      {
+        "old": "export const VERSION = '0.6.2';\n",
+        "new": "export const VERSION = '0.6.3';\n"
+      },
+      {
+        "old": "  /** Cache good answers in memory (default true). In strict mode, answers for registered keys are never cached. */\n",
+        "new": "  /**\n   * Cache good Token only answers in memory (default true), for no longer than the API's `cache_max_s` and never past the\n   * pass expiry. An answer without a usable `cache_max_s` is not cached (0.6.3), and Approved Wallets answers (with an\n   * `access` object) are never cached. `cache: false` asks the API on every check: use it on every instance when a revoked\n   * pass must stop working on the very next request.\n   */\n"
+      },
+      {
+        "old": "// Small in-memory cache of good verifications: at most 60 s (or the server's cache_max_s), never past the pass expiry.\n",
+        "new": "// Small in-memory cache of good Token only verifications: for the server's cache_max_s (at most 60 s), never past the pass\n// expiry. 0.6.3: an answer without a usable cache_max_s (missing, not a finite number, or negative) is not cached at all;\n// 0.6.2 kept it for 60 s, so a revocation could wait that long. cache_max_s: 0 is not cached either.\n"
+      },
+      {
+        "old": "  const maxS = typeof info.cache_max_s === 'number' && info.cache_max_s >= 0 ? Math.min(60, info.cache_max_s) : 60;\n",
+        "new": "  const hint = info.cache_max_s;\n  if (typeof hint !== 'number' || !Number.isFinite(hint) || hint <= 0) return; // 0.6.3: no usable hint → not cached\n  const maxS = Math.min(60, hint);\n"
+      },
+      {
+        "old": "",
+        "new": "/** 0.6.3: 'g' or 'y' when a RegExp matcher would keep state between tests (refused), else null. Not exported. */\nfunction statefulRegExpFlag(m: unknown): 'g' | 'y' | null {\n  if (!(m instanceof RegExp)) return null;\n  const f = String(m.flags);\n  return f.includes('g') ? 'g' : f.includes('y') ? 'y' : null;\n}\nfunction statefulRegExpMessage(where: string, m: RegExp, flag: 'g' | 'y') {\n  return `${where}: the RegExp ${String(m)} uses the ${flag === 'g' ? 'global (g)' : 'sticky (y)'} flag, which remembers where its last match ended, so a protected path could go unmatched on a later request. Remove the ${flag} flag (other flags such as i, m, u and s are fine), or use a string pattern such as '/members/:path*' or a function.`;\n}\n"
+      },
+      {
+        "old": "",
+        "new": " * 0.6.3: a RegExp with the global (g) or sticky (y) flag is refused (bad_config). Such a RegExp remembers where its last\n * match ended (lastIndex), so testing the same protected path twice could answer \"not protected\" the second time.\n"
+      },
+      {
+        "old": "    if (m instanceof RegExp) return (p: string) => m.test(p);\n",
+        "new": "    if (m instanceof RegExp) {\n      const bad = statefulRegExpFlag(m);\n      if (bad) throw badConfig(statefulRegExpMessage('createMatcher', m, bad));\n      // A private copy (the caller's object can't be changed later, e.g. by RegExp.prototype.compile), with lastIndex reset\n      // before every test as a second guard.\n      const re = new RegExp(m.source, m.flags);\n      return (p: string) => { re.lastIndex = 0; return re.test(p); };\n    }\n"
+      }
+    ],
+    "src/session.ts": [
+      {
+        "old": "  /** Your public sign-in page, e.g. '/signin'. */\n",
+        "new": "  /**\n   * Your public sign-in page: one literal path such as '/signin' (0.6.3: no wildcards, ':params', query, fragment or\n   * host). Only that exact page (in canonical form) is left open, even if `protect` covers it.\n   */\n"
+      },
+      {
+        "old": "",
+        "new": "// 0.6.3: a RegExp with the g or y flag keeps lastIndex between tests and is refused below (statefulFlag).\nconst statefulFlag = (m: unknown) => (m instanceof RegExp ? (m.flags.includes('g') ? 'g' : m.flags.includes('y') ? 'y' : null) : null);\n/**\n * 0.6.3: signInPage must be one literal canonical path: starts with '/', not '//', no '*', ':', '?', '#', '%', '\\\\' or\n * whitespace, and canonicalPath() leaves it unchanged (no trailing slash, '//' or dot segments). 0.6.2 compiled it as a\n * route pattern and exempted it before `protect`, so '/members/:path*' or '*' opened a protected section.\n */\nfunction literalSignInPage(v: unknown): string | null {\n  if (typeof v !== 'string' || !v.startsWith('/') || v.startsWith('//') || /[*:?#%\\\\\\s]/.test(v)) return null;\n  return canonicalPath(v) === v ? v : null;\n}\n"
+      },
+      {
+        "old": "",
+        "new": "    for (const m of a) { const f = statefulFlag(m); if (f) throw badConfig(`${adapter}: ${name} contains the RegExp ${String(m)} with the ${f === 'g' ? 'global (g)' : 'sticky (y)'} flag, which remembers where its last match ended, so a protected path could go unmatched on a later request. Remove the ${f} flag (other flags such as i, m, u and s are fine), or use a string pattern such as '/members/:path*' or a function.`); }\n"
+      },
+      {
+        "old": "",
+        "new": "  if (literalSignInPage(opts.signInPage) === null) throw badConfig(`${adapter}: signInPage must be one literal path such as '/signin': it must start with '/' and have no wildcards ('*'), ':params', query ('?'), fragment ('#'), percent-escapes, host or trailing slash. Only that exact page is left open; lock or open other paths with protect and publicPaths.`);\n"
+      },
+      {
+        "old": "  const isSignIn = createMatcher(opts.signInPage, cs);\n",
+        "new": "  // 0.6.3: exact canonical comparison (same case rule as protect), never a pattern. Was: createMatcher(opts.signInPage, cs).\n  const signIn = cs.caseSensitive ? opts.signInPage : opts.signInPage.toLowerCase();\n  const isSignIn = (p: string) => (cs.caseSensitive ? p : p.toLowerCase()) === signIn;\n"
+      }
+    ],
+    "test/default-origin-051.test.mjs": [
+      {
+        "old": "test('O1 package.json, JS VERSION, the PHP drop-in and the packed worker example are 0.6.2', () => {\n  assert.equal(JSON.parse(read('package.json')).version, '0.6.2');\n  const lock = JSON.parse(read('package-lock.json'));\n  assert.equal(lock.version, '0.6.2'); assert.equal(lock.packages[''].version, '0.6.2');\n  assert.equal(lock.name, '@tokenlock/sdk'); assert.equal(lock.packages[''].name, '@tokenlock/sdk');\n  assert.equal(JSON.parse(read('package.json')).homepage, 'https://tokenlock.ai');\n  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.2'\\);/);\n  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.2';/);\n",
+        "new": "// 0.6.3 retarget: version pins 0.6.2 → 0.6.3 (O1 and O7). Was: '… are 0.6.2' and every '0.6.2' below.\ntest('O1 package.json, JS VERSION, the PHP drop-in and the packed worker example are 0.6.3', () => {\n  assert.equal(JSON.parse(read('package.json')).version, '0.6.3');\n  const lock = JSON.parse(read('package-lock.json'));\n  assert.equal(lock.version, '0.6.3'); assert.equal(lock.packages[''].version, '0.6.3');\n  assert.equal(lock.name, '@tokenlock/sdk'); assert.equal(lock.packages[''].name, '@tokenlock/sdk');\n  assert.equal(JSON.parse(read('package.json')).homepage, 'https://tokenlock.ai');\n  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.3'\\);/);\n  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.3';/);\n"
+      },
+      {
+        "old": "  assert.equal(core.VERSION, '0.6.2');\n",
+        "new": "  assert.equal(core.VERSION, '0.6.3'); // 0.6.3 retarget. Was: '0.6.2'\n"
+      }
+    ],
+    "test/security.test.mjs": [
+      {
+        "old": "  const tokenOnly = (b) => ({ valid: true, ...b }); // identity answers (token-only site) are the only cached kind\n",
+        "new": "  // 0.6.3 retarget: the cached kind now needs a cache_max_s hint (an answer without one is not cached; checked at the end).\n  // Was: const tokenOnly = (b) => ({ valid: true, ...b }); // identity answers (token-only site) are the only cached kind\n  const tokenOnly = (b) => ({ valid: true, ...b, cache_max_s: 5 }); // identity answers (Token only site) are the only cached kind\n"
+      },
+      {
+        "old": "",
+        "new": "  const nh = new core.TokenlockClient({ secretKey: SK, fetch: api(calls, { answer: (b) => ({ valid: true, ...b }) }) });\n  core.clearCache(); await nh.verifyPass(P, { identityOnly: true }); await nh.verifyPass(P, { identityOnly: true });\n  assert.equal(calls.length, 10, '0.6.3: an identity answer without cache_max_s is asked every time');\n"
+      }
+    ],
+    "test/unit.test.mjs": [
+      {
+        "old": "function mockFetch(calls = []) {\n",
+        "new": "// 0.6.3: `extra` is merged into GOOD's answer (e.g. { cache_max_s: 5 }); without it the answer has no cache hint.\nfunction mockFetch(calls = [], extra = {}) {\n"
+      },
+      {
+        "old": "      if (body.pass === GOOD) return J({ valid: true, address: 'bc1qtest', assets_held: ['TOKENLOCK'], site_id: 's1', origin: 'https://example.com', expires_at: future(), ...echo });\n",
+        "new": "      if (body.pass === GOOD) return J({ valid: true, address: 'bc1qtest', assets_held: ['TOKENLOCK'], site_id: 's1', origin: 'https://example.com', expires_at: future(), ...echo, ...extra });\n"
+      },
+      {
+        "old": "  await c.verifyPass(GOOD, { identityOnly: true });\n  assert.equal(calls.length, 1, 'second check served from cache');\n",
+        "new": "  // 0.6.3 retarget: an answer without cache_max_s is no longer cached (0.6.2 kept it 60 s); a hinted answer still is.\n  // Was: await c.verifyPass(GOOD, { identityOnly: true }); assert.equal(calls.length, 1, 'second check served from cache');\n  await c.verifyPass(GOOD, { identityOnly: true });\n  assert.equal(calls.length, 2, '0.6.3: no cache_max_s → the second check asks the API');\n  core.clearCache(); const hc = [];\n  const h = new core.TokenlockClient({ secretKey: SK, fetch: mockFetch(hc, { cache_max_s: 5 }) });\n  await h.verifyPass(GOOD, { identityOnly: true }); await h.verifyPass(GOOD, { identityOnly: true });\n  assert.equal(hc.length, 1, 'second check served from cache (cache_max_s: 5)');\n"
+      },
+      {
+        "old": "  await c.verifyPass(GOOD, { identityOnly: true }); assert.equal(calls.length, 1, 'token-only identity answers: 60 s cache when the server sends no cache_max_s');\n  await c.verifyPass(GOOD, { identityOnly: true }, { cache: false }); assert.equal(calls.length, 2, 'cache: false → always asks');\n",
+        "new": "  // 0.6.3 retarget: no cache_max_s → not cached (was a 60 s cache); with cache_max_s the answer is cached for that long.\n  // Was: await c.verifyPass(GOOD, { identityOnly: true }); assert.equal(calls.length, 1, 'token-only identity answers: 60 s cache when the server sends no cache_max_s');\n  // Was: await c.verifyPass(GOOD, { identityOnly: true }, { cache: false }); assert.equal(calls.length, 2, 'cache: false → always asks');\n  await c.verifyPass(GOOD, { identityOnly: true }); assert.equal(calls.length, 2, 'Token only identity answers: not cached when the server sends no cache_max_s');\n  const hc = []; const h = new core.TokenlockClient({ secretKey: SK, fetch: mockFetch(hc, { cache_max_s: 5 }) });\n  await h.verifyPass(GOOD, { identityOnly: true }); await h.verifyPass(GOOD, { identityOnly: true }); assert.equal(hc.length, 1, 'cache_max_s: 5 → cached');\n  await h.verifyPass(GOOD, { identityOnly: true }, { cache: false }); assert.equal(hc.length, 2, 'cache: false → always asks');\n"
+      }
+    ]
+  },
+  "base_sha256": {
+    "CHANGELOG.md": "d58f9f2b23cfff8fe38446e88e0d9730a01b1eb4019ca539ec53b5ced762fdfc",
+    "README.md": "3f7a00468edded4ee5a82424dfea1480a69eb7c6c2aef61cd64332931cf63a7d",
+    "examples/cloudflare-worker/worker.js": "a316e27ce15257045194ceb295cafb0adbbe991bc797144e024e14c65bb545e1",
+    "package-lock.json": "09710680e4d9f546e212811971517c6fa9976bcf2f353057e55497529475a52d",
+    "package.json": "dc527a1330ca7991e07fa162f02c88d13972b9af20c0b278686af513f837a8a3",
+    "php/README.md": "85f36cc2f0b5c35c3806c4673e526e196b7fd342bfe8137688d8ea826e159cb2",
+    "php/test/dropin-ui-061.mjs": "ae7403e5905f4ee295ef64fa8b230e97dfb64415a9713ea40d2119ae0d99c3bb",
+    "php/test/dropin-ui-061.php": "3a0e2dae702317386e1b35195fa00de98d488e0651a70a4043bcd99ac98c480f",
+    "php/test/signin-js-dom-062.mjs": "c7f9070dfec7927535c1d3a9a662eb658ad1810d6f29bdcb4ec1dd6f24d370a2",
+    "php/test/unit.php": "f485849fa0807bd3d6b4e259479a00766d28321276811e60c3bf1395c5774bb1",
+    "php/tokenlock/challenge.php": "2d3cc14691c5686a89754373d1d32e1fb11a02c3d3e021f25dbfa6b310173dd2",
+    "php/tokenlock/config.sample.php": "b7bbc7d5a64d83fdcbe450c0b1726c31bc8174fde2515f5e6f8583be98eee6a3",
+    "php/tokenlock/early.php": "5b251b87c81e0178407b9381393ee75588d689b63bd48bff7946efc87f7b5d78",
+    "php/tokenlock/signin-ui.php": "e530b2b96f17c3a721f00b3a02699f0d41f0bad8286bf46da350bfc6bf46aa94",
+    "php/tokenlock/signin.js": "cf696a184afb2b9c94cfa17cdf09fcc23ef0ac6656faf79fce2758d27899a0a2",
+    "php/tokenlock/signin.php": "d740d7080f00239f075bf54490368c72e588cc0b5c557ebfcf938c069002e895",
+    "php/tokenlock/tokenlock.php": "9209590e213244a3cae7814389449798b1dfe3cea5bc188a862d8b6c566d6046",
+    "php/tokenlock/verify.php": "b00b05d79e50b82de1715f4d60f189a766fe4c31117c9a91115c8c6c07a04687",
+    "src/core.ts": "c3519c95a82eb8f2ba9540f2340981cc59355f3350c775f0393144769beb2c06",
+    "src/session.ts": "195fa0ea665b6d71e7758846a9de76a52b508af8bbc6bccba1575a6cfdb2c424",
+    "test/default-origin-051.test.mjs": "cc94dfe9d536608e5923751a07a2e043eb6a462e207fbde9efd9aec4c1481d30",
+    "test/security.test.mjs": "54ecb37e5058abd39869457d91a326f8fa44a63fa70cc7aeb603782bd32f9868",
+    "test/unit.test.mjs": "7cce7e6fff5633b12fac893c2d8063b3b45ae990a9481b469bcc28017455ee4c"
+  }
+}

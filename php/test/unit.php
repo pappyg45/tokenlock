@@ -35,7 +35,8 @@ $cacheDir = sys_get_temp_dir() . '/tokenlock-php-unit-' . getmypid();
 $calls = array();
 $future = gmdate('Y-m-d\TH:i:s\Z', time() + 3600);
 
-$handler = function ($method, $url, $headers, $body) use (&$calls, $SK, $GOOD, $future) {
+$hint = null; // 0.6.3: when set, GOOD's answer carries cache_max_s => $hint (no hint: the answer is not cached)
+$handler = function ($method, $url, $headers, $body) use (&$calls, $SK, $GOOD, $future, &$hint) {
     $calls[] = array('url' => $url, 'method' => $method, 'headers' => $headers, 'body' => $body);
     $j = $body ? json_decode($body, true) : array();
     if (substr($url, -strlen('/api/v1/gate/verify')) === '/api/v1/gate/verify') {
@@ -51,7 +52,7 @@ $handler = function ($method, $url, $headers, $body) use (&$calls, $SK, $GOOD, $
                 'site_id' => 's1',
                 'origin' => 'https://example.com',
                 'expires_at' => $future,
-            )));
+            ) + ($hint === null ? array() : array('cache_max_s' => $hint))));
         }
         return array('status' => 200, 'body' => json_encode(array('valid' => false, 'code' => 'bad_pass', 'reason' => 'Not a valid pass.')));
     }
@@ -119,7 +120,17 @@ $token = isset($calls[0]['headers']['x-tokenlock-sdk']) ? $calls[0]['headers']['
 expect(strpos($token, 'php/') === 0, 'x-tokenlock-sdk is php/…');
 $n = count($calls);
 $v2 = tokenlock_verify_pass($GOOD, array('identity_only' => true));
-expect($v2['valid'] === true && count($calls) === $n, 'second check served from cache');
+// 0.6.3 retarget: an answer without cache_max_s is no longer cached (0.6.2 kept it 60 s); a hinted answer still is.
+// Was: expect($v2['valid'] === true && count($calls) === $n, 'second check served from cache');
+expect($v2['valid'] === true && count($calls) === $n + 1, '0.6.3: no cache_max_s → the second check asks the API');
+$hint = 5;
+tokenlock_clear_cache();
+tokenlock_verify_pass($GOOD, array('identity_only' => true));
+$n = count($calls);
+$v2 = tokenlock_verify_pass($GOOD, array('identity_only' => true));
+expect($v2['valid'] === true && count($calls) === $n, 'second check served from cache (cache_max_s 5)');
+$hint = null;
+tokenlock_clear_cache();
 
 $bad = tokenlock_verify_pass($FORGED, array('identity_only' => true));
 expect(empty($bad['valid']) && isset($bad['code']) && $bad['code'] === 'bad_pass', 'forged pass rejected');
@@ -241,7 +252,8 @@ tokenlock_clear_cache();
 $r = tokenlock_verify_pass($ENT, array('path' => '/api/x', 'method' => 'GET'));
 expect(empty($r['valid']) && $r['code'] === 'key_revoked', '0.2.0: revoked key is denied on the next check');
 eq(in_array('route_not_allowed', tokenlock_forbidden_codes(), true), true, '0.2.0: route denials answer 403, not a sign-in redirect');
-eq(TOKENLOCK_PHP, '0.6.2', 'version 0.6.2');
+// 0.6.3 retarget. Was: eq(TOKENLOCK_PHP, '0.6.2', 'version 0.6.2');
+eq(TOKENLOCK_PHP, '0.6.3', 'version 0.6.3');
 // 0.5.1: the default hosted origin is tokenlock.ai; an explicit api_base still overrides it (trailing slash trimmed).
 $tl051 = tokenlock_defaults();
 eq($tl051['api_base'], 'https://tokenlock.ai', '0.5.1 default api_base is https://tokenlock.ai');
@@ -319,7 +331,9 @@ $r = tokenlock_verify_pass($ENT, array('path' => '/api%2f..%2fx', 'method' => 'G
 eq($r['code'], 'bad_path', '0.2.1: encoded slash → bad_path, no API call');
 // clear_cache($pass) removes that pass's entries only (identity answers: the only cached kind since 0.4.2)
 $P2 = 'pp1.' . str_repeat('F', 40) . '.' . str_repeat('Q', 43);
-$shape = function ($b, $r) { return array_merge($b, array('valid' => true)); };
+// 0.6.3 retarget: identity answers are cached only with a cache_max_s hint (an answer without one is checked below).
+// Was: $shape = function ($b, $r) { return array_merge($b, array('valid' => true)); };
+$shape = function ($b, $r) { return array_merge($b, array('valid' => true, 'cache_max_s' => 5)); };
 tokenlock_clear_cache();
 $acalls = array();
 tokenlock_verify_pass($ENT, array('identity_only' => true));
@@ -337,6 +351,12 @@ $shape = null;
 tokenlock_verify_pass($ENT, array('path' => '/a', 'method' => 'GET'));
 tokenlock_verify_pass($ENT, array('path' => '/a', 'method' => 'GET'));
 eq(count($acalls), 6, '0.4.2: registered-key resource answers are asked every time');
+$shape = function ($b, $r) { return array_merge($b, array('valid' => true)); };
+tokenlock_clear_cache();
+tokenlock_verify_pass($ENT, array('identity_only' => true));
+tokenlock_verify_pass($ENT, array('identity_only' => true));
+eq(count($acalls), 8, '0.6.3: an identity answer without cache_max_s is asked every time');
+$shape = null;
 // config-time checks (0.4.2: removed options and strict => false are configuration errors)
 $cfgBase = tokenlock_config();
 foreach (array(array('strict' => true, 'fail_open' => true), array('fail_open' => true), array('fail_open' => false), array('strict' => true, 'check_resource' => false), array('check_resource' => true), array('strict' => false)) as $bad) {

@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.6.3 (safer matchers, a literal sign-in page, no cache without a hint; SDK and PHP drop-in 0.6.3)
+
+- **Refused: a `RegExp` matcher with the `g` or `y` flag.** `protect`, `publicPaths`, `apiPaths` and `createMatcher()`
+  throw `bad_config` for a global or sticky expression. Such an expression keeps `lastIndex` between tests, so a
+  protected path could go unmatched on a later request and be let through unchecked. Other flags are fine. Accepted
+  expressions are copied and `lastIndex` is reset before each test.
+- **`signInPage` (PHP: `'sign_in_page'`) must be one literal path.** It must start with `/` and have no wildcards,
+  `:params`, query, fragment, host, percent-escapes or trailing slash; anything else is `bad_config` at startup. The
+  middleware leaves only that exact page open (canonical form, same case rule as `protect`), checked by comparison, not
+  as a pattern. 0.6.2 compiled it as a pattern before checking `protect`, so `'/members/:path*'` or `'*'` could open a
+  protected section.
+- **PHP early block:** the built-in exclusion is the TOKENLOCK folder and the exact sign-in page. 0.6.2 used the sign-in
+  page's folder plus `/*`, so `'sign_in_page' => '/signin'` excluded `/*` and the early block let every path through.
+- **Token only verification cache (Node and PHP):** a good Token only answer is reused for at most the API's
+  `cache_max_s` (never past the pass expiry, never more than 60 s). An answer without a usable `cache_max_s` (missing,
+  not a finite number, or not above 0) is not cached; 0.6.2 kept it for 60 s. Approved Wallets answers are never cached,
+  as before. `cache: false` / `'cache' => false` is the documented way to ask the API on every request.
+- **New tests:** `test/sdk-063-review-fixes.test.mjs` and `php/test/sdk-063-review-fixes.php`. Existing cache and
+  version assertions were updated to the new rules (each keeps the old line as a comment).
+- Versions 0.6.3: `package.json`, `package-lock.json` (top-level), `src/core.ts` `VERSION`, `TOKENLOCK_PHP`, the
+  Cloudflare Worker example `VERSION`, `signin.js` (`TokenlockSignIn.version`, and `signin.js?v=` through
+  `TOKENLOCK_PHP`), the PHP file banners.
+
 ## 0.6.2 (PHP drop-in sign-in fix; SDK and PHP drop-in 0.6.2)
 
 - **Fix: `php/tokenlock/signin.js` did not parse in 0.6.1**, so the Sign in button did nothing. In `safePath()` the

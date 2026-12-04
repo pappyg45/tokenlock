@@ -101,7 +101,9 @@ test('strict: valid:true with missing allowed / resource echo / mismatched echo 
 });
 test('clearCache(pass) drops that pass only; cache:false always asks; registered-key resource answers are never cached (0.4.2: always strict)', async () => {
   core.clearCache(); const calls = [];
-  const tokenOnly = (b) => ({ valid: true, ...b }); // identity answers (token-only site) are the only cached kind
+  // 0.6.3 retarget: the cached kind now needs a cache_max_s hint (an answer without one is not cached; checked at the end).
+  // Was: const tokenOnly = (b) => ({ valid: true, ...b }); // identity answers (token-only site) are the only cached kind
+  const tokenOnly = (b) => ({ valid: true, ...b, cache_max_s: 5 }); // identity answers (Token only site) are the only cached kind
   const c = new core.TokenlockClient({ secretKey: SK, fetch: api(calls, { answer: tokenOnly }) });
   await c.verifyPass(P, { identityOnly: true }); await c.verifyPass(P2, { identityOnly: true }); assert.equal(calls.length, 2);
   await c.verifyPass(P, { identityOnly: true }); await c.verifyPass(P2, { identityOnly: true }); assert.equal(calls.length, 2, 'all cached');
@@ -113,6 +115,9 @@ test('clearCache(pass) drops that pass only; cache:false always asks; registered
   const k = new core.TokenlockClient({ secretKey: SK, fetch: api(calls) });
   await k.verifyPass(P, { path: '/admin/a', method: 'GET' }); await k.verifyPass(P, { path: '/admin/a', method: 'GET' });
   assert.equal(calls.length, 8, 'registered-key resource answers are asked every time');
+  const nh = new core.TokenlockClient({ secretKey: SK, fetch: api(calls, { answer: (b) => ({ valid: true, ...b }) }) });
+  core.clearCache(); await nh.verifyPass(P, { identityOnly: true }); await nh.verifyPass(P, { identityOnly: true });
+  assert.equal(calls.length, 10, '0.6.3: an identity answer without cache_max_s is asked every time');
 });
 test('strict: a revoked registered key is denied on the very next request (no cache)', async () => {
   core.clearCache(); const st = {};
