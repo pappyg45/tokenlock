@@ -14,12 +14,17 @@ import { createHash } from 'node:crypto';
 import { R31G_BASE, R31G_BASE_TREE, R31G_FILES, R31G_NEW_FILES, R31G_BASE_SHA256, undoR31g, r31gBase } from './lib/r31g-undo.mjs';
 import { undoSdk064, SDK064_FILES } from './lib/sdk064-undo.mjs';
 import { R31H_FILES, R31H_NEW_FILES } from './lib/r31h-undo.mjs'; // r31h retarget: R3 file lists
+import { R31I_BASE, undoR31i } from './lib/r31i-undo.mjs'; // r31i retarget: this round's checks read the tree with r31i peeled (fb87a7c)
 
 const ROOT = new URL('..', import.meta.url);
-const read = (p) => readFileSync(new URL(p, ROOT), 'utf8');
+// r31i retarget: r31g's checks are about r31g's own changes, so they read each file with r31i's hunks peeled (the exact
+// fb87a7c bytes, which test/sdk-r31i.test.mjs U1 proves) and diff against the committed r31h tree; the live 0.6.6 values
+// are checked in test/sdk-r31i.test.mjs. Was: const read = (p) => readFileSync(new URL(p, ROOT), 'utf8');
+const read = (p) => undoR31i(p, readFileSync(new URL(p, ROOT), 'utf8'));
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8' });
-const changed = () => git('diff', '--name-only', R31G_BASE).split('\n').filter(Boolean);
+// r31i retarget. Was: const changed = () => git('diff', '--name-only', R31G_BASE).split('\n').filter(Boolean);
+const changed = () => git('diff', '--name-only', R31G_BASE, R31I_BASE).split('\n').filter(Boolean);
 const hasPhp = (() => { try { execFileSync('php', ['-v'], { stdio: 'ignore' }); return true; } catch { return false; } })();
 
 test('R1 npm stays 0.6.5 (no src/ or dist input changed); the PHP drop-in is 0.6.5', () => {
@@ -48,7 +53,8 @@ test('R2 READMEs and examples: no "we check the list" / "we do the Token check";
   assert.ok(p.includes('\n## Upgrading to 0.6.4\n\nRelease: **0.6.4**'), 'the 0.6.4 section stays, no longer "current"');
   assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## PHP drop-in 0\.6\.5 \(wording: Token only sign-in page and granted pages; npm SDK stays 0\.6\.5\)\n/);
   // copy rules on the new text (README, PHP README, changelog, PHP sources)
-  const added = git('diff', '-U0', R31G_BASE, '--', 'README.md', 'php/README.md', 'CHANGELOG.md', 'php/tokenlock').split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).join('\n');
+  // r31i retarget: the diff ends at fb87a7c (r31h as merged). Was: const added = git('diff', '-U0', R31G_BASE, '--', …)
+  const added = git('diff', '-U0', R31G_BASE, R31I_BASE, '--', 'README.md', 'php/README.md', 'CHANGELOG.md', 'php/tokenlock').split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).join('\n');
   assert.doesNotMatch(added, /registered key|Counterparty|Prove It Onchain|we check|we do the token check|2FA/i);
   assert.doesNotMatch(added.replace(/XCP Wallet/g, ''), /\bXCP\b/);
   assert.doesNotMatch(added, /\btoken[- ]only\b/, 'Token only takes a capital T'); assert.doesNotMatch(added, /Approved wallets/, 'Approved Wallets');
@@ -62,10 +68,13 @@ test('R3 undo pack: every r31g-modified file turns back into the exact cada27a9 
   // first), and r31h adds its own new files. Was:
   //   assert.deepEqual(git('diff', '--name-only', '--diff-filter=M', R31G_BASE).split('\n').filter(Boolean).sort(), [...R31G_FILES].sort());
   //   assert.deepEqual(git('diff', '--name-only', '--diff-filter=A', R31G_BASE).split('\n').filter(Boolean).sort(), [...R31G_NEW_FILES].sort());
-  const mod = git('diff', '--name-only', '--diff-filter=M', R31G_BASE).split('\n').filter(Boolean).sort();
+  // r31i retarget: against the committed r31h tree (r31i's own files are covered by its pack). Was:
+  //   const mod = git('diff', '--name-only', '--diff-filter=M', R31G_BASE).split('\n').filter(Boolean).sort();
+  const mod = git('diff', '--name-only', '--diff-filter=M', R31G_BASE, R31I_BASE).split('\n').filter(Boolean).sort();
   for (const f of R31G_FILES) assert.ok(mod.includes(f), f + ' is modified');
   assert.deepEqual(mod.filter((f) => !R31G_FILES.includes(f)), R31H_FILES.filter((f) => !R31G_FILES.includes(f) && !R31G_NEW_FILES.includes(f)).sort(), 'every other modified file is exactly an r31h-only hunk file');
-  assert.deepEqual(git('diff', '--name-only', '--diff-filter=A', R31G_BASE).split('\n').filter(Boolean).sort(), [...R31G_NEW_FILES, ...R31H_NEW_FILES].sort());
+  // r31i retarget. Was: assert.deepEqual(git('diff', '--name-only', '--diff-filter=A', R31G_BASE).split('\n').filter(Boolean).sort(), [...R31G_NEW_FILES, ...R31H_NEW_FILES].sort());
+  assert.deepEqual(git('diff', '--name-only', '--diff-filter=A', R31G_BASE, R31I_BASE).split('\n').filter(Boolean).sort(), [...R31G_NEW_FILES, ...R31H_NEW_FILES].sort());
   // chained: undoSdk064 on a file both rounds changed reaches the same text as undoSdk064 on the cada27a9 file
   // (try / catch: on cada27a9 itself undoSdk064 already throws for test/sdk-063-review-fixes.test.mjs, a pre-existing
   // break of the 0.6.4 pack after the 0.6.5 rebase; peeling r31g first must give the very same outcome there too)

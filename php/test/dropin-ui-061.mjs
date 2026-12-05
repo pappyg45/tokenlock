@@ -105,7 +105,8 @@ try {
     assert.match(h, /<button type="button" id="tokenlock-go">Sign in with your Token<\/button>/);
     assert.ok(t.includes('A pass proves you held a token on Bitcoin when you signed in. It does not prove who you are.'));
     // r31g retarget (version only). Was: ?v=0\.6\.4 (0.6.4 retarget, was ?v=0\.6\.3; 0.6.3 retarget, was ?v=0\.6\.2)
-    assert.match(h, /<script src="\/tokenlock\/signin\.js\?v=0\.6\.5" data-tokenlock-signin data-mode="token" data-fallback="\/holders\/" data-site-key="pk_b{43}" data-api="http:\/\/127\.0\.0\.1:\d+"><\/script>/);
+    // r31i retarget (0.6.6). Was: assert.match(h, /<script src="\/tokenlock\/signin\.js\?v=0\.6\.5" data-tokenlock-signin data-mode="token" data-fallback="\/holders\/" data-site-key="pk_b{43}" data-api="http:\/\/127\.0\.0\.1:\d+"><\/script>/);
+    assert.match(h, /<script src="\/tokenlock\/signin\.js\?v=0\.6\.6" data-tokenlock-signin data-mode="token" data-fallback="\/holders\/" data-site-key="pk_b{43}" data-api="http:\/\/127\.0\.0\.1:\d+"><\/script>/);
     assert.doesNotMatch(h, /gate\.js/);
     assert.doesNotMatch(h, /tokenlock\.ai\/gate|proveitonchain/);
     assert.doesNotMatch(h, /sk_/);
@@ -115,7 +116,8 @@ try {
   });
   await step('H2 signin.js is served from the drop-in and holds the wallet modal (Bitcoin wallet / xcpwallet, Unisat, Xverse, Leather, Horizon Wallet, paste fallback)', async () => {
     // r31g retarget. Was: const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.4'); (0.6.4 retarget. Was: ?v=0.6.3; 0.6.3 retarget, was ?v=0.6.2)
-    const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.5');
+    // r31i retarget (0.6.6). Was: const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.5');
+    const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.6');
     assert.equal(r.status, 200);
     const js = await r.text();
     // 0.6.2: the served file must parse (0.6.1 shipped one that did not). node --check on a temp copy, then vm.Script
@@ -184,11 +186,18 @@ try {
     assert.equal(s.status, 503);
     const h = await s.text();
     assert.doesNotMatch(h, /id="tokenlock-go"|signin\.js|gate\.js/);
-    assert.match(h, /Sign-in is not available right now/);
+    // r31i: was assert.match(h, /Sign-in is not available right now/);
+    // 0.6.6: a mode-neutral card and the cause by name (the policy endpoint is unreachable here: policy_unavailable).
+    const UNAV = 'This site’s access policy could not be loaded from TOKENLOCK, so sign-in is paused. If you run this site, check its mode in the TOKENLOCK dashboard (Approved Wallets, Approved Wallets + TOKEN or Token only), then reload this page.';
+    assert.ok(h.includes('<title>Sign in</title>') && h.includes('<h1>Sign-in unavailable</h1>') && h.includes('<p class="status err">' + UNAV + '</p>'), 'neutral card and the named cause');
+    assert.doesNotMatch(h, /Approved Wallets only|Sign-in is not available right now/);
+    assert.equal(s.headers.get('retry-after'), '15');
     const c = await fetch(D.url + '/tokenlock/challenge.php', { headers: { accept: 'application/json' } });
     assert.equal(c.status, 503); assert.deepEqual(setCookies(c), []);
+    const cj = await c.json(); assert.equal(cj.code, 'policy_unavailable'); assert.equal(cj.error, UNAV, 'challenge JSON error = the page line'); // r31i
     const v = await fetch(D.url + '/tokenlock/verify.php', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ challenge_id: 'a'.repeat(32), address: 'bc1qtest', signature: 'AAAA' }) });
     assert.equal(v.status, 503); assert.deepEqual(setCookies(v), []);
+    const vj = await v.json(); assert.equal(vj.code, 'policy_unavailable'); assert.equal(vj.error, UNAV, 'verify JSON error = the page line'); // r31i
     const g = await fetch(D.url + '/holders/', { redirect: 'manual', headers: { cookie: 'tokenlock_pass=tl3.' + 'A'.repeat(20) + '.' + 'B'.repeat(43) } });
     assert.equal(g.status, 503); assert.doesNotMatch(await g.text(), /You(?:'|&rsquo;)re in/);
   });

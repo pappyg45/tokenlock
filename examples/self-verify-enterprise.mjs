@@ -1,5 +1,5 @@
 /**
- * Complete enterprise self-verify flow (SDK 0.3.3 docs/examples; Approved wallets variant since 0.6.0).
+ * Complete enterprise self-verify flow (SDK 0.3.3 docs/examples; Approved Wallets variant since 0.6.0).
  *
  * In an app, import from '@tokenlock/sdk/self-verify'. This file
  * imports the built package in this repo so tests can run the same logic.
@@ -69,11 +69,11 @@ export function createEnterpriseVerifier(o) {
   };
 }
 
-/** Default bundle lifetime the hosted policy API uses for a site in Approved wallets (0.6.0). */
+/** Default bundle lifetime the hosted policy API uses for a site in Approved Wallets (0.6.0). */
 export const APPROVED_WALLETS_BUNDLE_TTL_SECONDS = 300;
 
 /**
- * Approved wallets (SDK 0.6.0): the signed list of approved wallets decides who gets in. No Token is checked, so there
+ * Approved Wallets (SDK 0.6.0): the signed list of Approved Wallets decides who gets in. No Token is checked, so there
  * is no holdings provider. The wallet signature, the wallet's status, expiry and organization, and the route, method and
  * environment on every check still apply. Needs the signed list from the TOKENLOCK API (Enterprise or a pilot).
  *

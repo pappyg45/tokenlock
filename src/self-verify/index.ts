@@ -35,7 +35,8 @@ export function normalizeAsset(raw: string): string {
 // ------------------------------------------------------------------ challenge message (spec §2)
 export interface ChallengeRecord { v: 1; nonce: string; site: string; assets: string[]; any_name: boolean; issued_at: string; expires_at: string; pass_ttl_s: number; approved_wallets?: true }
 export function buildMessage(r: Pick<ChallengeRecord, 'site' | 'assets' | 'any_name' | 'nonce' | 'issued_at' | 'expires_at'>): string {
-  // 0.6.0: a challenge with no assets and no "any name" (Approved wallets) reads "Requires: an approved wallet".
+  // 0.6.0: a challenge with no assets and no "any name" (Approved Wallets) reads "Requires: an approved wallet" (signed
+  // protocol text, the same in PHP: unchanged in 0.6.6).
   const req = !r.assets.length && !r.any_name ? 'an approved wallet' : `${r.assets.length ? r.assets.join(' or ') : ''}${r.assets.length && r.any_name ? ' or ' : ''}${r.any_name ? 'any name on Bitcoin' : ''}`;
   // 0.6.4: that challenge asks for no Token, so its first line is "Sign in with your wallet" (same as PHP and the hosted
   // Approved Wallets challenge). Token modes keep "Sign in with your Token"; the other lines and their order are unchanged.
@@ -80,7 +81,7 @@ export function redisNonceStore(client: { set: (...a: any[]) => Promise<any>; ge
 }
 
 /**
- * `approvedWallets: true` (0.6.0) creates a challenge for an Approved wallets site: no Token is named and the signed policy
+ * `approvedWallets: true` (0.6.0) creates a challenge for an Approved Wallets site: no Token is named and the signed policy
  * decides who may sign in. Only the boolean true is accepted, and it cannot be combined with `assets` or `anyName`.
  */
 export interface ChallengeOptions { site: string; assets?: string[]; anyName?: boolean; approvedWallets?: boolean; ttlSeconds?: number; passTtlSeconds?: number; store: NonceStore; now?: number }
@@ -452,7 +453,7 @@ export function evaluate(policy: Policy, o: { address: string; held: string[]; r
   if (key.expires_at != null && key.expires_at !== '') { const e = isoMs(key.expires_at); if (e === null || e <= now) return no('key_expired'); }
   if (key.org_id) { const org = (policy.orgs || []).find((x) => x.id === key.org_id); if (!org || org.status !== 'approved') return no('org_not_approved'); }
   else if (policy.settings?.require_org) return no('org_required');
-  // 0.6.0: a validated v2 policy (Approved wallets) skips only this step: no Token is required, so revoked_assets and
+  // 0.6.0: a validated v2 policy (Approved Wallets) skips only this step: no Token is required, so revoked_assets and
   // key.assets have no effect. Every other check above and below still runs.
   if (policy.v !== 2) { const ok = held.filter((a) => !revoked.includes(a) && (!key.assets?.length || key.assets.includes(a))); if (!ok.length) return no(held.length ? 'entitlement_revoked' : 'not_holder'); }
   if (r) {
@@ -480,15 +481,15 @@ const REASONS: Record<string, string> = {
   ok: 'Signed in.', bad_pass: 'Not a valid pass.', route_not_allowed: 'This key is not allowed on this route.', method_not_allowed: 'This key is not allowed to use this method here.', environment_not_allowed: 'This key is not allowed in this environment.', bad_path: 'Not a valid path.', bad_resource: 'Malformed authorization request: pass a valid { path, method } or { identityOnly: true }.', unknown_challenge: 'This sign-in request is unknown or was already used. Start again.', expired: 'This sign-in request expired. Start again.',
   bad_signature: 'The signature does not match this address and message.', bad_address: 'Not a Bitcoin address we support.', not_holder: 'This wallet does not hold the token.',
   lookup_failed: 'Could not read holdings right now. Try again in a minute.', lookup_disagreement: 'Holdings sources disagree. Try again in a minute.', name_required: 'Give the name you hold.', bad_asset: 'Not a valid Bitcoin asset name.', bad_name: 'Names are 4–12 letters A–Z and do not start with A.', wrong_site: 'This pass was issued for another site.', bad_site: '`site` must be your origin, e.g. https://shop.example.',
-  not_registered: 'This wallet is not a registered key for this site.', key_revoked: 'This key was revoked.', key_expired: 'This key has expired.', pending_approval: 'Waiting for the site admin to approve this wallet.',
+  not_registered: 'This wallet is not an Approved Wallet for this site.', key_revoked: 'This key was revoked.', key_expired: 'This key has expired.', pending_approval: 'Waiting for the site admin to approve this wallet.',
   org_not_approved: 'The organization for this key is not approved.', org_required: 'This site requires keys to belong to an organization.', entitlement_revoked: 'This token no longer unlocks this site.',
   policy_expired: 'Access policy is out of date. Try again in a minute.', policy_invalid: 'Access policy is malformed, so access is denied. Fix the policy.', policy_unavailable: 'Access policy is unavailable. Try again in a minute.',
   policy_required: 'No route policy applies: a resource (path, method or environment) was given but there is no policy, or the policy has no route rules (token mode), so it cannot be explicitly permitted. Use a registered-keys policy that grants the route, or, for an identity-only check, pass { identityOnly: true } instead of a resource.',
   bad_secret: '`passSecret` must be a string of at least 32 characters.', bad_input: 'Malformed input: held must be a list of asset names.',
   policy_relaxation: 'An access policy update removes the Token requirement without a newer state version, so it was refused.',
 };
-const WALLETS_NEED_POLICY = 'This sign-in is for approved wallets, and no access policy is configured to list them.';
-/** `holdings` is optional since 0.6.0: an Approved wallets (v2) policy never reads holdings. A Token sign-in without it is lookup_failed. */
+const WALLETS_NEED_POLICY = 'This sign-in is for Approved Wallets, and no access policy is configured to list them.';
+/** `holdings` is optional since 0.6.0: an Approved Wallets (v2) policy never reads holdings. A Token sign-in without it is lookup_failed. */
 export interface SelfVerifyConfig { store: NonceStore; holdings?: HoldingsProvider; passSecret: string; policy?: PolicySource; clockSkewSeconds?: number }
 /** Verify a sign-in with no call to our API (except providers/policy you chose). Fails closed on any lookup error. */
 export async function verifySignIn(input: { challenge_id: string; address: string; signature: string; name?: string }, cfg: SelfVerifyConfig, now = Date.now()): Promise<SignInResult> {
@@ -505,11 +506,11 @@ export async function verifySignIn(input: { challenge_id: string; address: strin
     const f = signatureFormatProblem(address, String(input.signature || ''));
     return out('bad_signature', f ? { address, signature_format: f, reason: `Unsupported signature format: ${FORMAT_PROBLEMS[f]}` } : { address });
   }
-  // 0.6.0: an Approved wallets challenge needs a policy that lists the wallets.
+  // 0.6.0: an Approved Wallets challenge needs a policy that lists the wallets.
   if (rec.approved_wallets === true && !cfg.policy) return out('policy_required', { address, reason: WALLETS_NEED_POLICY });
   let policy: Policy | null = null;
   if (cfg.policy) { try { policy = await cfg.policy.get(); } catch (e: any) { return out(e?.code === 'policy_expired' || e?.code === 'policy_invalid' ? e.code : 'policy_unavailable', { address }); } }
-  // 0.6.0: a v2 policy (Approved wallets) decides on its key list alone: holdings are never read, the challenge's assets
+  // 0.6.0: a v2 policy (Approved Wallets) decides on its key list alone: holdings are never read, the challenge's assets
   // and name are ignored and the pass carries no assets. The policy is validated before anything relies on v 2.
   if (policy && (policy as any).v === 2) {
     try { validatePolicy(policy, now); } catch (e: any) { return out(e?.code === 'policy_expired' ? 'policy_expired' : 'policy_invalid', { address }); }
@@ -521,7 +522,7 @@ export async function verifySignIn(input: { challenge_id: string; address: strin
     const pass = issuePass({ sub: address, h: [], k: ev.key.id, n: cid, s: rec.site, i: now, e: exp }, cfg.passSecret);
     return out('ok', { address, assets_held: [], pass, expires_at: iso(exp), key_id: ev.key.id });
   }
-  // An Approved wallets challenge under a policy that requires a Token: there is no Token to check.
+  // An Approved Wallets challenge under a policy that requires a Token: there is no Token to check.
   if (rec.approved_wallets === true) return out('not_holder', { address, assets_held: [] });
   const want = [...rec.assets];
   // 0.5.0 RC6 (S1, option A): "any name on Bitcoin" means a registered name (4-12 letters A-Z, not starting with A) that

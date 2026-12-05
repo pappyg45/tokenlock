@@ -16,9 +16,13 @@ import { createHash } from 'node:crypto';
 import { stripTypeScriptTypes } from 'node:module';
 import { R31H_BASE, R31H_BASE_TREE, R31H_FILES, R31H_NEW_FILES, R31H_BASE_SHA256, undoR31h, r31hBase } from './lib/r31h-undo.mjs';
 import { undoR31g, r31gBase, R31G_FILES } from './lib/r31g-undo.mjs';
+import { R31I_BASE, undoR31i } from './lib/r31i-undo.mjs'; // r31i retarget: this round's checks read the tree with r31i peeled (fb87a7c)
 
 const ROOT = new URL('..', import.meta.url);
-const read = (p) => readFileSync(new URL(p, ROOT), 'utf8');
+// r31i retarget: N1 and U1 are about r31h's own changes, so they read with r31i's hunks peeled (the exact fb87a7c bytes,
+// proved by test/sdk-r31i.test.mjs U1) and diff against the committed r31h tree; A3 / A4 still run the live code.
+// Was: const read = (p) => readFileSync(new URL(p, ROOT), 'utf8');
+const read = (p) => undoR31i(p, readFileSync(new URL(p, ROOT), 'utf8'));
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 26 });
 const hasPhp = (() => { try { execFileSync('php', ['-v'], { stdio: 'ignore' }); return true; } catch { return false; } })();
@@ -54,11 +58,13 @@ test('A4 node --check signin.js; php -l on every changed PHP file; the PHP twin 
 });
 
 test('N1 npm untouched: no src/, docs/, examples/, README.md, package.json or lock change; CHANGELOG only gains the casing line; self-verify.php untouched', () => {
-  const ch = git('diff', '--name-only', R31H_BASE).split('\n').filter(Boolean);
+  // r31i retarget. Was: const ch = git('diff', '--name-only', R31H_BASE).split('\n').filter(Boolean);
+  const ch = git('diff', '--name-only', R31H_BASE, R31I_BASE).split('\n').filter(Boolean);
   const packed = JSON.parse(read('package.json')).files;
   assert.deepEqual(ch.filter((f) => packed.some((p) => f === p || f.startsWith(p + '/'))), ['CHANGELOG.md']);
   assert.deepEqual(ch.filter((f) => /^(src|docs|examples)\//.test(f) || /^(package(-lock)?\.json|README\.md)$/.test(f)), []);
-  const d = git('diff', '-U0', R31H_BASE, '--', 'CHANGELOG.md').split('\n').filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---)/.test(l));
+  // r31i retarget. Was: const d = git('diff', '-U0', R31H_BASE, '--', 'CHANGELOG.md')…
+  const d = git('diff', '-U0', R31H_BASE, R31I_BASE, '--', 'CHANGELOG.md').split('\n').filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---)/.test(l));
   assert.ok(d.every((l) => l.startsWith('+')), 'CHANGELOG: lines added only');
   assert.match(d.join('\n'), /Casing:\*\* every visible "approved wallet\(s\)" in the drop-in reads "Approved Wallet\(s\)"/);
   assert.equal(read('php/tokenlock/self-verify.php'), r31hBase('php/tokenlock/self-verify.php'));
@@ -79,7 +85,10 @@ test('U1 r31h undo pack: every r31h-modified file turns back into the exact 530a
   assert.equal(git('rev-parse', R31H_BASE + '^{tree}').trim(), R31H_BASE_TREE);
   for (const f of R31H_FILES) { const b = r31hBase(f); assert.equal(sha256(b), R31H_BASE_SHA256[f], f); assert.equal(undoR31h(f), b, f); assert.notEqual(read(f), b, f + ' changed'); }
   for (const f of R31H_NEW_FILES) { assert.ok(existsSync(new URL(f, ROOT)), f); assert.ok(!R31H_FILES.includes(f), f); }
-  assert.deepEqual(git('diff', '--name-only', '--diff-filter=M', R31H_BASE).split('\n').filter(Boolean).sort(), [...R31H_FILES].sort());
-  assert.deepEqual(git('diff', '--name-only', '--diff-filter=A', R31H_BASE).split('\n').filter(Boolean).sort(), [...R31H_NEW_FILES].sort());
+  // r31i retarget: against the committed r31h tree. Was:
+  //   assert.deepEqual(git('diff', '--name-only', '--diff-filter=M', R31H_BASE).split('\n').filter(Boolean).sort(), [...R31H_FILES].sort());
+  //   assert.deepEqual(git('diff', '--name-only', '--diff-filter=A', R31H_BASE).split('\n').filter(Boolean).sort(), [...R31H_NEW_FILES].sort());
+  assert.deepEqual(git('diff', '--name-only', '--diff-filter=M', R31H_BASE, R31I_BASE).split('\n').filter(Boolean).sort(), [...R31H_FILES].sort());
+  assert.deepEqual(git('diff', '--name-only', '--diff-filter=A', R31H_BASE, R31I_BASE).split('\n').filter(Boolean).sort(), [...R31H_NEW_FILES].sort());
   for (const f of R31G_FILES) assert.equal(undoR31g(f), r31gBase(f), 'chain to cada27a9: ' + f);
 });

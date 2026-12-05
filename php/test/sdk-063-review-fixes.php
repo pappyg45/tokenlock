@@ -247,7 +247,8 @@ foreach (array(null, 5, 60) as $h) {
 
 echo "versions\n";
 // r31g retarget. Was: ok(TOKENLOCK_PHP === '0.6.4', 'TOKENLOCK_PHP is 0.6.4'); (0.6.4 retarget. Was: === '0.6.3')
-ok(TOKENLOCK_PHP === '0.6.5', 'TOKENLOCK_PHP is 0.6.5');
+// r31i retarget (0.6.6). Was: ok(TOKENLOCK_PHP === '0.6.5', 'TOKENLOCK_PHP is 0.6.5');
+ok(TOKENLOCK_PHP === '0.6.6', 'TOKENLOCK_PHP is 0.6.6');
 
 foreach (glob($cacheDir . '/*') ?: array() as $f) {
     @unlink($f);

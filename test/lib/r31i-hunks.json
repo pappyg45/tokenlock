@@ -1,0 +1,488 @@
+{
+  "base": "fb87a7c6261c329807e39212977a694d62d71731",
+  "files": {
+    "CHANGELOG.md": [
+      {
+        "old": "",
+        "new": "\n## 0.6.6 (npm: self-verify reasons in Approved Wallets wording; docs recased)\n\n- **Self-verify reasons, the same text in Node and PHP:** `not_registered` reads \"This wallet is not an Approved Wallet\n  for this site.\" (Node used older wording; PHP already said this), and an Approved Wallets sign-in with no access\n  policy configured (`policy_required`) reads \"This sign-in is for Approved Wallets, and no access policy is configured\n  to list them.\" Codes are unchanged. The signed challenge line `Requires: an approved wallet` is unchanged (signed\n  protocol text, the same in Node and PHP).\n- **Docs:** the README, `docs/self-verify-spec.md` and the self-verify example say \"Approved Wallets\" for the mode;\n  the README's current-release line names PHP drop-in 0.6.6.\n- **tokenlock.ai (hosted, not in this package):** choosing Token only in the dashboard now always leaves an access\n  policy that can be signed. Before, switching from Approved Wallets to Token only could leave `token_required: false`\n  with Approved Wallets off; the policy endpoint refuses to sign that pair (503 `access_unavailable`), so a self-verify\n  page could not sign anyone in.\n- Versions 0.6.6: `package.json`, the lock file, `VERSION` in `src/core.ts`, the worker example.\n\n## PHP drop-in 0.6.6 (sign-in errors that name the cause)\n\n- **Sign-in page when the access policy cannot be used:** a neutral card (\"Sign-in unavailable\", \"This page cannot start\n  a sign-in right now.\") instead of the Approved Wallets card, with no wallet button, and a line that names the cause:\n  the policy could not be loaded from TOKENLOCK (check the site's mode in the dashboard), is out of date, could not be\n  read, an update was refused, the policy cache is not writable, GMP is off, or the settings are invalid. Still fails\n  closed: 503 with `Retry-After` (500 for invalid settings, now on the page too, as the JSON endpoints already did).\n- **challenge.php and verify.php:** the JSON `error` is the same text as the page; `code` is unchanged except that a\n  refused policy update keeps its own code (`policy_downgrade`, `policy_relaxation`, `policy_rollback`,\n  `policy_cache_failed`) instead of `policy_unavailable`. Approved Wallets + TOKEN with no Token configured, a\n  misconfigured self_verify block and a nonce store that cannot be written now say so.\n- **signin.js:** an invalid `api_base` and an unknown page mode name the cause.\n- The self-verify reasons above (`not_registered`, `policy_required`) match Node.\n- Versions 0.6.6: `TOKENLOCK_PHP`, `signin.js` (`?v=0.6.6`) and the PHP file banners.\n- **Tests:** `test/sdk-r31i.test.mjs`, `php/test/sdk-r31i-signin-errors.php`; the 0.6.3 → 0.6.4 docs commits get their\n  own undo pack (`test/lib/sdk064docs-undo.mjs`), so the 0.6.3 pack checks again; version and wording pins updated (old\n  lines kept as comments); undo pack `test/lib/r31i-undo.mjs` + `r31i-hunks.json` (back to fb87a7c).\n"
+      }
+    ],
+    "README.md": [
+      {
+        "old": "## 0.6.5: wording (Approved Wallets sign-in message, XCP Wallet button)\n\nCurrent release: npm `@tokenlock/sdk` **0.6.5**, PHP drop-in **0.6.4**. Wording only; no access decision changes:\n",
+        "new": "## 0.6.6: sign-in errors that name the cause; Token only settings fix\n\nCurrent release: npm `@tokenlock/sdk` **0.6.6**, PHP drop-in **0.6.6**. No access decision changes:\n\n- **Self-verify reasons (Node and PHP, the same text):** `not_registered` reads \"This wallet is not an Approved Wallet\n  for this site.\" (Node used older wording), and the Approved Wallets sign-in with no policy configured reads \"This\n  sign-in is for Approved Wallets, and no access policy is configured to list them.\" The signed challenge line\n  `Requires: an approved wallet` is unchanged.\n- **PHP drop-in sign-in page:** when the access policy cannot be used, the page shows a neutral \"Sign-in unavailable\"\n  card and names the cause (the policy could not be loaded, is out of date, could not be read, an update was refused,\n  the cache is not writable, GMP is off, the settings are invalid) instead of the Approved Wallets card and \"Try again\n  in a minute\". The challenge and verify JSON `error` is the same text. Still fails closed.\n- **tokenlock.ai (hosted):** choosing Token only in the dashboard now always leaves a site whose access policy can be\n  signed. Before, switching from Approved Wallets to Token only could leave a settings pair the policy endpoint refuses\n  (503 `access_unavailable`), which a self-verify page reported as \"Sign-in is not available right now.\"\n\n## 0.6.5: wording (Approved Wallets sign-in message, XCP Wallet button)\n\nRelease: npm `@tokenlock/sdk` **0.6.5**, PHP drop-in **0.6.4**. Wording only; no access decision changes:\n"
+      },
+      {
+        "old": "signature and the signed list of approved wallets from the TOKENLOCK API (Enterprise or a pilot), and every other check\n",
+        "new": "signature and the signed list of Approved Wallets from the TOKENLOCK API (Enterprise or a pilot), and every other check\n"
+      }
+    ],
+    "docs/self-verify-spec.md": [
+      {
+        "old": "Self-verify works in all three access modes: Token only, Approved wallets + TOKEN and Approved wallets. In Approved\nwallets (SDK and PHP drop-in 0.6.0 or later) no Token is checked and no holdings are read: your server checks the wallet\nsignature and the signed list of approved wallets from our API (Enterprise or a pilot), and every other check still runs.\n\nA pass proves a wallet signed a claim at sign-in time and, except in Approved wallets, that it held a Token then. It does\n",
+        "new": "Self-verify works in all three access modes: Token only, Approved Wallets + TOKEN and Approved Wallets. In Approved\nwallets (SDK and PHP drop-in 0.6.0 or later) no Token is checked and no holdings are read: your server checks the wallet\nsignature and the signed list of Approved Wallets from our API (Enterprise or a pilot), and every other check still runs.\n\nA pass proves a wallet signed a claim at sign-in time and, except in Approved Wallets, that it held a Token then. It does\n"
+      },
+      {
+        "old": "| Self-verify, Approved wallets (0.6.0) | your server | nobody (no Token is checked) | our signed bundle (policy v:2) | the bundle signer |\n",
+        "new": "| Self-verify, Approved Wallets (0.6.0) | your server | nobody (no Token is checked) | our signed bundle (policy v:2) | the bundle signer |\n"
+      },
+      {
+        "old": "In Approved wallets (0.6.0, `createChallenge({ approvedWallets: true })`) the challenge names no assets and no name, and\n",
+        "new": "In Approved Wallets (0.6.0, `createChallenge({ approvedWallets: true })`) the challenge names no assets and no name, and\n"
+      },
+      {
+        "old": "## 5. Policy bundles (approved wallets)\n\nYou need this only if you use approved wallets (Approved wallets + TOKEN or Approved wallets): per-wallet permissions,\n",
+        "new": "## 5. Policy bundles (Approved Wallets)\n\nYou need this only if you use Approved Wallets (Approved Wallets + TOKEN or Approved Wallets): per-wallet permissions,\n"
+      },
+      {
+        "old": "            permissions:{routes,methods,environments}, expires_at, pass_ttl_s}] }      (Token only, Approved wallets + TOKEN)\npolicy  = { v:2, typ:\"tokenlock.policy\", site_id, seq, state_version, change_seq, issued_at, expires_at,\n            mode:\"registered_keys\", token_required:false, assets, any_name, origins, settings, orgs, revoked_assets,\n            keys }                                                                  (Approved wallets, 0.6.0)\n",
+        "new": "            permissions:{routes,methods,environments}, expires_at, pass_ttl_s}] }      (Token only, Approved Wallets + TOKEN)\npolicy  = { v:2, typ:\"tokenlock.policy\", site_id, seq, state_version, change_seq, issued_at, expires_at,\n            mode:\"registered_keys\", token_required:false, assets, any_name, origins, settings, orgs, revoked_assets,\n            keys }                                                                  (Approved Wallets, 0.6.0)\n"
+      },
+      {
+        "old": "- Get it with `GET /api/v1/tokenlock/access/policy?ttl=60..3600` (default 600; 300 for a site in Approved wallets) and\n",
+        "new": "- Get it with `GET /api/v1/tokenlock/access/policy?ttl=60..3600` (default 600; 300 for a site in Approved Wallets) and\n"
+      },
+      {
+        "old": "| bundle `ttl` | 600 s (60–3600); 300 s default in Approved wallets | If refreshes fail, the cached bundle is used until it expires. This is the worst case during an outage. |\n| after expiry | — | Every sign-in and pass check fails closed (`policy_expired`) until a refresh works. |\n\nHoldings changes (a token transferred away) are a separate clock (there is none in Approved wallets, where no holdings are read): holdings are read at sign-in, and `verifyLocalPass`\n",
+        "new": "| bundle `ttl` | 600 s (60–3600); 300 s default in Approved Wallets | If refreshes fail, the cached bundle is used until it expires. This is the worst case during an outage. |\n| after expiry | — | Every sign-in and pass check fails closed (`policy_expired`) until a refresh works. |\n\nHoldings changes (a token transferred away) are a separate clock (there is none in Approved Wallets, where no holdings are read): holdings are read at sign-in, and `verifyLocalPass`\n"
+      },
+      {
+        "old": "A pass issued in Approved wallets has `h: []` and the wallet's key id in `k`. Checked later under a policy that requires a\n",
+        "new": "A pass issued in Approved Wallets has `h: []` and the wallet's key id in `k`. Checked later under a policy that requires a\n"
+      },
+      {
+        "old": "(`policy_invalid`), an Approved wallets challenge with no policy (`policy_required`) or under a policy that requires a\n",
+        "new": "(`policy_invalid`), an Approved Wallets challenge with no policy (`policy_required`) or under a policy that requires a\n"
+      },
+      {
+        "old": "- `test/fixtures/policy-bundle-wallets.json` (policy v:2, Approved wallets) and `test/fixtures/policy-bundle-plus.json`\n  (the same wallets as policy v:1, Approved wallets + TOKEN): bundles signed by the TOKENLOCK policy signer with a\n",
+        "new": "- `test/fixtures/policy-bundle-wallets.json` (policy v:2, Approved Wallets) and `test/fixtures/policy-bundle-plus.json`\n  (the same wallets as policy v:1, Approved Wallets + TOKEN): bundles signed by the TOKENLOCK policy signer with a\n"
+      }
+    ],
+    "examples/cloudflare-worker/worker.js": [
+      {
+        "old": "const VERSION = '0.6.5';\n",
+        "new": "const VERSION = '0.6.6';\n"
+      }
+    ],
+    "examples/self-verify-enterprise.mjs": [
+      {
+        "old": " * Complete enterprise self-verify flow (SDK 0.3.3 docs/examples; Approved wallets variant since 0.6.0).\n",
+        "new": " * Complete enterprise self-verify flow (SDK 0.3.3 docs/examples; Approved Wallets variant since 0.6.0).\n"
+      },
+      {
+        "old": "/** Default bundle lifetime the hosted policy API uses for a site in Approved wallets (0.6.0). */\n",
+        "new": "/** Default bundle lifetime the hosted policy API uses for a site in Approved Wallets (0.6.0). */\n"
+      },
+      {
+        "old": " * Approved wallets (SDK 0.6.0): the signed list of approved wallets decides who gets in. No Token is checked, so there\n",
+        "new": " * Approved Wallets (SDK 0.6.0): the signed list of Approved Wallets decides who gets in. No Token is checked, so there\n"
+      }
+    ],
+    "package-lock.json": [
+      {
+        "old": "  \"name\": \"@tokenlock/sdk\",\n  \"version\": \"0.6.5\",\n",
+        "new": "  \"name\": \"@tokenlock/sdk\",\n  \"version\": \"0.6.6\",\n"
+      },
+      {
+        "old": "      \"version\": \"0.6.5\",\n",
+        "new": "      \"version\": \"0.6.6\",\n"
+      }
+    ],
+    "package.json": [
+      {
+        "old": "  \"version\": \"0.6.5\",\n",
+        "new": "  \"version\": \"0.6.6\",\n"
+      }
+    ],
+    "php/README.md": [
+      {
+        "old": "## Upgrading to 0.6.5 (current)\n\nCurrent release: **0.6.5** (PHP drop-in 0.6.5; npm SDK 0.6.5, unchanged). Wording only; upload the whole `tokenlock/`\n",
+        "new": "## Upgrading to 0.6.6 (current)\n\nCurrent release: **0.6.6** (PHP drop-in 0.6.6; npm SDK 0.6.6). Upload the whole `tokenlock/` folder, keeping your\n`config.php`. No access decision changes.\n\n- **When sign-in cannot start,** the page shows a neutral \"Sign-in unavailable\" card and names the cause instead of the\n  Approved Wallets card and \"Try again in a minute\": the site's access policy could not be loaded from TOKENLOCK (check\n  the site's mode in the dashboard: Approved Wallets, Approved Wallets + TOKEN or Token only), is out of date, could not\n  be read, an update was refused, the policy cache folder is not writable, the PHP GMP extension is off, or the settings\n  are invalid. `challenge.php` and `verify.php` answer the same text in `error`. Nothing is signed and there is no\n  wallet button, as before.\n- The page now loads `signin.js?v=0.6.6`.\n\n## Upgrading to 0.6.5\n\nRelease: **0.6.5** (PHP drop-in 0.6.5; npm SDK 0.6.5, unchanged). Wording only; upload the whole `tokenlock/`\n"
+      }
+    ],
+    "php/test/dropin-ui-061.mjs": [
+      {
+        "old": "    assert.match(h, /<script src=\"\\/tokenlock\\/signin\\.js\\?v=0\\.6\\.5\" data-tokenlock-signin data-mode=\"token\" data-fallback=\"\\/holders\\/\" data-site-key=\"pk_b{43}\" data-api=\"http:\\/\\/127\\.0\\.0\\.1:\\d+\"><\\/script>/);\n",
+        "new": "    // r31i retarget (0.6.6). Was: assert.match(h, /<script src=\"\\/tokenlock\\/signin\\.js\\?v=0\\.6\\.5\" data-tokenlock-signin data-mode=\"token\" data-fallback=\"\\/holders\\/\" data-site-key=\"pk_b{43}\" data-api=\"http:\\/\\/127\\.0\\.0\\.1:\\d+\"><\\/script>/);\n    assert.match(h, /<script src=\"\\/tokenlock\\/signin\\.js\\?v=0\\.6\\.6\" data-tokenlock-signin data-mode=\"token\" data-fallback=\"\\/holders\\/\" data-site-key=\"pk_b{43}\" data-api=\"http:\\/\\/127\\.0\\.0\\.1:\\d+\"><\\/script>/);\n"
+      },
+      {
+        "old": "    const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.5');\n",
+        "new": "    // r31i retarget (0.6.6). Was: const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.5');\n    const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.6');\n"
+      },
+      {
+        "old": "    assert.match(h, /Sign-in is not available right now/);\n    const c = await fetch(D.url + '/tokenlock/challenge.php', { headers: { accept: 'application/json' } });\n    assert.equal(c.status, 503); assert.deepEqual(setCookies(c), []);\n    const v = await fetch(D.url + '/tokenlock/verify.php', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ challenge_id: 'a'.repeat(32), address: 'bc1qtest', signature: 'AAAA' }) });\n    assert.equal(v.status, 503); assert.deepEqual(setCookies(v), []);\n",
+        "new": "    // r31i: was assert.match(h, /Sign-in is not available right now/);\n    // 0.6.6: a mode-neutral card and the cause by name (the policy endpoint is unreachable here: policy_unavailable).\n    const UNAV = 'This site’s access policy could not be loaded from TOKENLOCK, so sign-in is paused. If you run this site, check its mode in the TOKENLOCK dashboard (Approved Wallets, Approved Wallets + TOKEN or Token only), then reload this page.';\n    assert.ok(h.includes('<title>Sign in</title>') && h.includes('<h1>Sign-in unavailable</h1>') && h.includes('<p class=\"status err\">' + UNAV + '</p>'), 'neutral card and the named cause');\n    assert.doesNotMatch(h, /Approved Wallets only|Sign-in is not available right now/);\n    assert.equal(s.headers.get('retry-after'), '15');\n    const c = await fetch(D.url + '/tokenlock/challenge.php', { headers: { accept: 'application/json' } });\n    assert.equal(c.status, 503); assert.deepEqual(setCookies(c), []);\n    const cj = await c.json(); assert.equal(cj.code, 'policy_unavailable'); assert.equal(cj.error, UNAV, 'challenge JSON error = the page line'); // r31i\n    const v = await fetch(D.url + '/tokenlock/verify.php', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ challenge_id: 'a'.repeat(32), address: 'bc1qtest', signature: 'AAAA' }) });\n    assert.equal(v.status, 503); assert.deepEqual(setCookies(v), []);\n    const vj = await v.json(); assert.equal(vj.code, 'policy_unavailable'); assert.equal(vj.error, UNAV, 'verify JSON error = the page line'); // r31i\n"
+      }
+    ],
+    "php/test/dropin-ui-061.php": [
+      {
+        "old": "    ok(preg_match('#<script src=\"/tokenlock/signin\\.js\\?v=0\\.6\\.5\" data-tokenlock-signin data-mode=\"' . $mode . '\" data-fallback=\"/holders/\"#', $html) === 1, \"$mode: includes the local signin.js with the server's mode\");\n",
+        "new": "    // r31i retarget (0.6.6). Was: ok(preg_match('#<script src=\"/tokenlock/signin\\.js\\?v=0\\.6\\.5\" data-tokenlock-signin data-mode=\"' . $mode . '\" data-fallback=\"/holders/\"#', $html) === 1, \"$mode: includes the local signin.js with the server's mode\");\n    ok(preg_match('#<script src=\"/tokenlock/signin\\.js\\?v=0\\.6\\.6\" data-tokenlock-signin data-mode=\"' . $mode . '\" data-fallback=\"/holders/\"#', $html) === 1, \"$mode: includes the local signin.js with the server's mode\");\n"
+      }
+    ],
+    "php/test/http.mjs": [
+      {
+        "old": "    assert.match(t, /<script src=\"\\/tokenlock\\/signin\\.js\\?v=0\\.6\\.5\" data-tokenlock-signin data-mode=\"token\"/);\n",
+        "new": "    // r31i retarget (0.6.6). Was: assert.match(t, /<script src=\"\\/tokenlock\\/signin\\.js\\?v=0\\.6\\.5\" data-tokenlock-signin data-mode=\"token\"/);\n    assert.match(t, /<script src=\"\\/tokenlock\\/signin\\.js\\?v=0\\.6\\.6\" data-tokenlock-signin data-mode=\"token\"/);\n"
+      }
+    ],
+    "php/test/sdk-063-review-fixes.php": [
+      {
+        "old": "ok(TOKENLOCK_PHP === '0.6.5', 'TOKENLOCK_PHP is 0.6.5');\n",
+        "new": "// r31i retarget (0.6.6). Was: ok(TOKENLOCK_PHP === '0.6.5', 'TOKENLOCK_PHP is 0.6.5');\nok(TOKENLOCK_PHP === '0.6.6', 'TOKENLOCK_PHP is 0.6.6');\n"
+      }
+    ],
+    "php/test/sdk-064-copy.php": [
+      {
+        "old": "ok(TOKENLOCK_PHP === '0.6.5', 'TOKENLOCK_PHP is 0.6.5');\n",
+        "new": "// r31i retarget (0.6.6). Was: ok(TOKENLOCK_PHP === '0.6.5', 'TOKENLOCK_PHP is 0.6.5');\nok(TOKENLOCK_PHP === '0.6.6', 'TOKENLOCK_PHP is 0.6.6');\n"
+      }
+    ],
+    "php/test/sdk-r31g-php065.php": [
+      {
+        "old": "ok(TOKENLOCK_PHP === '0.6.5', 'TOKENLOCK_PHP is 0.6.5');\n$js = file_get_contents($ROOT . '/tokenlock/signin.js');\nok(strpos($js, \"window.TokenlockSignIn = { version: '0.6.5'\") !== false, 'signin.js TokenlockSignIn.version is 0.6.5');\nok(strpos(tokenlock_ui_render_signin(array_merge($base, array('mode' => 'token'))), '<script src=\"/tokenlock/signin.js?v=0.6.5\"') !== false, 'the page loads signin.js?v=0.6.5');\n",
+        "new": "// r31i retarget (0.6.6). Was: ok(TOKENLOCK_PHP === '0.6.5', 'TOKENLOCK_PHP is 0.6.5');\nok(TOKENLOCK_PHP === '0.6.6', 'TOKENLOCK_PHP is 0.6.6');\n$js = file_get_contents($ROOT . '/tokenlock/signin.js');\n// r31i retarget (0.6.6). Was: ok(strpos($js, \"window.TokenlockSignIn = { version: '0.6.5'\") !== false, 'signin.js TokenlockSignIn.version is 0.6.5');\nok(strpos($js, \"window.TokenlockSignIn = { version: '0.6.6'\") !== false, 'signin.js TokenlockSignIn.version is 0.6.6');\n// r31i retarget (0.6.6). Was: ok(strpos(tokenlock_ui_render_signin(array_merge($base, array('mode' => 'token'))), '<script src=\"/tokenlock/signin.js?v=0.6.5\"') !== false, 'the page loads signin.js?v=0.6.5');\nok(strpos(tokenlock_ui_render_signin(array_merge($base, array('mode' => 'token'))), '<script src=\"/tokenlock/signin.js?v=0.6.6\"') !== false, 'the page loads signin.js?v=0.6.6');\n"
+      }
+    ],
+    "php/test/sdk-r31h-recase.php": [
+      {
+        "old": "// The self-verify.php reason text mirrors Node's WALLETS_NEED_POLICY (src/self-verify/index.ts) and is left as is.\nok(strpos(file_get_contents($ROOT . '/tokenlock/self-verify.php'), \"'reason' => 'This sign-in is for approved wallets, and no access policy is configured to list them.'\") !== false, 'self-verify.php policy_required reason left as is (Node parity)');\n\necho \"A4 versions and syntax\\n\";\nok(TOKENLOCK_PHP === '0.6.5', 'TOKENLOCK_PHP is 0.6.5');\nok(strpos($js, \"window.TokenlockSignIn = { version: '0.6.5'\") !== false, 'signin.js version 0.6.5');\n",
+        "new": "// The self-verify.php reason text mirrors Node's WALLETS_NEED_POLICY (src/self-verify/index.ts); r31h left it, r31i\n// (0.6.6) recased both sides together. r31i: was\n//   ok(strpos(file_get_contents($ROOT . '/tokenlock/self-verify.php'), \"'reason' => 'This sign-in is for approved wallets, and no access policy is configured to list them.'\") !== false, 'self-verify.php policy_required reason left as is (Node parity)');\nok(strpos(file_get_contents($ROOT . '/tokenlock/self-verify.php'), \"'reason' => 'This sign-in is for Approved Wallets, and no access policy is configured to list them.'\") !== false && strpos(file_get_contents(dirname($ROOT) . '/src/self-verify/index.ts'), \"const WALLETS_NEED_POLICY = 'This sign-in is for Approved Wallets, and no access policy is configured to list them.';\") !== false, 'policy_required reason: Approved Wallets in PHP and Node, the same text');\n\necho \"A4 versions and syntax\\n\";\n// r31i retarget (0.6.6). Was: ok(TOKENLOCK_PHP === '0.6.5', 'TOKENLOCK_PHP is 0.6.5');\nok(TOKENLOCK_PHP === '0.6.6', 'TOKENLOCK_PHP is 0.6.6');\n// r31i retarget (0.6.6). Was: ok(strpos($js, \"window.TokenlockSignIn = { version: '0.6.5'\") !== false, 'signin.js version 0.6.5');\nok(strpos($js, \"window.TokenlockSignIn = { version: '0.6.6'\") !== false, 'signin.js version 0.6.6');\n"
+      }
+    ],
+    "php/test/self-verify-approved-wallets-060.php": [
+      {
+        "old": "    ok(strpos($r['reason'], 'approved wallets') !== false, 'policy_required reason speaks about approved wallets', $r['reason']);\n",
+        "new": "    // r31i: was ok(strpos($r['reason'], 'approved wallets') !== false, 'policy_required reason speaks about approved wallets', $r['reason']);\n    same($r['reason'], 'This sign-in is for Approved Wallets, and no access policy is configured to list them.', 'policy_required reason: Approved Wallets, exact text (the same as Node)');\n"
+      }
+    ],
+    "php/test/signin-js-dom-062.mjs": [
+      {
+        "old": "    '<script src=\"/tokenlock/signin.js?v=0.6.5\" data-tokenlock-signin data-mode=\"' + mode + '\" data-fallback=\"/holders/\"' + extra + '></script></body></html>';\n",
+        "new": "    // r31i retarget (0.6.6). Was: '<script src=\"/tokenlock/signin.js?v=0.6.5\" data-tokenlock-signin data-mode=\"' + mode + '\" data-fallback=\"/holders/\"' + extra + '></script></body></html>';\n    '<script src=\"/tokenlock/signin.js?v=0.6.6\" data-tokenlock-signin data-mode=\"' + mode + '\" data-fallback=\"/holders/\"' + extra + '></script></body></html>';\n"
+      },
+      {
+        "old": "  ok(typeof p.w.TokenlockSignIn === 'object' && p.w.TokenlockSignIn.version === '0.6.5' /* r31g retarget. Was: === '0.6.4' */ && p.w.TokenlockSignIn.mode === mode, `${mode}: the script ran (TokenlockSignIn ${p.w.TokenlockSignIn && p.w.TokenlockSignIn.version})`);\n",
+        "new": "  // r31i retarget (0.6.6). Was: ok(typeof p.w.TokenlockSignIn === 'object' && p.w.TokenlockSignIn.version === '0.6.5' /* r31g retarget. Was: === '0.6.4' */ && p.w.TokenlockSignIn.mode === mode, `${mode}: the script ran (TokenlockSignIn ${p.w.TokenlockSignIn && p.w.TokenlockSignIn.version})`);\n  ok(typeof p.w.TokenlockSignIn === 'object' && p.w.TokenlockSignIn.version === '0.6.6' /* r31g retarget. Was: === '0.6.4' */ && p.w.TokenlockSignIn.mode === mode, `${mode}: the script ran (TokenlockSignIn ${p.w.TokenlockSignIn && p.w.TokenlockSignIn.version})`);\n"
+      }
+    ],
+    "php/test/unit.php": [
+      {
+        "old": "eq(TOKENLOCK_PHP, '0.6.5', 'version 0.6.5');\n",
+        "new": "// r31i retarget (0.6.6). Was: eq(TOKENLOCK_PHP, '0.6.5', 'version 0.6.5');\neq(TOKENLOCK_PHP, '0.6.6', 'version 0.6.6');\n"
+      }
+    ],
+    "php/tokenlock/challenge.php": [
+      {
+        "old": " * TOKENLOCK PHP drop-in 0.6.5: a one-time challenge for the local sign-in (Approved Wallets, Approved Wallets + TOKEN).\n",
+        "new": " * TOKENLOCK PHP drop-in 0.6.6: a one-time challenge for the local sign-in (Approved Wallets, Approved Wallets + TOKEN).\n"
+      }
+    ],
+    "php/tokenlock/self-verify.php": [
+      {
+        "old": "    // 0.6.0: a challenge with no assets and no \"any name\" (Approved wallets) reads \"Requires: an approved wallet\".\n",
+        "new": "    // 0.6.0: a challenge with no assets and no \"any name\" (Approved Wallets) reads \"Requires: an approved wallet\".\n"
+      },
+      {
+        "old": " * 0.6.0: 'approved_wallets' => true creates a challenge for an Approved wallets site (no Token named; the signed policy\n",
+        "new": " * 0.6.0: 'approved_wallets' => true creates a challenge for an Approved Wallets site (no Token named; the signed policy\n"
+      },
+      {
+        "old": "    // 0.6.0: a validated v2 policy (Approved wallets) skips only this step: no Token is required, so revoked_assets and\n",
+        "new": "    // 0.6.0: a validated v2 policy (Approved Wallets) skips only this step: no Token is required, so revoked_assets and\n"
+      },
+      {
+        "old": " * 0.6.0: 'holdings' is optional. An Approved wallets (v2) policy never reads holdings; a Token sign-in without\n",
+        "new": " * 0.6.0: 'holdings' is optional. An Approved Wallets (v2) policy never reads holdings; a Token sign-in without\n"
+      },
+      {
+        "old": "    // 0.6.0: an Approved wallets challenge needs a policy that lists the wallets.\n    $walletsRec = ($rec['approved_wallets'] ?? null) === true;\n    if ($walletsRec && empty($cfg['policy'])) {\n        return $out('policy_required', array('address' => $address, 'reason' => 'This sign-in is for approved wallets, and no access policy is configured to list them.'));\n",
+        "new": "    // 0.6.0: an Approved Wallets challenge needs a policy that lists the wallets.\n    $walletsRec = ($rec['approved_wallets'] ?? null) === true;\n    if ($walletsRec && empty($cfg['policy'])) {\n        return $out('policy_required', array('address' => $address, 'reason' => 'This sign-in is for Approved Wallets, and no access policy is configured to list them.'));\n"
+      },
+      {
+        "old": "    // 0.6.0: a v2 policy (Approved wallets) decides on its key list alone: holdings are never read, the challenge's assets\n",
+        "new": "    // 0.6.0: a v2 policy (Approved Wallets) decides on its key list alone: holdings are never read, the challenge's assets\n"
+      },
+      {
+        "old": "    // An Approved wallets challenge under a policy that requires a Token: there is no Token to check.\n",
+        "new": "    // An Approved Wallets challenge under a policy that requires a Token: there is no Token to check.\n"
+      }
+    ],
+    "php/tokenlock/signin-ui.php": [
+      {
+        "old": " * TOKENLOCK PHP drop-in 0.6.5: sign-in UI for every access mode (Token only, Approved Wallets, Approved Wallets + TOKEN).\n",
+        "new": " * TOKENLOCK PHP drop-in 0.6.6: sign-in UI for every access mode (Token only, Approved Wallets, Approved Wallets + TOKEN).\n"
+      },
+      {
+        "old": "    list($p, $err) = tokenlock_sv_policy_get($source);\n",
+        "new": "    list($p, $err) = tokenlock_ui_policy_get($source);\n"
+      },
+      {
+        "old": "",
+        "new": "}\n\n/**\n * 0.6.6: load the signed policy for the sign-in UI. Like tokenlock_sv_policy_get() (which verify still uses, unchanged),\n * but the refusals that name a cause are kept: policy_expired, policy_invalid, policy_downgrade, policy_relaxation,\n * policy_rollback, policy_cache_failed. Everything else (the TOKENLOCK API answered an error such as 503\n * access_unavailable, or could not be reached) stays policy_unavailable. Returns array(policy|null, code|null).\n */\nfunction tokenlock_ui_policy_get($src)\n{\n    try {\n        return array(call_user_func($src), null);\n    } catch (Throwable $e) {\n        $keep = array('policy_expired', 'policy_invalid', 'policy_downgrade', 'policy_relaxation', 'policy_rollback', 'policy_cache_failed');\n        return array(null, ($e instanceof TokenlockSelfVerifyError && in_array($e->tlcode, $keep, true)) ? $e->tlcode : 'policy_unavailable');\n    }\n}\n\n/**\n * 0.6.6: why sign-in cannot start, by tokenlock_ui_mode() error code. The same text is the sign-in page's problem line and\n * the challenge / verify JSON `error`. Plain text (the page escapes it); no internals, no secrets. Before 0.6.6 every cause\n * read \"Sign-in is not available right now. Try again in a minute.\" (e.g. the hosted API refusing to sign a policy for a\n * settings pair it cannot sign, which a retry never fixes).\n */\nfunction tokenlock_ui_problem($code)\n{\n    $dash = 'check its mode in the TOKENLOCK dashboard (Approved Wallets, Approved Wallets + TOKEN or Token only)';\n    switch ($code) {\n        case 'bad_config':\n            return \"This site\\xE2\\x80\\x99s sign-in settings are invalid, so sign-in is refused. The site owner can find the reason in the server error log.\";\n        case 'gmp_missing':\n            return 'This server cannot check wallet signatures: the PHP GMP extension is off. If you run this site, turn on GMP (ext-gmp), then reload this page.';\n        case 'policy_expired':\n            return \"This site\\xE2\\x80\\x99s access policy is out of date and could not be refreshed. Try again in a minute. If it keeps happening and you run this site, $dash.\";\n        case 'policy_invalid':\n            return \"This site\\xE2\\x80\\x99s access policy could not be read, so sign-in is refused. If you run this site, $dash.\";\n        case 'policy_downgrade':\n        case 'policy_relaxation':\n        case 'policy_rollback':\n            return \"An update to this site\\xE2\\x80\\x99s access policy was refused because it would loosen or roll back access, so sign-in is paused. If you run this site, $dash, then reload this page.\";\n        case 'policy_cache_failed':\n            return \"This server could not update its saved copy of this site\\xE2\\x80\\x99s access policy, so sign-in is paused. If you run this site, check that the tokenlock cache folder is writable.\";\n        default: // policy_unavailable (the TOKENLOCK API refused or could not be reached), or no code\n            return \"This site\\xE2\\x80\\x99s access policy could not be loaded from TOKENLOCK, so sign-in is paused. If you run this site, $dash, then reload this page.\";\n    }\n}\n\n/** 0.6.6: the card when the mode cannot be established: mode-neutral (was: the Approved Wallets card). */\nfunction tokenlock_ui_copy_unavailable()\n{\n    return array(\n        'title' => 'Sign in',\n        'heading' => 'Sign-in unavailable',\n        'lead' => 'This page cannot start a sign-in right now.',\n        'button' => '',\n        'note' => 'Nothing was signed, paid or sent.',\n    );\n"
+      },
+      {
+        "old": "    tokenlock_send_json($m['error'] === 'bad_config' ? 500 : 503, array('ok' => false, 'code' => $m['error'] ? $m['error'] : 'unavailable', 'error' => 'Sign-in is not available right now. Try again in a minute.'));\n",
+        "new": "    // 0.6.6: `error` names the cause, the same text as the sign-in page (was \"Sign-in is not available right now. Try again in a minute.\").\n    tokenlock_send_json($m['error'] === 'bad_config' ? 500 : 503, array('ok' => false, 'code' => $m['error'] ? $m['error'] : 'unavailable', 'error' => tokenlock_ui_problem($m['error'])));\n"
+      },
+      {
+        "old": "            tokenlock_send_json(503, array('ok' => false, 'code' => 'asset_required', 'error' => 'Sign-in is not available right now. Try again in a minute.'));\n",
+        "new": "            // 0.6.6: a settings gap, not an outage (was \"Sign-in is not available right now. Try again in a minute.\").\n            tokenlock_send_json(503, array('ok' => false, 'code' => 'asset_required', 'error' => \"This site uses Approved Wallets + TOKEN, but no Token is named in its access policy or in this server\\xE2\\x80\\x99s config, so sign-in is refused. If you run this site, add the accepted Token in the TOKENLOCK dashboard or in the self_verify assets in config.php.\"));\n"
+      },
+      {
+        "old": "        tokenlock_send_json($e->status >= 500 ? 503 : 500, array('ok' => false, 'code' => $e->tlcode, 'error' => 'Sign-in is not available right now. Try again in a minute.'));\n    } catch (Throwable $e) {\n        tokenlock_send_json(503, array('ok' => false, 'code' => 'unavailable', 'error' => 'Sign-in is not available right now. Try again in a minute.'));\n",
+        "new": "        // 0.6.6: name the cause (was \"Sign-in is not available right now. Try again in a minute.\" for both).\n        tokenlock_send_json($e->status >= 500 ? 503 : 500, array('ok' => false, 'code' => $e->tlcode, 'error' => $e->status >= 500\n            ? 'This server could not start a sign-in right now. Try again in a minute.'\n            : 'This sign-in page is not configured correctly (' . $e->tlcode . '), so sign-in is refused. If you run this site, check the self_verify block in tokenlock/config.php.'));\n    } catch (Throwable $e) {\n        tokenlock_send_json(503, array('ok' => false, 'code' => 'unavailable', 'error' => 'This server could not save the sign-in request. Try again in a minute. If it keeps happening and you run this site, check that the tokenlock cache folder is writable.'));\n"
+      },
+      {
+        "old": "    $copy = tokenlock_ui_copy($mode !== null ? $mode : TOKENLOCK_UI_MODE_WALLETS);\n",
+        "new": "    $copy = $mode !== null ? tokenlock_ui_copy($mode) : tokenlock_ui_copy_unavailable(); // 0.6.6: was the Approved Wallets copy for null\n"
+      },
+      {
+        "old": "        $out .= '      <p class=\"status err\">' . (isset($o['problem_html']) ? $o['problem_html'] : 'Sign-in is not available right now. Try again in a minute.') . '</p>\n",
+        "new": "        $out .= '      <p class=\"status err\">' . (isset($o['problem_html']) ? $o['problem_html'] : $h(tokenlock_ui_problem(null))) . '</p>\n"
+      }
+    ],
+    "php/tokenlock/signin.js": [
+      {
+        "old": "/*! TOKENLOCK PHP drop-in 0.6.5: sign-in UI (card button, wallet modal, one-click sign, auto-submit, paste fallback).\n",
+        "new": "/*! TOKENLOCK PHP drop-in 0.6.6: sign-in UI (card button, wallet modal, one-click sign, auto-submit, paste fallback).\n"
+      },
+      {
+        "old": "    if (!/^https?:\\/\\//.test(API)) throw new Error('Sign-in is not available right now. Refresh and try again.');\n",
+        "new": "    // 0.6.6: name the cause (was 'Sign-in is not available right now. Refresh and try again.')\n    if (!/^https?:\\/\\//.test(API)) throw new Error('This sign-in page has no valid TOKENLOCK address (api_base), so sign-in cannot start. If you run this site, check tokenlock/config.php.');\n"
+      },
+      {
+        "old": "      if (!c) { stop('Sign-in is not available right now. Refresh and try again.'); return; }\n",
+        "new": "      // 0.6.6: name the cause (was 'Sign-in is not available right now. Refresh and try again.')\n      if (!c) { stop('This sign-in page names a mode this signin.js does not know. Reload the page; if it keeps happening and you run this site, upload the whole tokenlock folder from one release.'); return; }\n"
+      },
+      {
+        "old": "  window.TokenlockSignIn = { version: '0.6.5', mode: MODE, sign: sign, wallets: wallets, renderSigner: renderSigner, signIn: signIn };\n",
+        "new": "  window.TokenlockSignIn = { version: '0.6.6', mode: MODE, sign: sign, wallets: wallets, renderSigner: renderSigner, signIn: signIn };\n"
+      }
+    ],
+    "php/tokenlock/signin.php": [
+      {
+        "old": " * TOKENLOCK PHP drop-in 0.6.5: the sign-in page for every access mode. The mode is decided on the server\n",
+        "new": " * TOKENLOCK PHP drop-in 0.6.6: the sign-in page for every access mode. The mode is decided on the server\n"
+      },
+      {
+        "old": "    $problem = $ready ? '' : 'Sign-in is not available right now. Try again in a minute.';\n}\nif ($mode === null) {\n    // The mode cannot be established (policy missing, expired or invalid; GMP off): nothing can be signed, no button.\n    http_response_code(503);\n    header('Retry-After: 15');\n",
+        "new": "    // 0.6.6: the problem line names the cause (tokenlock_ui_problem); was 'Sign-in is not available right now. Try again in a minute.'\n    $problem = $ready ? '' : tokenlock_h(tokenlock_ui_problem($m['error']));\n}\nif ($mode === null) {\n    // The mode cannot be established (policy missing, expired, invalid or refused; GMP off): nothing can be signed, no\n    // button. 0.6.6: a configuration error is a 500 like the JSON endpoints (was 503 + Retry-After here too).\n    if ($m['error'] === 'bad_config') {\n        http_response_code(500);\n    } else {\n        http_response_code(503);\n        header('Retry-After: 15');\n    }\n"
+      }
+    ],
+    "php/tokenlock/tokenlock.php": [
+      {
+        "old": "define('TOKENLOCK_PHP', '0.6.5');\n",
+        "new": "define('TOKENLOCK_PHP', '0.6.6');\n"
+      }
+    ],
+    "php/tokenlock/verify.php": [
+      {
+        "old": " * TOKENLOCK PHP drop-in 0.6.5: check a signed challenge (Approved Wallets, Approved Wallets + TOKEN) and set the pass\n",
+        "new": " * TOKENLOCK PHP drop-in 0.6.6: check a signed challenge (Approved Wallets, Approved Wallets + TOKEN) and set the pass\n"
+      }
+    ],
+    "src/core.ts": [
+      {
+        "old": "export const VERSION = '0.6.5';\n",
+        "new": "export const VERSION = '0.6.6';\n"
+      }
+    ],
+    "src/self-verify/index.ts": [
+      {
+        "old": "  // 0.6.0: a challenge with no assets and no \"any name\" (Approved wallets) reads \"Requires: an approved wallet\".\n",
+        "new": "  // 0.6.0: a challenge with no assets and no \"any name\" (Approved Wallets) reads \"Requires: an approved wallet\" (signed\n  // protocol text, the same in PHP: unchanged in 0.6.6).\n"
+      },
+      {
+        "old": " * `approvedWallets: true` (0.6.0) creates a challenge for an Approved wallets site: no Token is named and the signed policy\n",
+        "new": " * `approvedWallets: true` (0.6.0) creates a challenge for an Approved Wallets site: no Token is named and the signed policy\n"
+      },
+      {
+        "old": "  // 0.6.0: a validated v2 policy (Approved wallets) skips only this step: no Token is required, so revoked_assets and\n",
+        "new": "  // 0.6.0: a validated v2 policy (Approved Wallets) skips only this step: no Token is required, so revoked_assets and\n"
+      },
+      {
+        "old": "  not_registered: 'This wallet is not a registered key for this site.', key_revoked: 'This key was revoked.', key_expired: 'This key has expired.', pending_approval: 'Waiting for the site admin to approve this wallet.',\n",
+        "new": "  not_registered: 'This wallet is not an Approved Wallet for this site.', key_revoked: 'This key was revoked.', key_expired: 'This key has expired.', pending_approval: 'Waiting for the site admin to approve this wallet.',\n"
+      },
+      {
+        "old": "const WALLETS_NEED_POLICY = 'This sign-in is for approved wallets, and no access policy is configured to list them.';\n/** `holdings` is optional since 0.6.0: an Approved wallets (v2) policy never reads holdings. A Token sign-in without it is lookup_failed. */\n",
+        "new": "const WALLETS_NEED_POLICY = 'This sign-in is for Approved Wallets, and no access policy is configured to list them.';\n/** `holdings` is optional since 0.6.0: an Approved Wallets (v2) policy never reads holdings. A Token sign-in without it is lookup_failed. */\n"
+      },
+      {
+        "old": "  // 0.6.0: an Approved wallets challenge needs a policy that lists the wallets.\n",
+        "new": "  // 0.6.0: an Approved Wallets challenge needs a policy that lists the wallets.\n"
+      },
+      {
+        "old": "  // 0.6.0: a v2 policy (Approved wallets) decides on its key list alone: holdings are never read, the challenge's assets\n",
+        "new": "  // 0.6.0: a v2 policy (Approved Wallets) decides on its key list alone: holdings are never read, the challenge's assets\n"
+      },
+      {
+        "old": "  // An Approved wallets challenge under a policy that requires a Token: there is no Token to check.\n",
+        "new": "  // An Approved Wallets challenge under a policy that requires a Token: there is no Token to check.\n"
+      }
+    ],
+    "test/default-origin-051.test.mjs": [
+      {
+        "old": "test('O1 package.json, JS VERSION and the packed worker example are 0.6.5; the PHP drop-in is 0.6.5', () => {\n  assert.equal(JSON.parse(read('package.json')).version, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4'\n  const lock = JSON.parse(read('package-lock.json'));\n  assert.equal(lock.version, '0.6.5'); assert.equal(lock.packages[''].version, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4'\n",
+        "new": "// r31i retarget (0.6.6). Was: test('O1 package.json, JS VERSION and the packed worker example are 0.6.5; the PHP drop-in is 0.6.5', () => {\ntest('O1 package.json, JS VERSION and the packed worker example are 0.6.6; the PHP drop-in is 0.6.6', () => {\n  // r31i retarget (0.6.6). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4'\n  assert.equal(JSON.parse(read('package.json')).version, '0.6.6'); // 0.6.5 retarget. Was: '0.6.4'\n  const lock = JSON.parse(read('package-lock.json'));\n  // r31i retarget (0.6.6). Was: assert.equal(lock.version, '0.6.5'); assert.equal(lock.packages[''].version, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4'\n  assert.equal(lock.version, '0.6.6'); assert.equal(lock.packages[''].version, '0.6.6'); // 0.6.5 retarget. Was: '0.6.4'\n"
+      },
+      {
+        "old": "  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.5'\\);/);\n  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.5';/); // 0.6.5 retarget. Was: '0.6.4'\n",
+        "new": "  // r31i retarget (0.6.6). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.5'\\);/);\n  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.6'\\);/);\n  // r31i retarget (0.6.6). Was: assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.5';/); // 0.6.5 retarget. Was: '0.6.4'\n  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.6';/); // 0.6.5 retarget. Was: '0.6.4'\n"
+      },
+      {
+        "old": "  assert.match(read('php/tokenlock/signin.php'), /<script src=\"https:\\/\\/tokenlock\\.ai\\/gate\\.js\"/);\n",
+        "new": "  // r31i (O2): since the 0.6.1 sign-in UI, signin.php renders through signin-ui.php and loads the drop-in's own signin.js;\n  // it never loads gate.js (from tokenlock.ai or anywhere). Was:\n  //   assert.match(read('php/tokenlock/signin.php'), /<script src=\"https:\\/\\/tokenlock\\.ai\\/gate\\.js\"/);\n  assert.doesNotMatch(read('php/tokenlock/signin.php').replace(/^\\s*(\\*|\\/\\/|\\/\\*).*$/gm, ''), /gate\\.js/, 'signin.php does not load gate.js (comments aside: its banner says it never does)');\n  assert.doesNotMatch(read('php/tokenlock/signin-ui.php').replace(/^\\s*(\\*|\\/\\/).*$/gm, ''), /<script[^>]*gate\\.js/, 'the rendered page has no gate.js script');\n  assert.match(read('php/tokenlock/signin-ui.php'), /'  <script src=\"\\/tokenlock\\/signin\\.js\\?v=' \\. \\$h\\(rawurlencode\\(TOKENLOCK_PHP\\)\\) \\. '\"' \\. \\$attrs \\. '><\\/script>/, 'it loads its own signin.js');\n  assert.match(read('php/tokenlock/signin.php'), /echo tokenlock_ui_render_signin\\(array\\(/, 'signin.php renders through signin-ui.php');\n"
+      },
+      {
+        "old": "",
+        "new": "  const NEG_FILE = 'php/test/dropin-ui-061.php';\n  const NEG_LINE = \"ok(!preg_match('#\" + oldHost.replace('.', '\\\\.') + \"#i', $js), 'no \" + oldHost + \" in signin.js (no default API base there)');\";\n  let negSeen = 0;\n"
+      },
+      {
+        "old": "    s.split('\\n').forEach((l, i) => { if (l.replace(/github\\.com\\/pappyg45\\/(?:proveitonchain-tokenlock|tokenlock)/g, '').includes(oldHost)) hits.push(`${f}:${i + 1}`); });\n  }\n  assert.deepEqual(hits, [], hits.join(', '));\n",
+        "new": "    // r31i (O4): exactly one line is exempt: the negative check in php/test/dropin-ui-061.php that the old host is NOT in\n    // signin.js (it must name the host to test its absence). Matched by its whole text and file, not a line number; any\n    // other line, in that file or elsewhere, is still a hit. Was:\n    //   s.split('\\n').forEach((l, i) => { if (l.replace(/github\\.com\\/pappyg45\\/(?:proveitonchain-tokenlock|tokenlock)/g, '').includes(oldHost)) hits.push(`${f}:${i + 1}`); });\n    s.split('\\n').forEach((l, i) => { if (f === NEG_FILE && l === NEG_LINE) { negSeen++; return; } if (l.replace(/github\\.com\\/pappyg45\\/(?:proveitonchain-tokenlock|tokenlock)/g, '').includes(oldHost)) hits.push(`${f}:${i + 1}`); });\n  }\n  assert.deepEqual(hits, [], hits.join(', '));\n  assert.equal(negSeen, 1, 'the exempt negative check exists exactly once (so the exemption cannot hide anything else)');\n"
+      },
+      {
+        "old": "  assert.equal(core.VERSION, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4' (0.6.4 docs-only retarget. Was: '0.6.3')\n",
+        "new": "  // r31i retarget (0.6.6). Was: assert.equal(core.VERSION, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4' (0.6.4 docs-only retarget. Was: '0.6.3')\n  assert.equal(core.VERSION, '0.6.6'); // 0.6.6 retarget. Was: '0.6.4' (0.6.4 docs-only retarget. Was: '0.6.3')\n"
+      }
+    ],
+    "test/lib/r31h-undo.mjs": [
+      {
+        "old": "",
+        "new": "import { undoR31i } from './r31i-undo.mjs'; // r31i: peeled first\n"
+      },
+      {
+        "old": "  if (!pairs) return text;\n  if (sha256(text) === PACK.base_sha256[p]) return text;\n",
+        "new": "  if (!pairs) return undoR31i(p, text); // r31i: a file r31h did not change may still carry r31i hunks\n  if (sha256(text) === PACK.base_sha256[p]) return text; // already the 530a8095 file (undoR31g passes that in)\n  text = undoR31i(p, text); // r31i: peel r31i first (identity for the fb87a7c file itself)\n"
+      }
+    ],
+    "test/lib/sdk063-undo.mjs": [
+      {
+        "old": "",
+        "new": "import { undoSdk064docs } from './sdk064docs-undo.mjs'; // r31i (P1): the 0.6.3 → d38d99c docs commits, peeled second\n"
+      },
+      {
+        "old": "",
+        "new": "  text = undoSdk064docs(p, text); // r31i: then the two docs-only commits (undoSdk064 ends at d38d99c, this pack at 0.6.3)\n"
+      }
+    ],
+    "test/sdk-063-review-fixes.test.mjs": [
+      {
+        "old": "",
+        "new": "import { SDK064DOCS_FILES } from './lib/sdk064docs-undo.mjs'; import { R31G_FILES } from './lib/r31g-undo.mjs'; import { R31H_FILES } from './lib/r31h-undo.mjs'; import { R31I_FILES } from './lib/r31i-undo.mjs'; // r31i retarget: P1 file list\n"
+      },
+      {
+        "old": "  for (const f of changed) assert.ok(SDK063_FILES.includes(f) || SDK064_FILES.includes(f), f + ' is in the 0.6.3 or the 0.6.4 hunks');\n",
+        "new": "  // r31i retarget: the later packs (0.6.4 docs commits, r31g, r31h, r31i) cover the rest; every modified file is in one of\n  // the packs that undoSdk063 peels. Was: for (const f of changed) assert.ok(SDK063_FILES.includes(f) || SDK064_FILES.includes(f), f + ' is in the 0.6.3 or the 0.6.4 hunks');\n  const LATER = new Set([...SDK064_FILES, ...SDK064DOCS_FILES, ...R31G_FILES, ...R31H_FILES, ...R31I_FILES]);\n  for (const f of changed) assert.ok(SDK063_FILES.includes(f) || LATER.has(f), f + ' is in the 0.6.3 hunks or a later pack');\n"
+      },
+      {
+        "old": "  assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.5**, PHP drop-in **0.6.4**.') && read('php/README.md').includes('## Upgrading to 0.6.5 (current)') && read('php/README.md').includes('\\n## Upgrading to 0.6.4\\n') && !read('php/README.md').includes('## Upgrading to 0.6.4 (current)'));\n",
+        "new": "  // r31i retarget (npm and PHP drop-in 0.6.6). Was:\n  //   assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.5**, PHP drop-in **0.6.4**.') && read('php/README.md').includes('## Upgrading to 0.6.5 (current)') && read('php/README.md').includes('\\n## Upgrading to 0.6.4\\n') && !read('php/README.md').includes('## Upgrading to 0.6.4 (current)'));\n  assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.6**, PHP drop-in **0.6.6**.') && read('README.md').includes('\\nRelease: npm `@tokenlock/sdk` **0.6.5**, PHP drop-in **0.6.4**.') && !read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.5**'));\n  assert.ok(read('php/README.md').includes('## Upgrading to 0.6.6 (current)') && read('php/README.md').includes('\\n## Upgrading to 0.6.5\\n') && read('php/README.md').includes('\\n## Upgrading to 0.6.4\\n') && !/## Upgrading to 0\\.6\\.[45] \\(current\\)/.test(read('php/README.md')));\n"
+      },
+      {
+        "old": "  assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n## PHP drop-in 0\\.6\\.5 \\(wording[^\\n]*; npm SDK stays 0\\.6\\.5\\)\\n[\\s\\S]*?\\n## 0\\.6\\.5 \\(wording/);\n",
+        "new": "  // r31i retarget: the newest headings are npm 0.6.6 and PHP drop-in 0.6.6, then the r31g PHP-only 0.6.5 entry and npm 0.6.5. Was:\n  //   assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n## PHP drop-in 0\\.6\\.5 \\(wording[^\\n]*; npm SDK stays 0\\.6\\.5\\)\\n[\\s\\S]*?\\n## 0\\.6\\.5 \\(wording/);\n  assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n## 0\\.6\\.6 \\(npm[^\\n]*\\)\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.6 \\([^\\n]*\\)\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.5 \\(wording[^\\n]*; npm SDK stays 0\\.6\\.5\\)\\n[\\s\\S]*?\\n## 0\\.6\\.5 \\(wording/);\n"
+      },
+      {
+        "old": "test('P3 npm is 0.6.5 and the PHP drop-in is 0.6.5; gate.js is not in this repo; copy rules on the new text; PHP 7.4 syntax only in the changed PHP', () => {\n  // 0.6.5 retarget: npm pins 0.6.4 → 0.6.5, PHP pins 0.6.3 → 0.6.4. Was (0.6.4 docs-only): package.json / lock / JS VERSION / worker are 0.6.4; PHP pins stay 0.6.3.\n  assert.equal(JSON.parse(read('package.json')).version, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4'\n  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.5'); assert.equal(lock.packages[''].version, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4'\n  assert.equal(core.VERSION, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4'\n  assert.match(read('src/core.ts'), /export const VERSION = '0\\.6\\.5';/); // 0.6.5 retarget. Was: '0.6.4'\n  // r31g retarget (PHP drop-in 0.6.5). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.4'\\);/);\n  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.5'\\);/);\n  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.5';/); // 0.6.5 retarget. Was: '0.6.4'\n  // r31g retarget. Was: assert.match(read('php/tokenlock/signin.js'), /TokenlockSignIn = \\{ version: '0\\.6\\.4',/);\n  assert.match(read('php/tokenlock/signin.js'), /TokenlockSignIn = \\{ version: '0\\.6\\.5',/);\n  // r31g retarget. Was: … assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\\.6\\.4:/, f);\n  for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js']) assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\\.6\\.5:/, f);\n",
+        "new": "// r31i retarget (0.6.6). Was: test('P3 npm is 0.6.5 and the PHP drop-in is 0.6.5; gate.js is not in this repo; copy rules on the new text; PHP 7.4 syntax only in the changed PHP', () => {\ntest('P3 npm is 0.6.6 and the PHP drop-in is 0.6.6; gate.js is not in this repo; copy rules on the new text; PHP 7.4 syntax only in the changed PHP', () => {\n  // 0.6.5 retarget: npm pins 0.6.4 → 0.6.5, PHP pins 0.6.3 → 0.6.4. Was (0.6.4 docs-only): package.json / lock / JS VERSION / worker are 0.6.4; PHP pins stay 0.6.3.\n  // r31i retarget (0.6.6). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4'\n  assert.equal(JSON.parse(read('package.json')).version, '0.6.6'); // 0.6.5 retarget. Was: '0.6.4'\n  // r31i retarget (0.6.6). Was: const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.5'); assert.equal(lock.packages[''].version, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4'\n  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.6'); assert.equal(lock.packages[''].version, '0.6.6'); // 0.6.5 retarget. Was: '0.6.4'\n  // r31i retarget (0.6.6). Was: assert.equal(core.VERSION, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4'\n  assert.equal(core.VERSION, '0.6.6'); // 0.6.5 retarget. Was: '0.6.4'\n  // r31i retarget (0.6.6). Was: assert.match(read('src/core.ts'), /export const VERSION = '0\\.6\\.5';/); // 0.6.5 retarget. Was: '0.6.4'\n  assert.match(read('src/core.ts'), /export const VERSION = '0\\.6\\.6';/); // 0.6.5 retarget. Was: '0.6.4'\n  // r31g retarget (PHP drop-in 0.6.5). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.4'\\);/);\n  // r31i retarget (0.6.6). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.5'\\);/);\n  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.6'\\);/);\n  // r31i retarget (0.6.6). Was: assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.5';/); // 0.6.5 retarget. Was: '0.6.4'\n  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.6';/); // 0.6.5 retarget. Was: '0.6.4'\n  // r31g retarget. Was: assert.match(read('php/tokenlock/signin.js'), /TokenlockSignIn = \\{ version: '0\\.6\\.4',/);\n  // r31i retarget (0.6.6). Was: assert.match(read('php/tokenlock/signin.js'), /TokenlockSignIn = \\{ version: '0\\.6\\.5',/);\n  assert.match(read('php/tokenlock/signin.js'), /TokenlockSignIn = \\{ version: '0\\.6\\.6',/);\n  // r31g retarget. Was: … assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\\.6\\.4:/, f);\n  // r31i retarget (0.6.6). Was: for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js']) assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\\.6\\.5:/, f);\n  for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js']) assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\\.6\\.6:/, f);\n"
+      }
+    ],
+    "test/sdk-064-copy.test.mjs": [
+      {
+        "old": "",
+        "new": "import { R31I_FILES } from './lib/r31i-undo.mjs'; // r31i retarget: C4 file list\n"
+      },
+      {
+        "old": "test('C3 sources: Node and PHP pick the first line the same way; PHP copy (not_registered, XCP Wallet); PHP version 0.6.5', () => {\n",
+        "new": "// r31i retarget (0.6.6). Was: test('C3 sources: Node and PHP pick the first line the same way; PHP copy (not_registered, XCP Wallet); PHP version 0.6.5', () => {\ntest('C3 sources: Node and PHP pick the first line the same way; PHP copy (not_registered, XCP Wallet); PHP version 0.6.6', () => {\n"
+      },
+      {
+        "old": "  assert.match(js, /TokenlockSignIn = \\{ version: '0\\.6\\.5',/);\n  // r31g retarget. Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.4'\\);/);\n  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.5'\\);/);\n  assert.equal(JSON.parse(read('package.json')).version, '0.6.5'); // 0.6.5 retarget (npm). Was: '0.6.4'\n",
+        "new": "  // r31i retarget (0.6.6). Was: assert.match(js, /TokenlockSignIn = \\{ version: '0\\.6\\.5',/);\n  assert.match(js, /TokenlockSignIn = \\{ version: '0\\.6\\.6',/);\n  // r31g retarget. Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.4'\\);/);\n  // r31i retarget (0.6.6). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.5'\\);/);\n  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.6'\\);/);\n  // r31i retarget (npm 0.6.6). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.5'); // 0.6.5 retarget (npm). Was: '0.6.4'\n  assert.equal(JSON.parse(read('package.json')).version, '0.6.6');\n"
+      },
+      {
+        "old": "  const later = [...new Set([...R31G_FILES, ...R31H_FILES])].filter((f) => !SDK064_FILES.includes(f) && atBase(f)).sort();\n",
+        "new": "  // r31i retarget: r31i's pack joins the later packs. Was: const later = [...new Set([...R31G_FILES, ...R31H_FILES])].filter(…).sort();\n  const later = [...new Set([...R31G_FILES, ...R31H_FILES, ...R31I_FILES])].filter((f) => !SDK064_FILES.includes(f) && atBase(f)).sort();\n"
+      }
+    ],
+    "test/sdk-r31g-php065.test.mjs": [
+      {
+        "old": "\nconst ROOT = new URL('..', import.meta.url);\nconst read = (p) => readFileSync(new URL(p, ROOT), 'utf8');\nconst sha256 = (s) => createHash('sha256').update(s).digest('hex');\nconst git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8' });\nconst changed = () => git('diff', '--name-only', R31G_BASE).split('\\n').filter(Boolean);\n",
+        "new": "import { R31I_BASE, undoR31i } from './lib/r31i-undo.mjs'; // r31i retarget: this round's checks read the tree with r31i peeled (fb87a7c)\n\nconst ROOT = new URL('..', import.meta.url);\n// r31i retarget: r31g's checks are about r31g's own changes, so they read each file with r31i's hunks peeled (the exact\n// fb87a7c bytes, which test/sdk-r31i.test.mjs U1 proves) and diff against the committed r31h tree; the live 0.6.6 values\n// are checked in test/sdk-r31i.test.mjs. Was: const read = (p) => readFileSync(new URL(p, ROOT), 'utf8');\nconst read = (p) => undoR31i(p, readFileSync(new URL(p, ROOT), 'utf8'));\nconst sha256 = (s) => createHash('sha256').update(s).digest('hex');\nconst git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8' });\n// r31i retarget. Was: const changed = () => git('diff', '--name-only', R31G_BASE).split('\\n').filter(Boolean);\nconst changed = () => git('diff', '--name-only', R31G_BASE, R31I_BASE).split('\\n').filter(Boolean);\n"
+      },
+      {
+        "old": "  const added = git('diff', '-U0', R31G_BASE, '--', 'README.md', 'php/README.md', 'CHANGELOG.md', 'php/tokenlock').split('\\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).join('\\n');\n",
+        "new": "  // r31i retarget: the diff ends at fb87a7c (r31h as merged). Was: const added = git('diff', '-U0', R31G_BASE, '--', …)\n  const added = git('diff', '-U0', R31G_BASE, R31I_BASE, '--', 'README.md', 'php/README.md', 'CHANGELOG.md', 'php/tokenlock').split('\\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).join('\\n');\n"
+      },
+      {
+        "old": "  const mod = git('diff', '--name-only', '--diff-filter=M', R31G_BASE).split('\\n').filter(Boolean).sort();\n  for (const f of R31G_FILES) assert.ok(mod.includes(f), f + ' is modified');\n  assert.deepEqual(mod.filter((f) => !R31G_FILES.includes(f)), R31H_FILES.filter((f) => !R31G_FILES.includes(f) && !R31G_NEW_FILES.includes(f)).sort(), 'every other modified file is exactly an r31h-only hunk file');\n  assert.deepEqual(git('diff', '--name-only', '--diff-filter=A', R31G_BASE).split('\\n').filter(Boolean).sort(), [...R31G_NEW_FILES, ...R31H_NEW_FILES].sort());\n",
+        "new": "  // r31i retarget: against the committed r31h tree (r31i's own files are covered by its pack). Was:\n  //   const mod = git('diff', '--name-only', '--diff-filter=M', R31G_BASE).split('\\n').filter(Boolean).sort();\n  const mod = git('diff', '--name-only', '--diff-filter=M', R31G_BASE, R31I_BASE).split('\\n').filter(Boolean).sort();\n  for (const f of R31G_FILES) assert.ok(mod.includes(f), f + ' is modified');\n  assert.deepEqual(mod.filter((f) => !R31G_FILES.includes(f)), R31H_FILES.filter((f) => !R31G_FILES.includes(f) && !R31G_NEW_FILES.includes(f)).sort(), 'every other modified file is exactly an r31h-only hunk file');\n  // r31i retarget. Was: assert.deepEqual(git('diff', '--name-only', '--diff-filter=A', R31G_BASE).split('\\n').filter(Boolean).sort(), [...R31G_NEW_FILES, ...R31H_NEW_FILES].sort());\n  assert.deepEqual(git('diff', '--name-only', '--diff-filter=A', R31G_BASE, R31I_BASE).split('\\n').filter(Boolean).sort(), [...R31G_NEW_FILES, ...R31H_NEW_FILES].sort());\n"
+      }
+    ],
+    "test/sdk-r31h-recase.test.mjs": [
+      {
+        "old": "\nconst ROOT = new URL('..', import.meta.url);\nconst read = (p) => readFileSync(new URL(p, ROOT), 'utf8');\n",
+        "new": "import { R31I_BASE, undoR31i } from './lib/r31i-undo.mjs'; // r31i retarget: this round's checks read the tree with r31i peeled (fb87a7c)\n\nconst ROOT = new URL('..', import.meta.url);\n// r31i retarget: N1 and U1 are about r31h's own changes, so they read with r31i's hunks peeled (the exact fb87a7c bytes,\n// proved by test/sdk-r31i.test.mjs U1) and diff against the committed r31h tree; A3 / A4 still run the live code.\n// Was: const read = (p) => readFileSync(new URL(p, ROOT), 'utf8');\nconst read = (p) => undoR31i(p, readFileSync(new URL(p, ROOT), 'utf8'));\n"
+      },
+      {
+        "old": "  const ch = git('diff', '--name-only', R31H_BASE).split('\\n').filter(Boolean);\n",
+        "new": "  // r31i retarget. Was: const ch = git('diff', '--name-only', R31H_BASE).split('\\n').filter(Boolean);\n  const ch = git('diff', '--name-only', R31H_BASE, R31I_BASE).split('\\n').filter(Boolean);\n"
+      },
+      {
+        "old": "  const d = git('diff', '-U0', R31H_BASE, '--', 'CHANGELOG.md').split('\\n').filter((l) => /^[+-]/.test(l) && !/^(\\+\\+\\+|---)/.test(l));\n",
+        "new": "  // r31i retarget. Was: const d = git('diff', '-U0', R31H_BASE, '--', 'CHANGELOG.md')…\n  const d = git('diff', '-U0', R31H_BASE, R31I_BASE, '--', 'CHANGELOG.md').split('\\n').filter((l) => /^[+-]/.test(l) && !/^(\\+\\+\\+|---)/.test(l));\n"
+      },
+      {
+        "old": "  assert.deepEqual(git('diff', '--name-only', '--diff-filter=M', R31H_BASE).split('\\n').filter(Boolean).sort(), [...R31H_FILES].sort());\n  assert.deepEqual(git('diff', '--name-only', '--diff-filter=A', R31H_BASE).split('\\n').filter(Boolean).sort(), [...R31H_NEW_FILES].sort());\n",
+        "new": "  // r31i retarget: against the committed r31h tree. Was:\n  //   assert.deepEqual(git('diff', '--name-only', '--diff-filter=M', R31H_BASE).split('\\n').filter(Boolean).sort(), [...R31H_FILES].sort());\n  //   assert.deepEqual(git('diff', '--name-only', '--diff-filter=A', R31H_BASE).split('\\n').filter(Boolean).sort(), [...R31H_NEW_FILES].sort());\n  assert.deepEqual(git('diff', '--name-only', '--diff-filter=M', R31H_BASE, R31I_BASE).split('\\n').filter(Boolean).sort(), [...R31H_FILES].sort());\n  assert.deepEqual(git('diff', '--name-only', '--diff-filter=A', R31H_BASE, R31I_BASE).split('\\n').filter(Boolean).sort(), [...R31H_NEW_FILES].sort());\n"
+      }
+    ],
+    "test/self-verify-approved-wallets-060.test.mjs": [
+      {
+        "old": "  assert.match(noPol.reason, /approved wallets/);\n",
+        "new": "  // r31i: was assert.match(noPol.reason, /approved wallets/);\n  assert.equal(noPol.reason, 'This sign-in is for Approved Wallets, and no access policy is configured to list them.'); // the same text as PHP\n"
+      }
+    ]
+  },
+  "base_sha256": {
+    "CHANGELOG.md": "f3de49ee90371c303b70ff18c6c24ee21fb6e61a06adda809a559ed99297e6ee",
+    "README.md": "972a1bc9836ed43533239c073d76c880ad51cccddcde0b88111d965d3f62ebaf",
+    "docs/self-verify-spec.md": "0c33a020dd3a7745063bc29270fc99be5f61f237e136217a3a245bfde22fd31d",
+    "examples/cloudflare-worker/worker.js": "9f7c0081e1c37a81d597f5740032bcf25622ef0f6783ffa87407ec38122616bd",
+    "examples/self-verify-enterprise.mjs": "243f270f2fdeecadd3fa86885e264679b0e37d78a1af6dbcbe7a0a9637483146",
+    "package-lock.json": "b0c2de4ff3de647da45ae5dcce8c5c9d0a8ecfeb4696156af82b1888c33bd681",
+    "package.json": "c0a4e43a64ba5048ed9497e464d1fada7e697f0c888f8514ffdee4c857540d57",
+    "php/README.md": "bdf6305005fc18c0e6919d4ba5b50d8f4e6b765229dda7d9a403246a732ffbdb",
+    "php/test/dropin-ui-061.mjs": "2ee971b21fffea7202907d47e573ab9c12c3eaaf379ea8a806b243158d4a2f7d",
+    "php/test/dropin-ui-061.php": "7a6577e37b3224c0cb375e6799241a71957eae6fa5a8be0edfedc3b4d7640132",
+    "php/test/http.mjs": "360b966723f9722e65137e73110fd24514822c77ec3e9bb05202ec451afd4149",
+    "php/test/sdk-063-review-fixes.php": "a78180e2f19d3b288ed325fc7e9330dd2338ac854551f25d97efa40a3cc600c1",
+    "php/test/sdk-064-copy.php": "aca2d757f71fd3e6277b0d6c3821b2ab037fa5b2054edef0b04d39a31c400564",
+    "php/test/sdk-r31g-php065.php": "54d3e1acc7b72602505c3c66ab1d68d5d33fa04f19fecc3bf722b88d8056b0a5",
+    "php/test/sdk-r31h-recase.php": "d0fddb7f6af132012e2cc74e8d1d1a6e3de55f12e536af1c082a2d93652b9033",
+    "php/test/self-verify-approved-wallets-060.php": "c8aebf2d8eed89439246897bba1a8c8c18fffe6116c800c876de963dae1297a1",
+    "php/test/signin-js-dom-062.mjs": "6f0ae66aa620e803081162dda5e94a873cc8ddc79500fe220938803b2bfbaff8",
+    "php/test/unit.php": "a0a9fbf8a4fe5b8657f2aff2349a740d251cb16e02159041609b8c3fcc3f8e02",
+    "php/tokenlock/challenge.php": "29f26271f9f90a30dccd6f91ee8d939a677475966d8ff2d46ab79ce0b5b555a3",
+    "php/tokenlock/self-verify.php": "b2980d144b677f254eea47420cad3690aea7a3550afe0c7045b7f91ac556e26b",
+    "php/tokenlock/signin-ui.php": "b633a8a9f215aa1e28e03321728f1555f3da733200b4eab72d6ab2ce2c5bf73b",
+    "php/tokenlock/signin.js": "407024b393f2a6c361eb9da88eac569dd39f840ea8cbe2074f83b153a6710ac8",
+    "php/tokenlock/signin.php": "4ab04be0295bca746f930d9694a92f8639387e5963d970730724916157c54dc2",
+    "php/tokenlock/tokenlock.php": "63658e1b710ddd04de5360eee652908628654cd8b28a11911208b8bb2561e92c",
+    "php/tokenlock/verify.php": "92168da08fbcb78c79c4fc8b5d34ae233ff829a141e9f962465743ed24c24d64",
+    "src/core.ts": "1fdff3cca6c09d4f0438c8bc2875e678dd3a2133a35ee84114dd6cced33cac7f",
+    "src/self-verify/index.ts": "dba8e92d7b76ae95a8b345e5d15539e23b5f5a6a47825adc3bdc6083407fee5c",
+    "test/default-origin-051.test.mjs": "1dae4b40ceaff60a22e0a69c80c944557bbc502aeaed174ad4130c7a8f9452d8",
+    "test/lib/r31h-undo.mjs": "8abf8584df386a6d44744281f10cce33963baf0ffb4eddeb9ca683da061fed9f",
+    "test/lib/sdk063-undo.mjs": "69c12f950b899662edb925de29bbecfbe7f88ce15c4369367a854a1e3b11f8bf",
+    "test/sdk-063-review-fixes.test.mjs": "814a81192d4443a0d692ba5c4d2bd70ef973fc394bbbf04f90680e19dbfb167b",
+    "test/sdk-064-copy.test.mjs": "898c76020d73a0c6618e46fa6de415ba479161e489020b7e36190ddd8d095b28",
+    "test/sdk-r31g-php065.test.mjs": "06d0f45fd3ceea5eefc7ddbee1ee356a3d0c9402a9f026f33e52bc96ed0f965e",
+    "test/sdk-r31h-recase.test.mjs": "0dceedf79a8ebae6fba7e140fcf5ec8e4ce82d591474066131b4b9e3005fff76",
+    "test/self-verify-approved-wallets-060.test.mjs": "66807f179bcba44449142cbd7afc377783741a7120cacdc0253562d5db566c84"
+  }
+}

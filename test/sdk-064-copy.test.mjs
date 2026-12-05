@@ -7,6 +7,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { undoSdk064, sdk064Base, sha256, SDK064_FILES, SDK064_BASE_SHA256, SDK064_NEW_FILES, SDK064_BASE } from './lib/sdk064-undo.mjs';
 import { R31G_FILES } from './lib/r31g-undo.mjs'; import { R31H_FILES } from './lib/r31h-undo.mjs'; // r31h retarget: C4 file list
+import { R31I_FILES } from './lib/r31i-undo.mjs'; // r31i retarget: C4 file list
 
 const ROOT = new URL('..', import.meta.url);
 const read = (p) => readFileSync(new URL(p, ROOT), 'utf8');
@@ -36,7 +37,8 @@ test('C2 PHP and Node build byte-identical messages for every mode (needs php)',
 });
 
 // r31g: was test('C3 sources: … versions 0.6.4', …): the PHP drop-in is 0.6.5 now
-test('C3 sources: Node and PHP pick the first line the same way; PHP copy (not_registered, XCP Wallet); PHP version 0.6.5', () => {
+// r31i retarget (0.6.6). Was: test('C3 sources: Node and PHP pick the first line the same way; PHP copy (not_registered, XCP Wallet); PHP version 0.6.5', () => {
+test('C3 sources: Node and PHP pick the first line the same way; PHP copy (not_registered, XCP Wallet); PHP version 0.6.6', () => {
   const ts = read('src/self-verify/index.ts');
   assert.match(ts, /return \[!r\.assets\.length && !r\.any_name \? 'Sign in with your wallet' : 'Sign in with your Token', `Site: \$\{r\.site\}`,/);
   const sv = read('php/tokenlock/self-verify.php');
@@ -46,10 +48,13 @@ test('C3 sources: Node and PHP pick the first line the same way; PHP copy (not_r
   const js = read('php/tokenlock/signin.js');
   assert.match(js, /\{ id: 'xcpwallet', label: 'XCP Wallet', present:/); assert.doesNotMatch(js, /label: 'Bitcoin wallet'/);
   // r31g retarget. Was: assert.match(js, /TokenlockSignIn = \{ version: '0\.6\.4',/);
-  assert.match(js, /TokenlockSignIn = \{ version: '0\.6\.5',/);
+  // r31i retarget (0.6.6). Was: assert.match(js, /TokenlockSignIn = \{ version: '0\.6\.5',/);
+  assert.match(js, /TokenlockSignIn = \{ version: '0\.6\.6',/);
   // r31g retarget. Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.4'\);/);
-  assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.5'\);/);
-  assert.equal(JSON.parse(read('package.json')).version, '0.6.5'); // 0.6.5 retarget (npm). Was: '0.6.4'
+  // r31i retarget (0.6.6). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.5'\);/);
+  assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.6'\);/);
+  // r31i retarget (npm 0.6.6). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.5'); // 0.6.5 retarget (npm). Was: '0.6.4'
+  assert.equal(JSON.parse(read('package.json')).version, '0.6.6');
 });
 
 test('C4 undo pack: every modified file turns back into the exact published-main d38d99c bytes (was: 0.6.3 8b771757); new files listed apart', () => {
@@ -64,6 +69,7 @@ test('C4 undo pack: every modified file turns back into the exact published-main
   // d38d99c (undoSdk064 peels r31g and r31h first). Was: assert.deepEqual(changed, [...SDK064_FILES].sort());
   for (const f of SDK064_FILES) assert.ok(changed.includes(f), f + ' is modified');
   const atBase = (f) => { try { execFileSync('git', ['cat-file', '-e', `${SDK064_BASE}:${f}`], { cwd: ROOT, stdio: 'ignore' }); return true; } catch { return false; } };
-  const later = [...new Set([...R31G_FILES, ...R31H_FILES])].filter((f) => !SDK064_FILES.includes(f) && atBase(f)).sort();
+  // r31i retarget: r31i's pack joins the later packs. Was: const later = [...new Set([...R31G_FILES, ...R31H_FILES])].filter(…).sort();
+  const later = [...new Set([...R31G_FILES, ...R31H_FILES, ...R31I_FILES])].filter((f) => !SDK064_FILES.includes(f) && atBase(f)).sort();
   assert.deepEqual(changed.filter((f) => !SDK064_FILES.includes(f)), later, 'every other modified file is exactly an r31g / r31h hunk file');
 });

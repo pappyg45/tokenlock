@@ -216,7 +216,8 @@ test('V5 mode mismatches: Approved wallets record vs policy; Token record under 
   const keys = [key('key_w', w.address)];
   assert.equal((await signInWith({ w, now })).code, 'policy_required', 'approved_wallets record and no policy');
   const noPol = await signInWith({ w, now });
-  assert.match(noPol.reason, /approved wallets/);
+  // r31i: was assert.match(noPol.reason, /approved wallets/);
+  assert.equal(noPol.reason, 'This sign-in is for Approved Wallets, and no access policy is configured to list them.'); // the same text as PHP
   assert.equal((await signInWith({ w, policy: SV.localPolicy({ mode: 'token' }), holdings: SV.staticProvider({ [w.address]: ['TOKENLOCK'] }), now })).code, 'not_holder', 'token-mode policy');
   assert.equal((await signInWith({ w, policy: SV.localPolicy(v1(now, keys)), holdings: SV.staticProvider({ [w.address]: ['TOKENLOCK'] }), now })).code, 'not_holder', 'v1 registered (+ TOKEN) policy');
   const s = spy();

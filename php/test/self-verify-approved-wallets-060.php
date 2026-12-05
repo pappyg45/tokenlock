@@ -404,7 +404,8 @@ section('V5 mode mismatches', function () {
     $hold = tokenlock_sv_static_provider(array($w['address'] => array('TOKENLOCK')));
     $r = sign_in_with($w, null, null, $now);
     same($r['code'], 'policy_required', 'approved_wallets record and no policy');
-    ok(strpos($r['reason'], 'approved wallets') !== false, 'policy_required reason speaks about approved wallets', $r['reason']);
+    // r31i: was ok(strpos($r['reason'], 'approved wallets') !== false, 'policy_required reason speaks about approved wallets', $r['reason']);
+    same($r['reason'], 'This sign-in is for Approved Wallets, and no access policy is configured to list them.', 'policy_required reason: Approved Wallets, exact text (the same as Node)');
     same(sign_in_with($w, tokenlock_sv_local_policy(array('mode' => 'token')), $hold, $now)['code'], 'not_holder', 'token-mode policy');
     same(sign_in_with($w, tokenlock_sv_local_policy(v1($now, $keys)), $hold, $now)['code'], 'not_holder', 'v1 registered (+ TOKEN) policy');
     $calls = 0;

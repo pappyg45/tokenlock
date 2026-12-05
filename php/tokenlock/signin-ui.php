@@ -1,6 +1,6 @@
 <?php
 /**
- * TOKENLOCK PHP drop-in 0.6.5: sign-in UI for every access mode (Token only, Approved Wallets, Approved Wallets + TOKEN).
+ * TOKENLOCK PHP drop-in 0.6.6: sign-in UI for every access mode (Token only, Approved Wallets, Approved Wallets + TOKEN).
  *
  * The access mode is decided here, on the server, and never from anything the browser sends:
  *   - no 'self_verify' block in config.php, or a signed policy in token mode → Token only (the hosted sign-in, unchanged);
@@ -146,7 +146,7 @@ function tokenlock_ui_mode()
     }
     tokenlock_ui_load_self_verify(); // before any tokenlock_sv_* call (PHP resolves a function before its arguments)
     $source = tokenlock_ui_policy_source();
-    list($p, $err) = tokenlock_sv_policy_get($source);
+    list($p, $err) = tokenlock_ui_policy_get($source);
     if ($err !== null || !is_array($p)) {
         return $memo = array('mode' => null, 'policy' => null, 'error' => $err !== null ? $err : 'policy_unavailable');
     }
@@ -162,6 +162,63 @@ function tokenlock_ui_mode()
         return $memo = array('mode' => TOKENLOCK_UI_MODE_WALLETS_TOKEN, 'policy' => $p, 'error' => null);
     }
     return $memo = array('mode' => null, 'policy' => null, 'error' => 'policy_invalid');
+}
+
+/**
+ * 0.6.6: load the signed policy for the sign-in UI. Like tokenlock_sv_policy_get() (which verify still uses, unchanged),
+ * but the refusals that name a cause are kept: policy_expired, policy_invalid, policy_downgrade, policy_relaxation,
+ * policy_rollback, policy_cache_failed. Everything else (the TOKENLOCK API answered an error such as 503
+ * access_unavailable, or could not be reached) stays policy_unavailable. Returns array(policy|null, code|null).
+ */
+function tokenlock_ui_policy_get($src)
+{
+    try {
+        return array(call_user_func($src), null);
+    } catch (Throwable $e) {
+        $keep = array('policy_expired', 'policy_invalid', 'policy_downgrade', 'policy_relaxation', 'policy_rollback', 'policy_cache_failed');
+        return array(null, ($e instanceof TokenlockSelfVerifyError && in_array($e->tlcode, $keep, true)) ? $e->tlcode : 'policy_unavailable');
+    }
+}
+
+/**
+ * 0.6.6: why sign-in cannot start, by tokenlock_ui_mode() error code. The same text is the sign-in page's problem line and
+ * the challenge / verify JSON `error`. Plain text (the page escapes it); no internals, no secrets. Before 0.6.6 every cause
+ * read "Sign-in is not available right now. Try again in a minute." (e.g. the hosted API refusing to sign a policy for a
+ * settings pair it cannot sign, which a retry never fixes).
+ */
+function tokenlock_ui_problem($code)
+{
+    $dash = 'check its mode in the TOKENLOCK dashboard (Approved Wallets, Approved Wallets + TOKEN or Token only)';
+    switch ($code) {
+        case 'bad_config':
+            return "This site\xE2\x80\x99s sign-in settings are invalid, so sign-in is refused. The site owner can find the reason in the server error log.";
+        case 'gmp_missing':
+            return 'This server cannot check wallet signatures: the PHP GMP extension is off. If you run this site, turn on GMP (ext-gmp), then reload this page.';
+        case 'policy_expired':
+            return "This site\xE2\x80\x99s access policy is out of date and could not be refreshed. Try again in a minute. If it keeps happening and you run this site, $dash.";
+        case 'policy_invalid':
+            return "This site\xE2\x80\x99s access policy could not be read, so sign-in is refused. If you run this site, $dash.";
+        case 'policy_downgrade':
+        case 'policy_relaxation':
+        case 'policy_rollback':
+            return "An update to this site\xE2\x80\x99s access policy was refused because it would loosen or roll back access, so sign-in is paused. If you run this site, $dash, then reload this page.";
+        case 'policy_cache_failed':
+            return "This server could not update its saved copy of this site\xE2\x80\x99s access policy, so sign-in is paused. If you run this site, check that the tokenlock cache folder is writable.";
+        default: // policy_unavailable (the TOKENLOCK API refused or could not be reached), or no code
+            return "This site\xE2\x80\x99s access policy could not be loaded from TOKENLOCK, so sign-in is paused. If you run this site, $dash, then reload this page.";
+    }
+}
+
+/** 0.6.6: the card when the mode cannot be established: mode-neutral (was: the Approved Wallets card). */
+function tokenlock_ui_copy_unavailable()
+{
+    return array(
+        'title' => 'Sign in',
+        'heading' => 'Sign-in unavailable',
+        'lead' => 'This page cannot start a sign-in right now.',
+        'button' => '',
+        'note' => 'Nothing was signed, paid or sent.',
+    );
 }
 
 /** Approved Wallets + TOKEN: what the challenge asks for (the policy's assets / any_name, else config 'assets'). */
@@ -213,7 +270,8 @@ function tokenlock_ui_refuse_mode($m)
         tokenlock_send_json(409, array('ok' => false, 'code' => 'hosted_sign_in', 'error' => 'This site signs in with the hosted Token check.'));
     }
     tokenlock_headers_retry();
-    tokenlock_send_json($m['error'] === 'bad_config' ? 500 : 503, array('ok' => false, 'code' => $m['error'] ? $m['error'] : 'unavailable', 'error' => 'Sign-in is not available right now. Try again in a minute.'));
+    // 0.6.6: `error` names the cause, the same text as the sign-in page (was "Sign-in is not available right now. Try again in a minute.").
+    tokenlock_send_json($m['error'] === 'bad_config' ? 500 : 503, array('ok' => false, 'code' => $m['error'] ? $m['error'] : 'unavailable', 'error' => tokenlock_ui_problem($m['error'])));
 }
 
 /** Retry-After on a temporary refusal. Returns true when the header could be sent. */
@@ -250,7 +308,8 @@ function tokenlock_ui_handle_challenge()
         list($assets, $any) = tokenlock_ui_token_requirement($m['policy']);
         if (!$assets && !$any) {
             error_log('[TOKENLOCK] Approved Wallets + TOKEN: the policy names no Token and config has no self_verify assets; sign-in refused.');
-            tokenlock_send_json(503, array('ok' => false, 'code' => 'asset_required', 'error' => 'Sign-in is not available right now. Try again in a minute.'));
+            // 0.6.6: a settings gap, not an outage (was "Sign-in is not available right now. Try again in a minute.").
+            tokenlock_send_json(503, array('ok' => false, 'code' => 'asset_required', 'error' => "This site uses Approved Wallets + TOKEN, but no Token is named in its access policy or in this server\xE2\x80\x99s config, so sign-in is refused. If you run this site, add the accepted Token in the TOKENLOCK dashboard or in the self_verify assets in config.php."));
         }
         $o['assets'] = $assets;
         $o['any_name'] = $any;
@@ -258,9 +317,12 @@ function tokenlock_ui_handle_challenge()
     try {
         $c = tokenlock_sv_create_challenge($o);
     } catch (TokenlockSelfVerifyError $e) {
-        tokenlock_send_json($e->status >= 500 ? 503 : 500, array('ok' => false, 'code' => $e->tlcode, 'error' => 'Sign-in is not available right now. Try again in a minute.'));
+        // 0.6.6: name the cause (was "Sign-in is not available right now. Try again in a minute." for both).
+        tokenlock_send_json($e->status >= 500 ? 503 : 500, array('ok' => false, 'code' => $e->tlcode, 'error' => $e->status >= 500
+            ? 'This server could not start a sign-in right now. Try again in a minute.'
+            : 'This sign-in page is not configured correctly (' . $e->tlcode . '), so sign-in is refused. If you run this site, check the self_verify block in tokenlock/config.php.'));
     } catch (Throwable $e) {
-        tokenlock_send_json(503, array('ok' => false, 'code' => 'unavailable', 'error' => 'Sign-in is not available right now. Try again in a minute.'));
+        tokenlock_send_json(503, array('ok' => false, 'code' => 'unavailable', 'error' => 'This server could not save the sign-in request. Try again in a minute. If it keeps happening and you run this site, check that the tokenlock cache folder is writable.'));
     }
     tokenlock_send_json(200, array(
         'ok' => true,
@@ -469,7 +531,7 @@ function tokenlock_ui_require_json()
 function tokenlock_ui_render_signin($o)
 {
     $mode = isset($o['mode']) ? $o['mode'] : null;
-    $copy = tokenlock_ui_copy($mode !== null ? $mode : TOKENLOCK_UI_MODE_WALLETS);
+    $copy = $mode !== null ? tokenlock_ui_copy($mode) : tokenlock_ui_copy_unavailable(); // 0.6.6: was the Approved Wallets copy for null
     $ready = !empty($o['ready']) && $mode !== null;
     $h = 'tokenlock_h';
     $out = '<!doctype html>
@@ -488,7 +550,7 @@ function tokenlock_ui_render_signin($o)
       <p class="lead">' . $h($copy['lead']) . '</p>
 ';
     if (!$ready) {
-        $out .= '      <p class="status err">' . (isset($o['problem_html']) ? $o['problem_html'] : 'Sign-in is not available right now. Try again in a minute.') . '</p>
+        $out .= '      <p class="status err">' . (isset($o['problem_html']) ? $o['problem_html'] : $h(tokenlock_ui_problem(null))) . '</p>
 ';
     } else {
         $out .= '      <button type="button" id="tokenlock-go">' . $h($copy['button']) . '</button>

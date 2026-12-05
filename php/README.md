@@ -12,9 +12,22 @@ You choose the access rule in the [TOKENLOCK dashboard](https://tokenlock.ai/das
 
 This drop-in works on PHP 7.4 or newer (shared hosting and cPanel are fine). It needs no Composer packages. It uses `curl` when it is available, and falls back to `file_get_contents` if it is not. Enterprise or pilot teams can [self-verify](https://tokenlock.ai/docs/self-verify) on their own server instead. [Try access demo](https://tokenlock.ai/). Questions: [hello@tokenlock.ai](mailto:hello@tokenlock.ai).
 
-## Upgrading to 0.6.5 (current)
+## Upgrading to 0.6.6 (current)
 
-Current release: **0.6.5** (PHP drop-in 0.6.5; npm SDK 0.6.5, unchanged). Wording only; upload the whole `tokenlock/`
+Current release: **0.6.6** (PHP drop-in 0.6.6; npm SDK 0.6.6). Upload the whole `tokenlock/` folder, keeping your
+`config.php`. No access decision changes.
+
+- **When sign-in cannot start,** the page shows a neutral "Sign-in unavailable" card and names the cause instead of the
+  Approved Wallets card and "Try again in a minute": the site's access policy could not be loaded from TOKENLOCK (check
+  the site's mode in the dashboard: Approved Wallets, Approved Wallets + TOKEN or Token only), is out of date, could not
+  be read, an update was refused, the policy cache folder is not writable, the PHP GMP extension is off, or the settings
+  are invalid. `challenge.php` and `verify.php` answer the same text in `error`. Nothing is signed and there is no
+  wallet button, as before.
+- The page now loads `signin.js?v=0.6.6`.
+
+## Upgrading to 0.6.5
+
+Release: **0.6.5** (PHP drop-in 0.6.5; npm SDK 0.6.5, unchanged). Wording only; upload the whole `tokenlock/`
 folder, keeping your `config.php`. No access decision changes.
 
 - **Token only sign-in page:** the lead reads "Sign in with your Token to continue. Nothing is paid or sent."

@@ -189,7 +189,8 @@ try {
     // 0.6.4 retarget (version only). Was: ?v=0\.6\.2 — this pin was missed in 0.6.3 (the file was not run in that round), so
     // it failed at 0.6.3; it now follows TOKENLOCK_PHP.
     // r31g retarget (version only). Was: ?v=0\.6\.4
-    assert.match(t, /<script src="\/tokenlock\/signin\.js\?v=0\.6\.5" data-tokenlock-signin data-mode="token"/);
+    // r31i retarget (0.6.6). Was: assert.match(t, /<script src="\/tokenlock\/signin\.js\?v=0\.6\.5" data-tokenlock-signin data-mode="token"/);
+    assert.match(t, /<script src="\/tokenlock\/signin\.js\?v=0\.6\.6" data-tokenlock-signin data-mode="token"/);
     assert.doesNotMatch(t, /gate\.js/);
     assert.match(t, new RegExp('data-site-key="' + PK + '"'));
     assert.doesNotMatch(t, /sk_/);

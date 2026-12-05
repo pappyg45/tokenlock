@@ -1,0 +1,270 @@
+{
+  "base": "32693b5dc4f791b7c252c6250874d349df5ae2bd",
+  "files": {
+    "CHANGELOG.md": [
+      {
+        "old": "",
+        "new": "\n## 0.6.4 (docs only: README aligned with tokenlock.ai)\n\n- Docs-only release. The SDK and PHP READMEs now match the product copy on tokenlock.ai: the three access modes are\n  named Approved Wallets, Approved Wallets + TOKEN and Token only; \"We do the Token check\" and the stale 0.3.0 note are\n  gone. No code changes. Runtime behavior is unchanged from 0.6.3.\n- The PHP drop-in remains 0.6.3. This release does not change the PHP sources or ship a new PHP zip.\n- Versions 0.6.4: `package.json`, `package-lock.json` (top-level), `src/core.ts` `VERSION`, the Cloudflare Worker\n  example `VERSION`. `TOKENLOCK_PHP`, `signin.js` (`TokenlockSignIn.version`) and the PHP file banners stay 0.6.3.\n"
+      }
+    ],
+    "README.md": [
+      {
+        "old": "**Zero-trust access for the token era.** An extra layer in front of your login, admin, or API. Only verified token holders get through.\n\nYour content stays on your server. We do the Token check. Built for security teams, AI agents, and mining operations. Self-verify (public spec, no dependence on our API) is included in 0.3.0 for Enterprise or pilot sites: see [Self-verify (0.3.0)](#self-verify-030).\n\nVisitors click **Sign in with your Token**, sign a one-time message in their wallet (nothing is paid or sent), and get a short-lived pass. Your middleware checks the pass with your secret key on every request to a locked path.\n",
+        "new": "**Zero-trust access for the token era.**\n\nControl what your partners and their AI agents can access. Give a vendor access to a private portal, or let its agent read one API endpoint. Your partner signs in with a Bitcoin wallet. You choose which wallets qualify and what each can do. Your content stays on your server.\n\nVisitors sign a one-time message in a BIP-322 compatible Bitcoin wallet (XCP Wallet, Horizon, Unisat, Xverse and Leather). Nothing is paid or sent, and the private key never leaves the wallet. They get a short-lived pass. Your middleware checks the pass with your secret key on every request to a locked path. You can revoke a pass, or sign a wallet out everywhere, from the [dashboard](https://tokenlock.ai/dashboard). For a Token only site that needs that revoke to take effect on the very next request, set `cache: false`.\n\nYou choose the access rule in the dashboard, not in code:\n\n- **Approved Wallets** — choose which Bitcoin wallets can sign in. Wallet approval is enough.\n- **Approved Wallets + TOKEN** — require an Approved Wallet to also hold a Token you accept for that wallet.\n- **Token only** — let anyone whose wallet holds an accepted Token sign in. There's no wallet list to maintain.\n\nEnterprise or pilot teams can [self-verify](https://tokenlock.ai/docs/self-verify) on their own server instead. [Try access demo](https://tokenlock.ai/). Questions: [hello@tokenlock.ai](mailto:hello@tokenlock.ai).\n"
+      },
+      {
+        "old": "- TypeScript, ESM + CommonJS, zero dependencies\n- Which tokens unlock your site is set in your [dashboard](https://tokenlock.ai/dashboard), not in code\n",
+        "new": "- TypeScript, ESM + CommonJS, zero dependencies\n"
+      },
+      {
+        "old": "Sign in at **https://tokenlock.ai/dashboard**, add your site (its address, e.g. `https://yoursite.com`, plus `http://localhost:3000` while developing) and pick the tokens that unlock it. You get:\n",
+        "new": "Sign in at **https://tokenlock.ai/dashboard**, add your site (its address, e.g. `https://yoursite.com`, plus `http://localhost:3000` while developing) and choose the access rule: Approved Wallets, Approved Wallets + TOKEN, or Token only. You get:\n"
+      },
+      {
+        "old": "",
+        "new": "\n## 0.6.4: docs only\n\nDocs-only release of `@tokenlock/sdk`. The README (and `php/README.md`) now match the product copy on\n[tokenlock.ai](https://tokenlock.ai). No code changes. Runtime behavior and the PHP drop-in are unchanged from 0.6.3.\n"
+      },
+      {
+        "old": "site's access mode. The mode is decided on the server: Token only keeps the hosted Token check; Approved wallets and\nApproved wallets + TOKEN sign in on your server with self-verify (`'self_verify'` in `config.php`). `signin.php` no longer\n",
+        "new": "site's access mode. The mode is decided on the server: Token only keeps the hosted Token check; Approved Wallets and\nApproved Wallets + TOKEN sign in on your server with self-verify (`'self_verify'` in `config.php`). `signin.php` no longer\n"
+      },
+      {
+        "old": "## 0.6.0: Approved wallets in self-verify\n\n0.6.0 (SDK and PHP drop-in 0.6.0) made self-verify work in all three access modes: Token only,\nApproved wallets + TOKEN and Approved wallets. In Approved wallets no Token is checked: your server checks the wallet\nsignature and the signed list of approved wallets from the TOKENLOCK API (Enterprise or a pilot), and every other check\nstill runs. New: `createChallenge({ approvedWallets: true })`, and `holdings` is optional in `verifySignIn` when the\nsigned list is for Approved wallets. Older versions (SDK 0.5.4, PHP drop-in 0.5.5 and earlier) refuse the new list with\n`policy_invalid`, so upgrade before you switch a self-verify site to Approved wallets. See\n[Approved wallets self-verify](#approved-wallets-self-verify-060) and the [CHANGELOG](./CHANGELOG.md).\n",
+        "new": "## 0.6.0: Approved Wallets in self-verify\n\n0.6.0 (SDK and PHP drop-in 0.6.0) made self-verify work in all three access modes: Token only,\nApproved Wallets + TOKEN and Approved Wallets. In Approved Wallets no Token is checked: your server checks the wallet\nsignature and the signed list of approved wallets from the TOKENLOCK API (Enterprise or a pilot), and every other check\nstill runs. New: `createChallenge({ approvedWallets: true })`, and `holdings` is optional in `verifySignIn` when the\nsigned list is for Approved Wallets. Older versions (SDK 0.5.4, PHP drop-in 0.5.5 and earlier) refuse the new list with\n`policy_invalid`, so upgrade before you switch a self-verify site to Approved Wallets. See\n[Approved Wallets self-verify](#approved-wallets-self-verify-060) and the [CHANGELOG](./CHANGELOG.md).\n"
+      },
+      {
+        "old": "  tokenOnly: true, // any holder may open every protected path (no registered keys). Leave out to require route rules.\n",
+        "new": "  tokenOnly: true, // any holder may open every protected path (Token only). Leave out to require route rules.\n"
+      },
+      {
+        "old": "The button opens a wallet picker (Unisat, Xverse, Leather, Horizon and other browser wallets when installed) and always lets people paste a signature from any wallet with \"Sign message\" (Sparrow, Electrum, Bitcoin Core).\n",
+        "new": "The button opens a wallet picker (XCP Wallet, Horizon, Unisat, Xverse and Leather, and other browser wallets when installed) and always lets people paste a signature from any wallet with \"Sign message\" (Sparrow, Electrum, Bitcoin Core).\n"
+      },
+      {
+        "old": "| `tokenOnly` | `false` | 0.4.0. Token-only site: any holder may open every protected path (identity + token check). Without it, a site with no route policy answers `403 policy_required`. On a site with registered keys, routes are still enforced. Must be a boolean |\n",
+        "new": "| `tokenOnly` | `false` | 0.4.0. Token-only site: any holder may open every protected path (identity + token check). Without it, a site with no route policy answers `403 policy_required`. On a site with Approved Wallets, routes are still enforced. Must be a boolean |\n"
+      },
+      {
+        "old": "**Server-side check recommended.** This package checks the pass on your server, so locked content is never sent until we do the Token check. A browser-only setup with `gate.js` that just hides content in the page is a soft gate: the content still reaches the visitor and can be bypassed with an extension or dev tools. Fine for teasers and soft paywalls, not for anything that must stay private.\n",
+        "new": "**Server-side check recommended.** This package checks the pass on your server, so locked content is never sent until the pass is checked. A browser-only setup with `gate.js` that just hides content in the page is a soft gate: the content still reaches the visitor and can be bypassed with an extension or dev tools. Fine for teasers and soft paywalls, not for anything that must stay private.\n"
+      },
+      {
+        "old": "- A pass proves the visitor controlled a wallet holding your token when they signed in. It does not prove who they are.\n",
+        "new": "- A pass proves the visitor controlled the wallet at sign-in. If your rule requires a Token, holdings are also checked. It does not prove who they are.\n"
+      },
+      {
+        "old": "Unlimited sign-ins on every plan; plans are priced by monthly active wallets (each wallet that signs in to your sites counts once a month). Free: 1 site, 100 active wallets a month. Business ($149/mo) includes 20 sites, 10,000 active wallets, branding and webhooks. Enterprise is a custom contract. Paid in BTC. See https://tokenlock.ai/pricing. Going over never breaks your site.\n",
+        "new": "Unlimited sign-ins on every plan; plans are priced by monthly active wallets (each wallet that signs in to your sites counts once a month). Free: 1 site, 100 active wallets a month, Token only. Business ($149/mo) includes 20 sites, 10,000 active wallets, branding and webhooks, plus Approved Wallets and Approved Wallets + TOKEN. Enterprise is a custom annual contract, with the same Approved Wallets modes. Paid in BTC. See https://tokenlock.ai/pricing. Going over never breaks your site. Approved Wallets and Approved Wallets + TOKEN need Business, Enterprise, or a pilot.\n"
+      },
+      {
+        "old": "## Enterprise access controls (0.3.0)\n\nSites with **registered keys** turned on (Business, Enterprise, or a pilot) check every request against the key's routes, methods, environment and expiry. In **strict** mode (the 0.3.0 default) the SDK never caches registered-key answers, so an admin revoke or permission change is visible on the next request. A token transfer is noticed on the next hosted holdings re-check (at most `recheck_holdings_s`, 300 seconds by default), not immediately, even with `cache: false`. See [Revocation window](#revocation-window). Organizations are optional unless the site turns on `require_org`. The same site secret verifies passes and manages access, organizations and keys; separate credentials are planned, not shipped. Token-only sites (registered keys off) have no route rules: since 0.4.0 a check that names a path, method or environment answers `policy_required`; use identity-only checks or the middleware's `tokenOnly: true`. Full docs: https://tokenlock.ai/docs/enterprise\n",
+        "new": "## Enterprise access controls\n\nSites with **Approved Wallets** or **Approved Wallets + TOKEN** (Business, Enterprise, or a pilot) check every request against the wallet's routes, methods, environment and expiry. In **strict** mode (the default) the SDK never caches Approved Wallets answers, so a revoke or permission change is visible on the next request. A Token transfer is noticed on the next hosted holdings re-check (at most `recheck_holdings_s`, 300 seconds by default), not immediately, even with `cache: false`. See [Revocation window](#revocation-window). Organizations are optional unless the site turns on `require_org`. The same site secret verifies passes and manages access, organizations and Approved Wallets; separate credentials are planned, not shipped. **Token only** sites have no route rules: since 0.4.0 a check that names a path, method or environment answers `policy_required`; use identity-only checks or the middleware's `tokenOnly: true`. Full docs: https://tokenlock.ai/docs/enterprise\n"
+      },
+      {
+        "old": "## Security model (0.3.0)\n",
+        "new": "## Security model\n"
+      },
+      {
+        "old": "Three kinds of change reach your server at different speeds. Only admin changes to registered keys can be **0 s**.\n",
+        "new": "Three kinds of change reach your server at different speeds. Only admin changes to Approved Wallets can be **0 s**.\n"
+      },
+      {
+        "old": "| **Hosted verification**, strict (default), registered keys | **0 s**: never cached; every protected request asks the API, which reads the key live |\n| **Hosted verification**, `cache: false`, registered keys | **0 s** for these admin changes (holdings changes still follow table 3) |\n",
+        "new": "| **Hosted verification**, strict (default), Approved Wallets | **0 s**: never cached; every protected request asks the API, which reads the key live |\n| **Hosted verification**, `cache: false`, Approved Wallets | **0 s** for these admin changes (holdings changes still follow table 3) |\n"
+      },
+      {
+        "old": "| **Hosted verification**, registered keys (strict or `cache: false`) | On the next hosted holdings re-check: up to `recheck_holdings_s` (**300 s** by default; 60–86400, or 0 = only at sign-in) after the last successful check. The key is then paused (`pending_approval`). `cache: false` only turns off the SDK's own cache; it does **not** shorten this hosted re-check interval |\n",
+        "new": "| **Hosted verification**, Approved Wallets (strict or `cache: false`) | On the next hosted holdings re-check: up to `recheck_holdings_s` (**300 s** by default; 60–86400, or 0 = only at sign-in) after the last successful check. The key is then paused (`pending_approval`). `cache: false` only turns off the SDK's own cache; it does **not** shorten this hosted re-check interval |\n"
+      },
+      {
+        "old": "## Self-verify (0.3.0)\n\nRun the whole sign-in on your server: you issue the challenge, keep the nonce, verify the wallet signature locally\n(BIP-322 and legacy; XCP Wallet, Horizon, Unisat, Xverse, Leather) and read holdings from a source you choose.\nSpec: [docs/self-verify-spec.md](docs/self-verify-spec.md) · https://tokenlock.ai/docs/self-verify\n",
+        "new": "## Self-verify\n\nFor Enterprise or pilot sites. Run the whole sign-in on your own server: you issue the challenge, keep the nonce, verify the wallet signature locally\n(BIP-322 and legacy; XCP Wallet, Horizon, Unisat, Xverse, Leather) and read holdings from a source you choose. There is no call to our API for the check itself.\nGuide: https://tokenlock.ai/docs/self-verify · spec: [docs/self-verify-spec.md](docs/self-verify-spec.md)\n"
+      },
+      {
+        "old": "### Enterprise self-verify (registered keys, path, method, environment)\n",
+        "new": "### Enterprise self-verify (Approved Wallets, path, method, environment)\n"
+      },
+      {
+        "old": "Registered keys offline: `signedPolicy({ siteId, secretKey, publicKeys: { kid: key } })` pulls a BIP-340-signed bundle\n",
+        "new": "Approved Wallets offline: `signedPolicy({ siteId, secretKey, publicKeys: { kid: key } })` pulls a BIP-340-signed bundle\n"
+      },
+      {
+        "old": "### Approved wallets self-verify (0.6.0)\n\nIn Approved wallets the signed list decides who gets in: no Token is checked, so you don't configure a holdings source.\n",
+        "new": "### Approved Wallets self-verify (0.6.0)\n\nIn Approved Wallets the signed list decides who gets in: no Token is checked, so you don't configure a holdings source.\n"
+      },
+      {
+        "old": "  list keeps working until it expires: 5 minutes by default in Approved wallets, 10 minutes in the other modes. After that\n",
+        "new": "  list keeps working until it expires: 5 minutes by default in Approved Wallets, 10 minutes in the other modes. After that\n"
+      },
+      {
+        "old": "- **A list that drops the Token requirement must be newer.** After a list that requires a Token, an Approved wallets list\n",
+        "new": "- **A list that drops the Token requirement must be newer.** After a list that requires a Token, an Approved Wallets list\n"
+      },
+      {
+        "old": "- Passes issued in Approved wallets carry no Token (`assets_held: []`) and stay bound to the wallet's key id.\n",
+        "new": "- Passes issued in Approved Wallets carry no Token (`assets_held: []`) and stay bound to the wallet's key id.\n"
+      },
+      {
+        "old": "A token-mode policy (registered keys off) has no per-route rules either, so since 0.4.0 a `resource` with it also\n",
+        "new": "A token-mode policy (Approved Wallets off) has no per-route rules either, so since 0.4.0 a `resource` with it also\n"
+      }
+    ],
+    "examples/cloudflare-worker/worker.js": [
+      {
+        "old": "const VERSION = '0.6.3';\n",
+        "new": "const VERSION = '0.6.4';\n"
+      }
+    ],
+    "package-lock.json": [
+      {
+        "old": "  \"name\": \"@tokenlock/sdk\",\n  \"version\": \"0.6.3\",\n",
+        "new": "  \"name\": \"@tokenlock/sdk\",\n  \"version\": \"0.6.4\",\n"
+      },
+      {
+        "old": "      \"version\": \"0.6.3\",\n",
+        "new": "      \"version\": \"0.6.4\",\n"
+      }
+    ],
+    "package.json": [
+      {
+        "old": "  \"version\": \"0.6.3\",\n",
+        "new": "  \"version\": \"0.6.4\",\n"
+      }
+    ],
+    "php/README.md": [
+      {
+        "old": "Lock a section of a PHP site to people who hold a name or token on Bitcoin. **Your content stays on your server. We do the Token check.**\n\nVisitors click **Sign in with your Token**, sign a one-time message in their wallet (nothing is paid or sent), and get a short-lived pass. Your page checks that pass with your secret key before anything is shown.\n\nThis drop-in works on PHP 7.4 or newer (shared hosting and cPanel are fine). It needs no Composer packages. It uses `curl` when it is available, and falls back to `file_get_contents` if it is not.\n\nWhich tokens unlock the site is set in your [TOKENLOCK dashboard](https://tokenlock.ai/dashboard), not in this code.\n",
+        "new": "**Zero-trust access for the token era.** Lock a section of a PHP site behind a Bitcoin wallet sign-in. Your content stays on your server.\n\nVisitors sign a one-time message in a BIP-322 compatible Bitcoin wallet (XCP Wallet, Horizon, Unisat, Xverse and Leather). Nothing is paid or sent, and the private key never leaves the wallet. They get a short-lived pass. Your page checks that pass with your secret key before anything is shown. You can revoke a pass, or sign a wallet out everywhere, from the [dashboard](https://tokenlock.ai/dashboard). For a Token only site that needs that revoke to take effect on the very next request, set `'cache' => false`.\n\nYou choose the access rule in the [TOKENLOCK dashboard](https://tokenlock.ai/dashboard), not in this code:\n\n- **Approved Wallets** — choose which Bitcoin wallets can sign in. Wallet approval is enough.\n- **Approved Wallets + TOKEN** — require an Approved Wallet to also hold a Token you accept for that wallet.\n- **Token only** — let anyone whose wallet holds an accepted Token sign in. There's no wallet list to maintain.\n\nThis drop-in works on PHP 7.4 or newer (shared hosting and cPanel are fine). It needs no Composer packages. It uses `curl` when it is available, and falls back to `file_get_contents` if it is not. Enterprise or pilot teams can [self-verify](https://tokenlock.ai/docs/self-verify) on their own server instead. [Try access demo](https://tokenlock.ai/). Questions: [hello@tokenlock.ai](mailto:hello@tokenlock.ai).\n"
+      },
+      {
+        "old": "Token check, the same copy). Approved wallets and Approved wallets + TOKEN sites can now sign in on their own server: add\n",
+        "new": "Token check, the same copy). Approved Wallets and Approved Wallets + TOKEN sites can now sign in on their own server: add\n"
+      },
+      {
+        "old": "Approved wallets + TOKEN and Approved wallets. In Approved wallets no Token is checked: `tokenlock/self-verify.php` checks\nthe wallet signature and the signed list of approved wallets from the TOKENLOCK API (Enterprise or a pilot), and every\nother check still runs. New: `tokenlock_sv_create_challenge(array('approved_wallets' => true, …))`, and `'holdings'` is\noptional in `tokenlock_sv_verify_sign_in()` when the signed list is for Approved wallets. PHP 0.5.5 and earlier (and SDK\n0.5.4) refuse that list with `policy_invalid`, so upgrade before you switch a self-verify site to Approved wallets. The\nhosted sign-in (`signin.php`, `tokenlock_require_pass()`) is unchanged. See [Approved wallets](#approved-wallets-060) below.\n",
+        "new": "Approved Wallets + TOKEN and Approved Wallets. In Approved Wallets no Token is checked: `tokenlock/self-verify.php` checks\nthe wallet signature and the signed list of approved wallets from the TOKENLOCK API (Enterprise or a pilot), and every\nother check still runs. New: `tokenlock_sv_create_challenge(array('approved_wallets' => true, …))`, and `'holdings'` is\noptional in `tokenlock_sv_verify_sign_in()` when the signed list is for Approved Wallets. PHP 0.5.5 and earlier (and SDK\n0.5.4) refuse that list with `policy_invalid`, so upgrade before you switch a self-verify site to Approved Wallets. The\nhosted sign-in (`signin.php`, `tokenlock_require_pass()`) is unchanged. See [Approved Wallets](#approved-wallets-060) below.\n"
+      },
+      {
+        "old": "Remaining limits (not configuration switches): on hosted registered-keys sites, a pass younger than\n",
+        "new": "Remaining limits (not configuration switches): on hosted Approved Wallets sites, a pass younger than\n"
+      },
+      {
+        "old": "    challenge.php         (0.6.1: Approved wallets sign-in only)\n    verify.php            (0.6.1: Approved wallets sign-in only)\n",
+        "new": "    challenge.php         (0.6.1: Approved Wallets sign-in only)\n    verify.php            (0.6.1: Approved Wallets sign-in only)\n"
+      },
+      {
+        "old": "3. Pick the tokens that unlock it (any one is enough).\n",
+        "new": "3. Choose the access rule (Approved Wallets, Approved Wallets + TOKEN, or Token only). If the rule needs a Token, pick the Tokens that unlock the site (any one is enough).\n"
+      },
+      {
+        "old": "If you also want to test on your computer, add `http://localhost:8080` as another site address (or add it later). You can change addresses and tokens anytime in the dashboard.\n",
+        "new": "If you also want to test on your computer, add `http://localhost:8080` as another site address (or add it later). You can change addresses, the access rule and Tokens anytime in the dashboard.\n"
+      },
+      {
+        "old": "- A pass proves the visitor controlled a wallet holding your token when they signed in. It does not prove who they are.\n",
+        "new": "- A pass proves the visitor controlled the wallet at sign-in. If your rule requires a Token, holdings are also checked. It does not prove who they are.\n"
+      },
+      {
+        "old": "- Self-verify only (0.3.0): the GMP extension (`php-gmp`; on cPanel, \"Select PHP Version\" → Extensions → gmp)\n",
+        "new": "- Self-verify only: the GMP extension (`php-gmp`; on cPanel, \"Select PHP Version\" → Extensions → gmp)\n"
+      },
+      {
+        "old": "## Enterprise access controls (0.2.0)\n\nFor sites with registered keys turned on (Business and Enterprise), `tokenlock_require()` now sends the page path and method with each check, so the key's routes, methods, environment and expiry are enforced and revocations take effect within seconds (the answer is cached for at most `cache_max_s`, 5 s). A signed-in key that isn't allowed on a page gets a 403 \"Not allowed here\" page instead of a sign-in redirect. Token-only sites have no per-page rules: since 0.4.0 they need `'token_only' => true` (see Upgrading to 0.4.0), and `tokenlock_verify_pass()` with a path on a token-only site answers `policy_required`.\n",
+        "new": "## Enterprise access controls\n\nFor sites with **Approved Wallets** or **Approved Wallets + TOKEN** (Business, Enterprise, or a pilot), `tokenlock_require()` sends the page path and method with each check, so the wallet's routes, methods, environment and expiry are enforced and a revoke takes effect on the next request (Approved Wallets answers are never cached). A signed-in wallet that isn't allowed on a page gets a 403 \"Not allowed here\" page instead of a sign-in redirect. **Token only** sites have no per-page rules: since 0.4.0 they need `'token_only' => true` (see Upgrading to 0.4.0), and `tokenlock_verify_pass()` with a path on a Token only site answers `policy_required`.\n"
+      },
+      {
+        "old": "## Security model (0.2.1)\n",
+        "new": "## Security model\n"
+      },
+      {
+        "old": "| 0.2.1 or later (strict), registered keys | 0: never cached |\n",
+        "new": "| 0.2.1 or later (strict), Approved Wallets | 0: never cached |\n"
+      },
+      {
+        "old": "| Approved wallets | signed policy v 2 (`registered_keys`, `token_required: false`) | on your server: `challenge.php`, `verify.php` (self-verify, the list decides) |\n| Approved wallets + TOKEN | signed policy v 1 in `registered_keys` | on your server: a Token challenge for the policy's Token; the wallet must be on the list **and** hold the Token |\n",
+        "new": "| Approved Wallets | signed policy v 2 (`registered_keys`, `token_required: false`) | on your server: `challenge.php`, `verify.php` (self-verify, the list decides) |\n| Approved Wallets + TOKEN | signed policy v 1 in `registered_keys` | on your server: a Token challenge for the policy's Token; the wallet must be on the list **and** hold the Token |\n"
+      },
+      {
+        "old": "To sign Approved wallets in on your server, add to `config.php` (needs the GMP extension and the signed access list from\n",
+        "new": "To use Approved Wallets sign-in on your server, add to `config.php` (needs the GMP extension and the signed access list from\n"
+      },
+      {
+        "old": "    // 'holdings' => 'tokenlock',  // Approved wallets + TOKEN: 'tokenlock' (default) or 'tokenscan'\n",
+        "new": "    // 'holdings' => 'tokenlock',  // Approved Wallets + TOKEN: 'tokenlock' (default) or 'tokenscan'\n"
+      },
+      {
+        "old": "$visitor = tokenlock_ui_require(); // Token only: tokenlock_require(); Approved wallets: the local pass for this path\n",
+        "new": "$visitor = tokenlock_ui_require(); // Token only: tokenlock_require(); Approved Wallets: the local pass for this path\n"
+      },
+      {
+        "old": "Approved wallet\" in the Approved wallets modes, \"Held: …\" when a Token was held, and \"Sign out\". To show your own\n",
+        "new": "Approved wallet\" in the Approved Wallets modes, \"Held: …\" when a Token was held, and \"Sign out\". To show your own\n"
+      },
+      {
+        "old": "In the Approved wallets modes, the key's routes must include the video path (for example `/holders/*`).\n\n## Self-verify (0.3.0, preview, Enterprise)\n\n`tokenlock/self-verify.php` runs the whole sign-in on your server. It needs the **GMP** extension. You issue the\nchallenge, keep the nonce, verify the wallet signature locally (BIP-322 and legacy: XCP Wallet, Horizon, Unisat, Xverse,\nLeather) and read holdings from a source you choose. The formats are the same as the Node SDK. Spec:\n",
+        "new": "In the Approved Wallets modes, the key's routes must include the video path (for example `/holders/*`).\n\n## Self-verify\n\nFor Enterprise or pilot sites. `tokenlock/self-verify.php` runs the whole sign-in on your own server. It needs the **GMP** extension. You issue the\nchallenge, keep the nonce, verify the wallet signature locally (BIP-322 and legacy: XCP Wallet, Horizon, Unisat, Xverse,\nLeather) and read holdings from a source you choose. There is no call to our API for the check itself. The formats are the same as the Node SDK. Guide:\n"
+      },
+      {
+        "old": "To check registered keys offline, use `tokenlock_sv_signed_policy(array('site_id' => …, 'secret_key' => …, 'public_keys' => array($kid => $key), 'cache_dir' => …))`.\n",
+        "new": "To check Approved Wallets offline, use `tokenlock_sv_signed_policy(array('site_id' => …, 'secret_key' => …, 'public_keys' => array($kid => $key), 'cache_dir' => …))`.\n"
+      },
+      {
+        "old": "A resource always needs a registered-keys policy: with no policy, or a token-mode policy, `tokenlock_sv_verify_local_pass()` answers `policy_required` (0.4.0; `identity_valid` says whether the pass itself is good).\n\n### Approved wallets (0.6.0)\n\nIn Approved wallets the signed list decides who gets in: no Token is checked, so you don't configure `'holdings'`. The\n",
+        "new": "A resource always needs an Approved Wallets policy: with no policy, or a token-mode policy, `tokenlock_sv_verify_local_pass()` answers `policy_required` (0.4.0; `identity_valid` says whether the pass itself is good).\n\n### Approved Wallets (0.6.0)\n\nIn Approved Wallets the signed list decides who gets in: no Token is checked, so you don't configure `'holdings'`. The\n"
+      },
+      {
+        "old": "  list keeps working until it expires: 5 minutes by default in Approved wallets, 10 minutes in the other modes. After that\n",
+        "new": "  list keeps working until it expires: 5 minutes by default in Approved Wallets, 10 minutes in the other modes. After that\n"
+      },
+      {
+        "old": "- **A list that drops the Token requirement must be newer.** After a list that requires a Token, an Approved wallets list\n",
+        "new": "- **A list that drops the Token requirement must be newer.** After a list that requires a Token, an Approved Wallets list\n"
+      }
+    ],
+    "src/core.ts": [
+      {
+        "old": "export const VERSION = '0.6.3';\n",
+        "new": "export const VERSION = '0.6.4';\n"
+      }
+    ],
+    "test/default-origin-051.test.mjs": [
+      {
+        "old": "// 0.6.3 retarget: version pins 0.6.2 → 0.6.3 (O1 and O7). Was: '… are 0.6.2' and every '0.6.2' below.\ntest('O1 package.json, JS VERSION, the PHP drop-in and the packed worker example are 0.6.3', () => {\n  assert.equal(JSON.parse(read('package.json')).version, '0.6.3');\n  const lock = JSON.parse(read('package-lock.json'));\n  assert.equal(lock.version, '0.6.3'); assert.equal(lock.packages[''].version, '0.6.3');\n",
+        "new": "// 0.6.4 retarget: npm / JS VERSION / worker example are 0.6.4; PHP drop-in stays 0.6.3 (docs-only npm release).\n// Was (0.6.3): version pins 0.6.2 → 0.6.3 (O1 and O7). Was: '… are 0.6.2' and every '0.6.2' below.\ntest('O1 package.json, JS VERSION and the packed worker example are 0.6.4; the PHP drop-in stays 0.6.3', () => {\n  assert.equal(JSON.parse(read('package.json')).version, '0.6.4');\n  const lock = JSON.parse(read('package-lock.json'));\n  assert.equal(lock.version, '0.6.4'); assert.equal(lock.packages[''].version, '0.6.4');\n"
+      },
+      {
+        "old": "  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.3';/);\n",
+        "new": "  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.4';/);\n"
+      },
+      {
+        "old": "  assert.equal(core.VERSION, '0.6.3'); // 0.6.3 retarget. Was: '0.6.2'\n",
+        "new": "  assert.equal(core.VERSION, '0.6.4'); // 0.6.4 retarget. Was: '0.6.3' (0.6.3 retarget. Was: '0.6.2')\n"
+      }
+    ],
+    "test/sdk-063-review-fixes.test.mjs": [
+      {
+        "old": "  assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n## 0\\.6\\.3 \\(/);\n",
+        "new": "  // 0.6.4 retarget. Was: assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n## 0\\.6\\.3 \\(/);\n  assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n## 0\\.6\\.4 \\(/);\n"
+      },
+      {
+        "old": "test('P3 versions agree on 0.6.3; gate.js is not in this repo; copy rules on the new text; PHP 7.4 syntax only in the changed PHP', () => {\n  assert.equal(JSON.parse(read('package.json')).version, '0.6.3');\n  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.3'); assert.equal(lock.packages[''].version, '0.6.3');\n  assert.equal(core.VERSION, '0.6.3');\n  assert.match(read('src/core.ts'), /export const VERSION = '0\\.6\\.3';/);\n  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.3'\\);/);\n  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.3';/);\n",
+        "new": "test('P3 npm is 0.6.4 and PHP stays 0.6.3; gate.js is not in this repo; copy rules on the new text; PHP 7.4 syntax only in the changed PHP', () => {\n  // 0.6.4 retarget (docs-only npm): package.json / lock / JS VERSION / worker are 0.6.4; PHP pins stay 0.6.3.\n  // Was: versions agree on 0.6.3 (package.json, lock, core.VERSION, src/core.ts, TOKENLOCK_PHP, worker, signin.js, banners).\n  assert.equal(JSON.parse(read('package.json')).version, '0.6.4');\n  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.4'); assert.equal(lock.packages[''].version, '0.6.4');\n  assert.equal(core.VERSION, '0.6.4');\n  assert.match(read('src/core.ts'), /export const VERSION = '0\\.6\\.4';/);\n  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.3'\\);/);\n  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.4';/);\n"
+      },
+      {
+        "old": "  assert.doesNotMatch(added, /registered.key/i); assert.doesNotMatch(added, /Counterparty/);\n",
+        "new": "  // 0.6.4: the site-aligned README names the policy field `registered_keys` (API field names stay unchanged).\n  // Was: assert.doesNotMatch(added, /registered.key/i);\n  assert.doesNotMatch(added.replace(/`registered_keys`/g, ''), /registered.key/i); assert.doesNotMatch(added, /Counterparty/);\n"
+      }
+    ]
+  },
+  "base_sha256": {
+    "CHANGELOG.md": "100715ecfd4e9ff14a2e6aebeb014ddccf8bf5c33591a42a85d24b38d36c7bae",
+    "README.md": "dffa376f6cc1f95e2ebf805b18759b25964197fee72c38665ae28586f234efc8",
+    "examples/cloudflare-worker/worker.js": "a5174f6eedc21b6efdff5afaa3a034726340cd976f95ab83c6530796e721abfa",
+    "package-lock.json": "bf2c687553c8bd2d6c947590f098788a1c21b508b413d575559073e96fd7f73e",
+    "package.json": "dab4b33c2bdf17a8dd8303a9e712f6f7c3eba74f8b7031f65aaf06dd0f9e7d3d",
+    "php/README.md": "52b837449bea2ae82574e0c707c89fde6bc3531d51ed59f61014aa064f242945",
+    "src/core.ts": "74e279ce816851690631f48b42877afc9a62843c65e2c6a007f7be1e2d2d1a2e",
+    "test/default-origin-051.test.mjs": "42f55a142cdb765adc423fbfac7f6ef2ba6703f21a14c227811b4d14006e1eb6",
+    "test/sdk-063-review-fixes.test.mjs": "b4cca9f09b9ffcf29cb4732c4b9e13d0f397eca95878eec7370a18e0d9f810d8"
+  }
+}

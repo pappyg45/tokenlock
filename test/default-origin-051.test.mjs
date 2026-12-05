@@ -15,15 +15,20 @@ const NEW = 'https://tokenlock.ai';
 // 0.6.5 retarget: npm / JS VERSION / worker example are 0.6.5; the PHP drop-in is 0.6.4 (npm 0.6.4 was docs-only).
 // Was (0.6.4 docs-only): npm / JS VERSION / worker example are 0.6.4; PHP drop-in stays 0.6.3. Was (0.6.3): version pins 0.6.2 → 0.6.3 (O1 and O7). Was: '… are 0.6.2' and every '0.6.2' below.
 // r31g: was test('O1 package.json, JS VERSION and the packed worker example are 0.6.5; the PHP drop-in is 0.6.4', …
-test('O1 package.json, JS VERSION and the packed worker example are 0.6.5; the PHP drop-in is 0.6.5', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4'
+// r31i retarget (0.6.6). Was: test('O1 package.json, JS VERSION and the packed worker example are 0.6.5; the PHP drop-in is 0.6.5', () => {
+test('O1 package.json, JS VERSION and the packed worker example are 0.6.6; the PHP drop-in is 0.6.6', () => {
+  // r31i retarget (0.6.6). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4'
+  assert.equal(JSON.parse(read('package.json')).version, '0.6.6'); // 0.6.5 retarget. Was: '0.6.4'
   const lock = JSON.parse(read('package-lock.json'));
-  assert.equal(lock.version, '0.6.5'); assert.equal(lock.packages[''].version, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4'
+  // r31i retarget (0.6.6). Was: assert.equal(lock.version, '0.6.5'); assert.equal(lock.packages[''].version, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4'
+  assert.equal(lock.version, '0.6.6'); assert.equal(lock.packages[''].version, '0.6.6'); // 0.6.5 retarget. Was: '0.6.4'
   assert.equal(lock.name, '@tokenlock/sdk'); assert.equal(lock.packages[''].name, '@tokenlock/sdk');
   assert.equal(JSON.parse(read('package.json')).homepage, 'https://tokenlock.ai');
   // r31g retarget (PHP drop-in 0.6.5). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.4'\);/); (0.6.5 retarget; was '0.6.3')
-  assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.5'\);/);
-  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.5';/); // 0.6.5 retarget. Was: '0.6.4'
+  // r31i retarget (0.6.6). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.5'\);/);
+  assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.6'\);/);
+  // r31i retarget (0.6.6). Was: assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.5';/); // 0.6.5 retarget. Was: '0.6.4'
+  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.6';/); // 0.6.5 retarget. Was: '0.6.4'
 });
 
 test('O2 source defaults: DEFAULT_API, React apiBase doc, self-verify fallbacks, worker fallback, PHP api_base / api', () => {
@@ -34,7 +39,13 @@ test('O2 source defaults: DEFAULT_API, React apiBase doc, self-verify fallbacks,
   assert.equal((read('examples/cloudflare-worker/worker.js').match(/env\.TOKENLOCK_API \|\| 'https:\/\/tokenlock\.ai'/g) || []).length, 2);
   assert.match(read('php/tokenlock/tokenlock.php'), /'api_base' => 'https:\/\/tokenlock\.ai',/);
   assert.equal((read('php/tokenlock/self-verify.php').match(/\$o\['api'\] \?\? 'https:\/\/tokenlock\.ai'/g) || []).length, 2);
-  assert.match(read('php/tokenlock/signin.php'), /<script src="https:\/\/tokenlock\.ai\/gate\.js"/);
+  // r31i (O2): since the 0.6.1 sign-in UI, signin.php renders through signin-ui.php and loads the drop-in's own signin.js;
+  // it never loads gate.js (from tokenlock.ai or anywhere). Was:
+  //   assert.match(read('php/tokenlock/signin.php'), /<script src="https:\/\/tokenlock\.ai\/gate\.js"/);
+  assert.doesNotMatch(read('php/tokenlock/signin.php').replace(/^\s*(\*|\/\/|\/\*).*$/gm, ''), /gate\.js/, 'signin.php does not load gate.js (comments aside: its banner says it never does)');
+  assert.doesNotMatch(read('php/tokenlock/signin-ui.php').replace(/^\s*(\*|\/\/).*$/gm, ''), /<script[^>]*gate\.js/, 'the rendered page has no gate.js script');
+  assert.match(read('php/tokenlock/signin-ui.php'), /'  <script src="\/tokenlock\/signin\.js\?v=' \. \$h\(rawurlencode\(TOKENLOCK_PHP\)\) \. '"' \. \$attrs \. '><\/script>/, 'it loads its own signin.js');
+  assert.match(read('php/tokenlock/signin.php'), /echo tokenlock_ui_render_signin\(array\(/, 'signin.php renders through signin-ui.php');
 });
 
 test('O3 built dist uses https://tokenlock.ai as the default origin (JS and typings)', async () => {
@@ -54,12 +65,20 @@ test('O4 repo-wide: the previous hosted origin does not appear except in the Git
   const self = 'test/default-origin-051.test.mjs';
   const files = execFileSync('git', ['ls-files'], { cwd: ROOT }).toString().split('\n').filter(Boolean);
   const hits = [];
+  const NEG_FILE = 'php/test/dropin-ui-061.php';
+  const NEG_LINE = "ok(!preg_match('#" + oldHost.replace('.', '\\.') + "#i', $js), 'no " + oldHost + " in signin.js (no default API base there)');";
+  let negSeen = 0;
   for (const f of files) {
     if (f === self) continue;
     let s; try { s = read(f); } catch { continue; }
-    s.split('\n').forEach((l, i) => { if (l.replace(/github\.com\/pappyg45\/(?:proveitonchain-tokenlock|tokenlock)/g, '').includes(oldHost)) hits.push(`${f}:${i + 1}`); });
+    // r31i (O4): exactly one line is exempt: the negative check in php/test/dropin-ui-061.php that the old host is NOT in
+    // signin.js (it must name the host to test its absence). Matched by its whole text and file, not a line number; any
+    // other line, in that file or elsewhere, is still a hit. Was:
+    //   s.split('\n').forEach((l, i) => { if (l.replace(/github\.com\/pappyg45\/(?:proveitonchain-tokenlock|tokenlock)/g, '').includes(oldHost)) hits.push(`${f}:${i + 1}`); });
+    s.split('\n').forEach((l, i) => { if (f === NEG_FILE && l === NEG_LINE) { negSeen++; return; } if (l.replace(/github\.com\/pappyg45\/(?:proveitonchain-tokenlock|tokenlock)/g, '').includes(oldHost)) hits.push(`${f}:${i + 1}`); });
   }
   assert.deepEqual(hits, [], hits.join(', '));
+  assert.equal(negSeen, 1, 'the exempt negative check exists exactly once (so the exemption cannot hide anything else)');
   const cl = read('CHANGELOG.md');
   assert.ok(cl.indexOf('## 0.5.4') < cl.indexOf('## 0.5.3') && cl.indexOf('## 0.5.3') < cl.indexOf('## 0.5.2') && cl.indexOf('## 0.5.2') < cl.indexOf('## 0.5.1') && cl.indexOf('## 0.5.1') < cl.indexOf('## 0.5.0'), '0.5.4 entry on top');
   assert.match(cl, /https:\/\/tokenlock\.ai\/mcp/);
@@ -108,7 +127,8 @@ test('O7 overrides still win (no behavior change): apiBase, then TOKENLOCK_API, 
     assert.equal(new core.TokenlockClient({ fetch }).apiBase, 'https://env.example.com', 'TOKENLOCK_API');
     assert.equal(new core.TokenlockClient({ fetch, apiBase: 'https://api.example.com' }).apiBase, 'https://api.example.com', 'apiBase beats TOKENLOCK_API');
   } finally { if (saved === undefined) delete process.env.TOKENLOCK_API; else process.env.TOKENLOCK_API = saved; }
-  assert.equal(core.VERSION, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4' (0.6.4 docs-only retarget. Was: '0.6.3')
+  // r31i retarget (0.6.6). Was: assert.equal(core.VERSION, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4' (0.6.4 docs-only retarget. Was: '0.6.3')
+  assert.equal(core.VERSION, '0.6.6'); // 0.6.6 retarget. Was: '0.6.4' (0.6.4 docs-only retarget. Was: '0.6.3')
 });
 
 test('R053 package renamed to @tokenlock/sdk: same exports map, examples and docs use the new name only', () => {

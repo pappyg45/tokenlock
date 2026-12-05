@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.6.6 (npm: self-verify reasons in Approved Wallets wording; docs recased)
+
+- **Self-verify reasons, the same text in Node and PHP:** `not_registered` reads "This wallet is not an Approved Wallet
+  for this site." (Node used older wording; PHP already said this), and an Approved Wallets sign-in with no access
+  policy configured (`policy_required`) reads "This sign-in is for Approved Wallets, and no access policy is configured
+  to list them." Codes are unchanged. The signed challenge line `Requires: an approved wallet` is unchanged (signed
+  protocol text, the same in Node and PHP).
+- **Docs:** the README, `docs/self-verify-spec.md` and the self-verify example say "Approved Wallets" for the mode;
+  the README's current-release line names PHP drop-in 0.6.6.
+- **tokenlock.ai (hosted, not in this package):** choosing Token only in the dashboard now always leaves an access
+  policy that can be signed. Before, switching from Approved Wallets to Token only could leave `token_required: false`
+  with Approved Wallets off; the policy endpoint refuses to sign that pair (503 `access_unavailable`), so a self-verify
+  page could not sign anyone in.
+- Versions 0.6.6: `package.json`, the lock file, `VERSION` in `src/core.ts`, the worker example.
+
+## PHP drop-in 0.6.6 (sign-in errors that name the cause)
+
+- **Sign-in page when the access policy cannot be used:** a neutral card ("Sign-in unavailable", "This page cannot start
+  a sign-in right now.") instead of the Approved Wallets card, with no wallet button, and a line that names the cause:
+  the policy could not be loaded from TOKENLOCK (check the site's mode in the dashboard), is out of date, could not be
+  read, an update was refused, the policy cache is not writable, GMP is off, or the settings are invalid. Still fails
+  closed: 503 with `Retry-After` (500 for invalid settings, now on the page too, as the JSON endpoints already did).
+- **challenge.php and verify.php:** the JSON `error` is the same text as the page; `code` is unchanged except that a
+  refused policy update keeps its own code (`policy_downgrade`, `policy_relaxation`, `policy_rollback`,
+  `policy_cache_failed`) instead of `policy_unavailable`. Approved Wallets + TOKEN with no Token configured, a
+  misconfigured self_verify block and a nonce store that cannot be written now say so.
+- **signin.js:** an invalid `api_base` and an unknown page mode name the cause.
+- The self-verify reasons above (`not_registered`, `policy_required`) match Node.
+- Versions 0.6.6: `TOKENLOCK_PHP`, `signin.js` (`?v=0.6.6`) and the PHP file banners.
+- **Tests:** `test/sdk-r31i.test.mjs`, `php/test/sdk-r31i-signin-errors.php`; the 0.6.3 → 0.6.4 docs commits get their
+  own undo pack (`test/lib/sdk064docs-undo.mjs`), so the 0.6.3 pack checks again; version and wording pins updated (old
+  lines kept as comments); undo pack `test/lib/r31i-undo.mjs` + `r31i-hunks.json` (back to fb87a7c).
+
 ## PHP drop-in 0.6.5 (wording: Token only sign-in page and granted pages; npm SDK stays 0.6.5)
 
 - PHP drop-in only. No JavaScript or TypeScript under `src/` changed, so npm `@tokenlock/sdk` stays 0.6.5 and is not

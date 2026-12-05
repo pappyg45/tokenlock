@@ -1,4 +1,4 @@
-/*! TOKENLOCK PHP drop-in 0.6.5: sign-in UI (card button, wallet modal, one-click sign, auto-submit, paste fallback).
+/*! TOKENLOCK PHP drop-in 0.6.6: sign-in UI (card button, wallet modal, one-click sign, auto-submit, paste fallback).
  * Wallet detection follows gate.js 1.1.0, but XCP Wallet is labelled "XCP Wallet" (0.6.4; was "Bitcoin wallet") (window.xcpwallet, with the
  * xcp-wallet#discover / xcp-wallet#initialized wait), then Unisat, Xverse, Leather and Horizon Wallet.
  *
@@ -131,7 +131,8 @@
   }
   /** TOKENLOCK API (Token only). */
   async function api(path, body) {
-    if (!/^https?:\/\//.test(API)) throw new Error('Sign-in is not available right now. Refresh and try again.');
+    // 0.6.6: name the cause (was 'Sign-in is not available right now. Refresh and try again.')
+    if (!/^https?:\/\//.test(API)) throw new Error('This sign-in page has no valid TOKENLOCK address (api_base), so sign-in cannot start. If you run this site, check tokenlock/config.php.');
     var r = await fetch(API + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     var d = await readJson(r);
     if (!r.ok) throw fail(r, d, 'Request failed');
@@ -260,7 +261,8 @@
         '<p class="pig-note">Signing proves you control the address. It moves no funds and costs nothing.</p>';
       bx.querySelector('.pig-close').onclick = function () { close(new Error('closed')); };
       function stop(msg) { bx.querySelector('.pig-sub').innerHTML = '<span class="pig-err">' + esc(msg) + '</span>'; }
-      if (!c) { stop('Sign-in is not available right now. Refresh and try again.'); return; }
+      // 0.6.6: name the cause (was 'Sign-in is not available right now. Refresh and try again.')
+      if (!c) { stop('This sign-in page names a mode this signin.js does not know. Reload the page; if it keeps happening and you run this site, upload the whole tokenlock folder from one release.'); return; }
 
       var ch;
       try {
@@ -333,6 +335,6 @@
     };
   }
 
-  window.TokenlockSignIn = { version: '0.6.5', mode: MODE, sign: sign, wallets: wallets, renderSigner: renderSigner, signIn: signIn };
+  window.TokenlockSignIn = { version: '0.6.6', mode: MODE, sign: sign, wallets: wallets, renderSigner: renderSigner, signIn: signIn };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
 })();

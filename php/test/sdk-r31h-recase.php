@@ -88,12 +88,16 @@ $rec = array('site' => 'https://shop.example', 'nonce' => str_repeat('0', 32), '
 $lines = explode("\n", tokenlock_sv_build_message($rec));
 ok($lines[2] === 'Requires: an approved wallet', 'PHP: "Requires: an approved wallet" exactly (signed protocol text; Node is the same, see the .mjs twin)', $lines[2]);
 ok($lines[0] === 'Sign in with your wallet', 'PHP: first line unchanged');
-// The self-verify.php reason text mirrors Node's WALLETS_NEED_POLICY (src/self-verify/index.ts) and is left as is.
-ok(strpos(file_get_contents($ROOT . '/tokenlock/self-verify.php'), "'reason' => 'This sign-in is for approved wallets, and no access policy is configured to list them.'") !== false, 'self-verify.php policy_required reason left as is (Node parity)');
+// The self-verify.php reason text mirrors Node's WALLETS_NEED_POLICY (src/self-verify/index.ts); r31h left it, r31i
+// (0.6.6) recased both sides together. r31i: was
+//   ok(strpos(file_get_contents($ROOT . '/tokenlock/self-verify.php'), "'reason' => 'This sign-in is for approved wallets, and no access policy is configured to list them.'") !== false, 'self-verify.php policy_required reason left as is (Node parity)');
+ok(strpos(file_get_contents($ROOT . '/tokenlock/self-verify.php'), "'reason' => 'This sign-in is for Approved Wallets, and no access policy is configured to list them.'") !== false && strpos(file_get_contents(dirname($ROOT) . '/src/self-verify/index.ts'), "const WALLETS_NEED_POLICY = 'This sign-in is for Approved Wallets, and no access policy is configured to list them.';") !== false, 'policy_required reason: Approved Wallets in PHP and Node, the same text');
 
 echo "A4 versions and syntax\n";
-ok(TOKENLOCK_PHP === '0.6.5', 'TOKENLOCK_PHP is 0.6.5');
-ok(strpos($js, "window.TokenlockSignIn = { version: '0.6.5'") !== false, 'signin.js version 0.6.5');
+// r31i retarget (0.6.6). Was: ok(TOKENLOCK_PHP === '0.6.5', 'TOKENLOCK_PHP is 0.6.5');
+ok(TOKENLOCK_PHP === '0.6.6', 'TOKENLOCK_PHP is 0.6.6');
+// r31i retarget (0.6.6). Was: ok(strpos($js, "window.TokenlockSignIn = { version: '0.6.5'") !== false, 'signin.js version 0.6.5');
+ok(strpos($js, "window.TokenlockSignIn = { version: '0.6.6'") !== false, 'signin.js version 0.6.6');
 foreach (array('tokenlock/signin-ui.php', 'tokenlock/signin.php', 'tokenlock/tokenlock.php', 'tokenlock/config.sample.php', 'holders/index.php') as $f) {
     $out = array(); $rc = 0;
     exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($ROOT . '/' . $f) . ' 2>&1', $out, $rc);

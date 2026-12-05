@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { undoR31i } from './r31i-undo.mjs'; // r31i: peeled first
 
 export const R31H_BASE = '530a809590ca89ce4cc00c033808cfc7ccf2bea5';
 export const R31H_BASE_TREE = 'b45333824caec4d1e15954f3fc0bb839486fc927';
@@ -33,8 +34,9 @@ function once(s, a, b, label) {
 /** Reverse every r31h hunk of `p` (each must occur exactly once); the remainder must be the 530a8095 file, byte for byte. */
 export function undoR31h(p, text = readFileSync(join(ROOT, p), 'utf8')) {
   const pairs = PACK.files[p];
-  if (!pairs) return text;
-  if (sha256(text) === PACK.base_sha256[p]) return text;
+  if (!pairs) return undoR31i(p, text); // r31i: a file r31h did not change may still carry r31i hunks
+  if (sha256(text) === PACK.base_sha256[p]) return text; // already the 530a8095 file (undoR31g passes that in)
+  text = undoR31i(p, text); // r31i: peel r31i first (identity for the fb87a7c file itself)
   for (const [i, h] of pairs.entries()) text = once(text, h.new, h.old, `${p} hunk ${i}`);
   assert.equal(sha256(text), PACK.base_sha256[p], `r31h undo: ${p} does not hash to the 530a8095 file`);
   return text;

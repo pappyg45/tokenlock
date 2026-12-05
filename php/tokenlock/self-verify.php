@@ -103,7 +103,7 @@ function tokenlock_sv_normalize_asset($raw)
 function tokenlock_sv_build_message($r)
 {
     $assets = $r['assets'];
-    // 0.6.0: a challenge with no assets and no "any name" (Approved wallets) reads "Requires: an approved wallet".
+    // 0.6.0: a challenge with no assets and no "any name" (Approved Wallets) reads "Requires: an approved wallet".
     $wallets = !count($assets) && empty($r['any_name']);
     $req = $wallets ? 'an approved wallet'
         : ((count($assets) ? implode(' or ', $assets) : '') . (count($assets) && !empty($r['any_name']) ? ' or ' : '') . (!empty($r['any_name']) ? 'any name on Bitcoin' : ''));
@@ -195,7 +195,7 @@ function tokenlock_sv_site_origin($raw)
 
 /**
  * One-time challenge. Default lifetime 10 minutes (60 s to 30 min); pass lifetime default 15 min (60 s to 24 h).
- * 0.6.0: 'approved_wallets' => true creates a challenge for an Approved wallets site (no Token named; the signed policy
+ * 0.6.0: 'approved_wallets' => true creates a challenge for an Approved Wallets site (no Token named; the signed policy
  * decides who may sign in). Only boolean true is accepted, and it cannot be combined with 'assets' or 'any_name'.
  */
 function tokenlock_sv_create_challenge($o)
@@ -1076,7 +1076,7 @@ function tokenlock_sv_evaluate($policy, $address, $held, $resource = null, $now 
     } elseif (!empty($policy['settings']['require_org'])) {
         return $no('org_required');
     }
-    // 0.6.0: a validated v2 policy (Approved wallets) skips only this step: no Token is required, so revoked_assets and
+    // 0.6.0: a validated v2 policy (Approved Wallets) skips only this step: no Token is required, so revoked_assets and
     // the key's assets have no effect. Every other check above and below still runs.
     if (($policy['v'] ?? null) !== 2) {
         $ka = $key['assets'] ?? array();
@@ -1165,7 +1165,7 @@ function tokenlock_sv_policy_get($src)
 /**
  * Verify a sign-in with no call to our API (except the providers/policy you chose). Fails closed on any lookup error.
  * $cfg: store, holdings (provider callable), pass_secret (32+ chars), optional policy (source callable), clock_skew_seconds.
- * 0.6.0: 'holdings' is optional. An Approved wallets (v2) policy never reads holdings; a Token sign-in without
+ * 0.6.0: 'holdings' is optional. An Approved Wallets (v2) policy never reads holdings; a Token sign-in without
  * 'holdings' answers lookup_failed.
  */
 function tokenlock_sv_verify_sign_in($input, $cfg, $now = null)
@@ -1199,10 +1199,10 @@ function tokenlock_sv_verify_sign_in($input, $cfg, $now = null)
         }
         return $out('bad_signature', array('address' => $address));
     }
-    // 0.6.0: an Approved wallets challenge needs a policy that lists the wallets.
+    // 0.6.0: an Approved Wallets challenge needs a policy that lists the wallets.
     $walletsRec = ($rec['approved_wallets'] ?? null) === true;
     if ($walletsRec && empty($cfg['policy'])) {
-        return $out('policy_required', array('address' => $address, 'reason' => 'This sign-in is for approved wallets, and no access policy is configured to list them.'));
+        return $out('policy_required', array('address' => $address, 'reason' => 'This sign-in is for Approved Wallets, and no access policy is configured to list them.'));
     }
     $policy = null;
     if (!empty($cfg['policy'])) {
@@ -1211,7 +1211,7 @@ function tokenlock_sv_verify_sign_in($input, $cfg, $now = null)
             return $out($err, array('address' => $address));
         }
     }
-    // 0.6.0: a v2 policy (Approved wallets) decides on its key list alone: holdings are never read, the challenge's assets
+    // 0.6.0: a v2 policy (Approved Wallets) decides on its key list alone: holdings are never read, the challenge's assets
     // and name are ignored and the pass carries no assets. The policy is validated before anything relies on v 2.
     if (is_array($policy) && ($policy['v'] ?? null) === 2) {
         try {
@@ -1231,7 +1231,7 @@ function tokenlock_sv_verify_sign_in($input, $cfg, $now = null)
         $pass = tokenlock_sv_issue_pass(array('sub' => $address, 'h' => array(), 'k' => $kid, 'n' => $cid, 's' => $rec['site'], 'i' => $now, 'e' => $exp), $cfg['pass_secret']);
         return $out('ok', array('address' => $address, 'assets_held' => array(), 'pass' => $pass, 'expires_at' => tokenlock_sv_iso($exp), 'key_id' => $kid));
     }
-    // An Approved wallets challenge under a policy that requires a Token: there is no Token to check.
+    // An Approved Wallets challenge under a policy that requires a Token: there is no Token to check.
     if ($walletsRec) {
         return $out('not_holder', array('address' => $address, 'assets_held' => array()));
     }

@@ -1,6 +1,6 @@
 <?php
 /**
- * TOKENLOCK PHP drop-in 0.6.5: the sign-in page for every access mode. The mode is decided on the server
+ * TOKENLOCK PHP drop-in 0.6.6: the sign-in page for every access mode. The mode is decided on the server
  * (tokenlock_ui_mode() in signin-ui.php); the card copy follows it. The wallet modal is the local signin.js:
  * this page never loads gate.js from another site.
  */
@@ -52,12 +52,18 @@ if ($mode === TOKENLOCK_UI_MODE_TOKEN) {
     $problem = $ready ? '' : 'This sign-in page is not configured yet. Copy <code>config.sample.php</code> to <code>config.php</code> and add your site key and secret key from the TOKENLOCK dashboard.';
 } else {
     $ready = $mode !== null;
-    $problem = $ready ? '' : 'Sign-in is not available right now. Try again in a minute.';
+    // 0.6.6: the problem line names the cause (tokenlock_ui_problem); was 'Sign-in is not available right now. Try again in a minute.'
+    $problem = $ready ? '' : tokenlock_h(tokenlock_ui_problem($m['error']));
 }
 if ($mode === null) {
-    // The mode cannot be established (policy missing, expired or invalid; GMP off): nothing can be signed, no button.
-    http_response_code(503);
-    header('Retry-After: 15');
+    // The mode cannot be established (policy missing, expired, invalid or refused; GMP off): nothing can be signed, no
+    // button. 0.6.6: a configuration error is a 500 like the JSON endpoints (was 503 + Retry-After here too).
+    if ($m['error'] === 'bad_config') {
+        http_response_code(500);
+    } else {
+        http_response_code(503);
+        header('Retry-After: 15');
+    }
 }
 echo tokenlock_ui_render_signin(array(
     'mode' => $mode,

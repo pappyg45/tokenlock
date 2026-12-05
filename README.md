@@ -29,9 +29,25 @@ NEXT_PUBLIC_TOKENLOCK_SITE_KEY=pk_…
 TOKENLOCK_SECRET_KEY=sk_…
 ```
 
+## 0.6.6: sign-in errors that name the cause; Token only settings fix
+
+Current release: npm `@tokenlock/sdk` **0.6.6**, PHP drop-in **0.6.6**. No access decision changes:
+
+- **Self-verify reasons (Node and PHP, the same text):** `not_registered` reads "This wallet is not an Approved Wallet
+  for this site." (Node used older wording), and the Approved Wallets sign-in with no policy configured reads "This
+  sign-in is for Approved Wallets, and no access policy is configured to list them." The signed challenge line
+  `Requires: an approved wallet` is unchanged.
+- **PHP drop-in sign-in page:** when the access policy cannot be used, the page shows a neutral "Sign-in unavailable"
+  card and names the cause (the policy could not be loaded, is out of date, could not be read, an update was refused,
+  the cache is not writable, GMP is off, the settings are invalid) instead of the Approved Wallets card and "Try again
+  in a minute". The challenge and verify JSON `error` is the same text. Still fails closed.
+- **tokenlock.ai (hosted):** choosing Token only in the dashboard now always leaves a site whose access policy can be
+  signed. Before, switching from Approved Wallets to Token only could leave a settings pair the policy endpoint refuses
+  (503 `access_unavailable`), which a self-verify page reported as "Sign-in is not available right now."
+
 ## 0.6.5: wording (Approved Wallets sign-in message, XCP Wallet button)
 
-Current release: npm `@tokenlock/sdk` **0.6.5**, PHP drop-in **0.6.4**. Wording only; no access decision changes:
+Release: npm `@tokenlock/sdk` **0.6.5**, PHP drop-in **0.6.4**. Wording only; no access decision changes:
 
 - **Approved Wallets sign-in message.** A self-verify challenge that asks for no Token (Approved Wallets) now starts
   with `Sign in with your wallet`, in Node (`buildMessage`) and PHP alike. Token modes (Token only, Approved Wallets +
@@ -92,7 +108,7 @@ and the [CHANGELOG](./CHANGELOG.md).
 
 0.6.0 (SDK and PHP drop-in 0.6.0) made self-verify work in all three access modes: Token only,
 Approved Wallets + TOKEN and Approved Wallets. In Approved Wallets no Token is checked: your server checks the wallet
-signature and the signed list of approved wallets from the TOKENLOCK API (Enterprise or a pilot), and every other check
+signature and the signed list of Approved Wallets from the TOKENLOCK API (Enterprise or a pilot), and every other check
 still runs. New: `createChallenge({ approvedWallets: true })`, and `holdings` is optional in `verifySignIn` when the
 signed list is for Approved Wallets. Older versions (SDK 0.5.4, PHP drop-in 0.5.5 and earlier) refuse the new list with
 `policy_invalid`, so upgrade before you switch a self-verify site to Approved Wallets. See
