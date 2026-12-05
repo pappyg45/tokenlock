@@ -42,14 +42,14 @@ return array(
     // 'cookie_name' => 'tokenlock_pass',
     // 'max_age_seconds' => 86400,
 
-    // 0.6.1: Approved wallets and Approved wallets + TOKEN sign in on this server (self-verify; needs the PHP GMP
+    // 0.6.1: Approved Wallets and Approved Wallets + TOKEN sign in on this server (self-verify; needs the PHP GMP
     // extension and the signed access list from the TOKENLOCK API, Enterprise or a pilot). Leave this out for Token
     // only: the sign-in page then uses the hosted Token check, exactly as before. The mode is read from the signed list.
     // 'self_verify' => array(
     //     'site_id' => 'site_…',                          // your TOKENLOCK site id
     //     'public_keys' => array('kid_…' => '64 hex characters'), // the policy signing key id(s) and public key(s) TOKENLOCK gives you for self-verify
     //     'pass_secret' => 'a long random string, 32+ characters, used only by this site',
-    //     // 'holdings' => 'tokenlock',                   // Approved wallets + TOKEN: 'tokenlock' (default) or 'tokenscan'
+    //     // 'holdings' => 'tokenlock',                   // Approved Wallets + TOKEN: 'tokenlock' (default) or 'tokenscan'
     //     // 'pass_ttl_seconds' => 900,                   // 60-86400
     // ),
 

@@ -46,7 +46,7 @@ if ($mode === TOKENLOCK_UI_MODE_TOKEN && $siteKey !== '' && !empty($cfg['secret_
     }
 }
 
-// Token only needs the pk_ site key (the hosted sign-in); the Approved wallets modes need a usable signed policy.
+// Token only needs the pk_ site key (the hosted sign-in); the Approved Wallets modes need a usable signed policy.
 if ($mode === TOKENLOCK_UI_MODE_TOKEN) {
     $ready = (strpos($siteKey, 'pk_') === 0 && strlen($siteKey) > 8);
     $problem = $ready ? '' : 'This sign-in page is not configured yet. Copy <code>config.sample.php</code> to <code>config.php</code> and add your site key and secret key from the TOKENLOCK dashboard.';

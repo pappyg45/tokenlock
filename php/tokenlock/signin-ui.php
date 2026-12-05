@@ -25,12 +25,12 @@ function tokenlock_ui_copy($mode)
     if ($mode === TOKENLOCK_UI_MODE_WALLETS) {
         return array(
             'title' => 'Sign in with your wallet',
-            'heading' => 'Approved wallets only',
-            'lead' => "Sign in with your wallet to continue. Only approved wallets get in \xE2\x80\x94 nothing is paid or sent.",
+            'heading' => 'Approved Wallets only',
+            'lead' => "Sign in with your wallet to continue. Only Approved Wallets get in \xE2\x80\x94 nothing is paid or sent.",
             'button' => 'Sign in with your wallet',
-            'note' => 'A pass proves you controlled an approved wallet when you signed in. It does not prove who you are.',
+            'note' => 'A pass proves you controlled an Approved Wallet when you signed in. It does not prove who you are.',
             'modal_title' => 'Sign in with your wallet',
-            'modal_body' => 'This page is for approved wallets. Sign a one-time message with your approved wallet.',
+            'modal_body' => 'This page is for Approved Wallets. Sign a one-time message with your Approved Wallet.',
             'granted_lead' => 'This page is only shown to Approved Wallets.',
             'access_line' => true,
             'held_line' => false,
@@ -39,12 +39,12 @@ function tokenlock_ui_copy($mode)
     if ($mode === TOKENLOCK_UI_MODE_WALLETS_TOKEN) {
         return array(
             'title' => 'Sign in with your wallet',
-            'heading' => 'Approved wallets only',
-            'lead' => "Sign in with your wallet to continue. Only approved wallets that also hold the Token get in \xE2\x80\x94 nothing is paid or sent.",
+            'heading' => 'Approved Wallets only',
+            'lead' => "Sign in with your wallet to continue. Only Approved Wallets that also hold the Token get in \xE2\x80\x94 nothing is paid or sent.",
             'button' => 'Sign in with your wallet',
-            'note' => 'A pass proves you controlled an approved wallet and held a Token on Bitcoin when you signed in. It does not prove who you are.',
+            'note' => 'A pass proves you controlled an Approved Wallet and held a Token on Bitcoin when you signed in. It does not prove who you are.',
             'modal_title' => 'Sign in with your wallet',
-            'modal_body' => 'This page is for approved wallets that hold the Token. Sign a one-time message with your approved wallet.',
+            'modal_body' => 'This page is for Approved Wallets that hold the Token. Sign a one-time message with your Approved Wallet.',
             'granted_lead' => 'This page is only shown to Approved Wallets holding the Token.',
             'access_line' => true,
             'held_line' => true,
@@ -164,7 +164,7 @@ function tokenlock_ui_mode()
     return $memo = array('mode' => null, 'policy' => null, 'error' => 'policy_invalid');
 }
 
-/** Approved wallets + TOKEN: what the challenge asks for (the policy's assets / any_name, else config 'assets'). */
+/** Approved Wallets + TOKEN: what the challenge asks for (the policy's assets / any_name, else config 'assets'). */
 function tokenlock_ui_token_requirement($policy)
 {
     $sv = tokenlock_ui_self_verify_cfg();
@@ -176,7 +176,7 @@ function tokenlock_ui_token_requirement($policy)
     return array($assets, $any);
 }
 
-/** Holdings provider for Approved wallets + TOKEN ('holdings' => 'tokenlock' (default) or 'tokenscan'). */
+/** Holdings provider for Approved Wallets + TOKEN ('holdings' => 'tokenlock' (default) or 'tokenscan'). */
 function tokenlock_ui_holdings()
 {
     $cfg = tokenlock_config();
@@ -246,10 +246,10 @@ function tokenlock_ui_handle_challenge()
     if ($m['mode'] === TOKENLOCK_UI_MODE_WALLETS) {
         $o['approved_wallets'] = true;
     } else {
-        // Approved wallets + TOKEN: a Token challenge. approved_wallets is never combined with assets (bad_options).
+        // Approved Wallets + TOKEN: a Token challenge. approved_wallets is never combined with assets (bad_options).
         list($assets, $any) = tokenlock_ui_token_requirement($m['policy']);
         if (!$assets && !$any) {
-            error_log('[TOKENLOCK] Approved wallets + TOKEN: the policy names no Token and config has no self_verify assets; sign-in refused.');
+            error_log('[TOKENLOCK] Approved Wallets + TOKEN: the policy names no Token and config has no self_verify assets; sign-in refused.');
             tokenlock_send_json(503, array('ok' => false, 'code' => 'asset_required', 'error' => 'Sign-in is not available right now. Try again in a minute.'));
         }
         $o['assets'] = $assets;
@@ -359,7 +359,7 @@ function tokenlock_ui_handle_verify()
 /**
  * Protect a page with the sign-in that matches the site's mode, and return the visitor:
  * array('mode', 'address', 'assets_held', 'expires_at', 'key_id').
- * Token only: tokenlock_require() and tokenlock_pass(), exactly as before. Approved wallets (+ TOKEN): the local pass is
+ * Token only: tokenlock_require() and tokenlock_pass(), exactly as before. Approved Wallets (+ TOKEN): the local pass is
  * checked against the signed policy for this page's path, method and environment. Signed out → sign-in page; outage or
  * policy missing/expired → 503; not allowed here → 403. Nothing after this call runs unless access was granted.
  */

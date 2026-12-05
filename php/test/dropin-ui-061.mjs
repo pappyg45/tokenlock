@@ -154,7 +154,8 @@ try {
     // r31g: was for (const s of ['You’re in', 'This page is only shown after we do the Token check.', 'Signed in as', …
     for (const s of ['You’re in', 'This page is only shown to wallets holding the Token.', 'Signed in as', 'bc1qtest', 'Held: TOKENLOCK', 'Sign out']) assert.ok(t.includes(s), s);
     assert.doesNotMatch(t, /we do the token check|we check/i);
-    assert.doesNotMatch(h, /Access: Approved wallet|tokenlock-slot/);
+    // r31h: was assert.doesNotMatch(h, /Access: Approved wallet|tokenlock-slot/); (it would stop matching anything after the recase)
+    assert.doesNotMatch(h, /Access: Approved Wallet|tokenlock-slot/i);
     fs.writeFileSync(path.join(T.docroot, 'holders', 'content.php'), '<video controls src="/members/video.php"></video>');
     const v = await (await fetch(T.url + '/holders/', { headers: { cookie: 'tokenlock_pass=' + GOOD } })).text();
     // r31g retarget (the lead text). Was: const iLead = v.indexOf('This page is only shown after'), …
@@ -214,10 +215,14 @@ try {
     const signin = await (await fetch(S.url + '/tokenlock/signin.php')).text();
     const st = text(signin);
     if (v2) {
-      assert.ok(st.includes('Approved wallets only') && st.includes('Sign in with your wallet to continue. Only approved wallets get in — nothing is paid or sent.') && st.includes('A pass proves you controlled an approved wallet when you signed in. It does not prove who you are.'), label + ': Approved wallets card copy');
+      // r31h: was st.includes('Approved wallets only') && st.includes('… Only approved wallets get in — nothing is paid or sent.') && st.includes('A pass proves you controlled an approved wallet when you signed in. …')
+      assert.ok(st.includes('Approved Wallets only') && st.includes('Sign in with your wallet to continue. Only Approved Wallets get in — nothing is paid or sent.') && st.includes('A pass proves you controlled an Approved Wallet when you signed in. It does not prove who you are.'), label + ': Approved wallets card copy');
+      assert.doesNotMatch(st, /\bapproved wallets?\b/, label + ': no lowercase approved wallet(s)');
       assert.match(signin, /data-mode="wallets"/);
     } else {
-      assert.ok(st.includes('Approved wallets only') && st.includes('Sign in with your wallet to continue. Only approved wallets that also hold the Token get in — nothing is paid or sent.') && st.includes('A pass proves you controlled an approved wallet and held a Token on Bitcoin when you signed in. It does not prove who you are.'), label + ': combined card copy');
+      // r31h: was st.includes('Approved wallets only') && st.includes('… Only approved wallets that also hold the Token get in — …') && st.includes('A pass proves you controlled an approved wallet and held a Token …')
+      assert.ok(st.includes('Approved Wallets only') && st.includes('Sign in with your wallet to continue. Only Approved Wallets that also hold the Token get in — nothing is paid or sent.') && st.includes('A pass proves you controlled an Approved Wallet and held a Token on Bitcoin when you signed in. It does not prove who you are.'), label + ': combined card copy');
+      assert.doesNotMatch(st, /\bapproved wallets?\b/, label + ': no lowercase approved wallet(s)');
       assert.match(signin, /data-mode="wallets_token"/);
     }
     assert.doesNotMatch(signin, /gate\.js|data-site-key|sk_/);
@@ -252,7 +257,9 @@ try {
     const g = await fetch(S.url + '/holders/', { headers: { cookie: pass } });
     assert.equal(g.status, 200);
     const gt = text(await g.text());
-    assert.ok(gt.includes('You’re in') && gt.includes('Signed in as') && gt.includes(listed.address) && gt.includes('Access: Approved wallet') && gt.includes('Sign out'), label + ': granted page');
+    // r31h: was assert.ok(gt.includes('You’re in') && gt.includes('Signed in as') && gt.includes(listed.address) && gt.includes('Access: Approved wallet') && gt.includes('Sign out'), label + ': granted page');
+    assert.ok(gt.includes('You’re in') && gt.includes('Signed in as') && gt.includes(listed.address) && gt.includes('Access: Approved Wallet') && gt.includes('Sign out'), label + ': granted page');
+    assert.doesNotMatch(gt, /\bapproved wallets?\b|Approved wallet/, label + ': granted page casing');
     // r31g: was assert.ok(gt.includes(v2 ? 'This page is only shown after we check your wallet is approved.' : 'This page is only shown after we check your wallet is approved and we do the Token check.'));
     assert.ok(gt.includes(v2 ? 'This page is only shown to Approved Wallets.' : 'This page is only shown to Approved Wallets holding the Token.')); assert.doesNotMatch(gt, /we check|we do the token check/i);
     assert.equal(gt.includes('Held: '), !v2, label + ': Held line only with the Token');

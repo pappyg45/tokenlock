@@ -92,7 +92,7 @@ function tokenlock_defaults()
         'api_paths' => array(),
         // Early block (0.3.0, early.php): allow/deny before your app boots. See early.php for every key.
         'early' => array(),
-        // 0.6.1: local sign-in (self-verify) for Approved wallets and Approved wallets + TOKEN. Empty = Token only through
+        // 0.6.1: local sign-in (self-verify) for Approved Wallets and Approved Wallets + TOKEN. Empty = Token only through
         // the hosted sign-in, exactly as before. Keys: site_id, public_keys, pass_secret, and optional holdings, assets,
         // pass_ttl_seconds, refresh_seconds, ttl_seconds (see config.sample.php and signin-ui.php).
         'self_verify' => array(),

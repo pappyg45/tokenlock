@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { undoSdk064, sdk064Base, sha256, SDK064_FILES, SDK064_BASE_SHA256, SDK064_NEW_FILES, SDK064_BASE } from './lib/sdk064-undo.mjs';
+import { R31G_FILES } from './lib/r31g-undo.mjs'; import { R31H_FILES } from './lib/r31h-undo.mjs'; // r31h retarget: C4 file list
 
 const ROOT = new URL('..', import.meta.url);
 const read = (p) => readFileSync(new URL(p, ROOT), 'utf8');
@@ -58,5 +59,11 @@ test('C4 undo pack: every modified file turns back into the exact published-main
   for (const f of SDK064_FILES) { const b = sdk064Base(f); assert.equal(sha256(b), SDK064_BASE_SHA256[f], f); assert.equal(undoSdk064(f), b, f); }
   for (const f of SDK064_NEW_FILES) { assert.ok(existsSync(new URL(f, ROOT)), f); assert.ok(!SDK064_FILES.includes(f), f); }
   const changed = execFileSync('git', ['diff', '--name-only', '--diff-filter=M', SDK064_BASE], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(Boolean).sort(); // 0.6.5 rebase. Was: '8b771757…'
-  assert.deepEqual(changed, [...SDK064_FILES].sort());
+  // r31h retarget: r31h (the casing) also modifies two files no earlier pack touched (php/holders/index.php,
+  // php/tokenlock/config.sample.php); every other modified file must be exactly a file of the later packs that existed at
+  // d38d99c (undoSdk064 peels r31g and r31h first). Was: assert.deepEqual(changed, [...SDK064_FILES].sort());
+  for (const f of SDK064_FILES) assert.ok(changed.includes(f), f + ' is modified');
+  const atBase = (f) => { try { execFileSync('git', ['cat-file', '-e', `${SDK064_BASE}:${f}`], { cwd: ROOT, stdio: 'ignore' }); return true; } catch { return false; } };
+  const later = [...new Set([...R31G_FILES, ...R31H_FILES])].filter((f) => !SDK064_FILES.includes(f) && atBase(f)).sort();
+  assert.deepEqual(changed.filter((f) => !SDK064_FILES.includes(f)), later, 'every other modified file is exactly an r31g / r31h hunk file');
 });

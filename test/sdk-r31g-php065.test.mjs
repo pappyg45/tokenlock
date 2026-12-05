@@ -13,6 +13,7 @@ import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { R31G_BASE, R31G_BASE_TREE, R31G_FILES, R31G_NEW_FILES, R31G_BASE_SHA256, undoR31g, r31gBase } from './lib/r31g-undo.mjs';
 import { undoSdk064, SDK064_FILES } from './lib/sdk064-undo.mjs';
+import { R31H_FILES, R31H_NEW_FILES } from './lib/r31h-undo.mjs'; // r31h retarget: R3 file lists
 
 const ROOT = new URL('..', import.meta.url);
 const read = (p) => readFileSync(new URL(p, ROOT), 'utf8');
@@ -57,8 +58,14 @@ test('R3 undo pack: every r31g-modified file turns back into the exact cada27a9 
   assert.equal(git('rev-parse', R31G_BASE + '^{tree}').trim(), R31G_BASE_TREE);
   for (const f of R31G_FILES) { const b = r31gBase(f); assert.equal(sha256(b), R31G_BASE_SHA256[f], f); assert.equal(undoR31g(f), b, f); assert.notEqual(read(f), b, f + ' changed'); }
   for (const f of R31G_NEW_FILES) { assert.ok(existsSync(new URL(f, ROOT)), f); assert.ok(!R31G_FILES.includes(f), f); }
-  assert.deepEqual(git('diff', '--name-only', '--diff-filter=M', R31G_BASE).split('\n').filter(Boolean).sort(), [...R31G_FILES].sort());
-  assert.deepEqual(git('diff', '--name-only', '--diff-filter=A', R31G_BASE).split('\n').filter(Boolean).sort(), [...R31G_NEW_FILES].sort());
+  // r31h retarget: r31h also modifies files r31g did not; they are exactly the r31h pack's other files (undoR31g peels r31h
+  // first), and r31h adds its own new files. Was:
+  //   assert.deepEqual(git('diff', '--name-only', '--diff-filter=M', R31G_BASE).split('\n').filter(Boolean).sort(), [...R31G_FILES].sort());
+  //   assert.deepEqual(git('diff', '--name-only', '--diff-filter=A', R31G_BASE).split('\n').filter(Boolean).sort(), [...R31G_NEW_FILES].sort());
+  const mod = git('diff', '--name-only', '--diff-filter=M', R31G_BASE).split('\n').filter(Boolean).sort();
+  for (const f of R31G_FILES) assert.ok(mod.includes(f), f + ' is modified');
+  assert.deepEqual(mod.filter((f) => !R31G_FILES.includes(f)), R31H_FILES.filter((f) => !R31G_FILES.includes(f) && !R31G_NEW_FILES.includes(f)).sort(), 'every other modified file is exactly an r31h-only hunk file');
+  assert.deepEqual(git('diff', '--name-only', '--diff-filter=A', R31G_BASE).split('\n').filter(Boolean).sort(), [...R31G_NEW_FILES, ...R31H_NEW_FILES].sort());
   // chained: undoSdk064 on a file both rounds changed reaches the same text as undoSdk064 on the cada27a9 file
   // (try / catch: on cada27a9 itself undoSdk064 already throws for test/sdk-063-review-fixes.test.mjs, a pre-existing
   // break of the 0.6.4 pack after the 0.6.5 rebase; peeling r31g first must give the very same outcome there too)

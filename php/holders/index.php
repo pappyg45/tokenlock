@@ -1,6 +1,6 @@
 <?php
 require_once dirname(__DIR__) . '/tokenlock/signin-ui.php';
-// Token only: tokenlock_require() and tokenlock_pass(), as before. Approved wallets (+ TOKEN): the local pass is checked
+// Token only: tokenlock_require() and tokenlock_pass(), as before. Approved Wallets (+ TOKEN): the local pass is checked
 // against the signed policy for this page. Nothing below runs unless access was granted.
 $visitor = tokenlock_ui_require();
 $copy = tokenlock_ui_copy($visitor['mode']);
@@ -49,7 +49,7 @@ $media = $slotHtml !== '' && preg_match('/<(video|iframe)\b/i', $slotHtml);
       <p class="meta">Signed in as</p>
       <p class="addr" title="<?php echo tokenlock_h($address); ?>"><?php echo tokenlock_h($address); ?></p>
 <?php if ($copy['access_line']) { ?>
-      <p class="meta">Access: Approved wallet</p>
+      <p class="meta">Access: Approved Wallet</p>
 <?php } ?>
 <?php if ($copy['held_line'] && $held !== '') { ?>
       <p class="meta">Held: <?php echo tokenlock_h($held); ?></p>

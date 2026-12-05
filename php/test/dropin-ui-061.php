@@ -43,16 +43,22 @@ ok(stripos(implode(' ', $T), 'we do the token check') === false && stripos(implo
 same(array($T['access_line'], $T['held_line']), array(false, true), 'Token only: Held line, no Access line');
 $W = tokenlock_ui_copy('wallets');
 same(array($W['heading'], $W['lead'], $W['button'], $W['note'], $W['modal_title'], $W['modal_body'], $W['granted_lead']), array(
-    'Approved wallets only', "Sign in with your wallet to continue. Only approved wallets get in $D nothing is paid or sent.", 'Sign in with your wallet',
-    'A pass proves you controlled an approved wallet when you signed in. It does not prove who you are.', 'Sign in with your wallet',
+    // r31h: was 'Approved wallets only', "Sign in with your wallet to continue. Only approved wallets get in $D nothing is paid or sent.", …
+    //   'A pass proves you controlled an approved wallet when you signed in. It does not prove who you are.'
+    'Approved Wallets only', "Sign in with your wallet to continue. Only Approved Wallets get in $D nothing is paid or sent.", 'Sign in with your wallet',
+    'A pass proves you controlled an Approved Wallet when you signed in. It does not prove who you are.', 'Sign in with your wallet',
     // r31g: was 'This page is only shown after we check your wallet is approved.' (last item)
-    'This page is for approved wallets. Sign a one-time message with your approved wallet.', 'This page is only shown to Approved Wallets.'), 'Approved wallets (the /wallets/ wording)');
+    // r31h: was 'This page is for approved wallets. Sign a one-time message with your approved wallet.' (modal_body)
+    'This page is for Approved Wallets. Sign a one-time message with your Approved Wallet.', 'This page is only shown to Approved Wallets.'), 'Approved wallets (the /wallets/ wording)');
 same(array($W['access_line'], $W['held_line']), array(true, false), 'Approved wallets: Access line, no Held line');
 $X = tokenlock_ui_copy('wallets_token');
 same(array($X['heading'], $X['lead'], $X['button'], $X['note'], $X['modal_title'], $X['modal_body'], $X['granted_lead']), array(
-    'Approved wallets only', "Sign in with your wallet to continue. Only approved wallets that also hold the Token get in $D nothing is paid or sent.", 'Sign in with your wallet',
-    'A pass proves you controlled an approved wallet and held a Token on Bitcoin when you signed in. It does not prove who you are.', 'Sign in with your wallet',
-    'This page is for approved wallets that hold the Token. Sign a one-time message with your approved wallet.',
+    // r31h: was 'Approved wallets only', "… Only approved wallets that also hold the Token get in $D nothing is paid or sent.", …
+    //   'A pass proves you controlled an approved wallet and held a Token on Bitcoin when you signed in. …',
+    //   'This page is for approved wallets that hold the Token. Sign a one-time message with your approved wallet.',
+    'Approved Wallets only', "Sign in with your wallet to continue. Only Approved Wallets that also hold the Token get in $D nothing is paid or sent.", 'Sign in with your wallet',
+    'A pass proves you controlled an Approved Wallet and held a Token on Bitcoin when you signed in. It does not prove who you are.', 'Sign in with your wallet',
+    'This page is for Approved Wallets that hold the Token. Sign a one-time message with your Approved Wallet.',
     // r31g: was 'This page is only shown after we check your wallet is approved and we do the Token check.'
     'This page is only shown to Approved Wallets holding the Token.'), 'Approved wallets + TOKEN (the combined wording)');
 foreach (array($W, $X) as $c) ok(stripos(implode(' ', array_filter($c, 'is_string')), 'we check') === false && stripos(implode(' ', array_filter($c, 'is_string')), 'we do the token check') === false, 'Approved Wallets modes: no "we check" / "we do the Token check"'); // r31g
@@ -85,8 +91,11 @@ $js = file_get_contents($ROOT . '/tokenlock/signin.js');
 foreach (array("id: 'xcpwallet', label: 'XCP Wallet'", 'window.xcpwallet', 'xcp-wallet#discover', 'xcp-wallet#initialized', "id: 'unisat', label: 'Unisat'", "id: 'xverse', label: 'Xverse'",
     "id: 'leather', label: 'Leather'", "id: 'horizon', label: 'Horizon Wallet'", 'not detected', 'Paste a signature instead', 'Message to sign', 'Copy message', 'Signing address',
     'Check signature', 'No wallet extension found. Sign the message in any Bitcoin wallet that has "Sign message" (Sparrow, Electrum, Bitcoin Core) and paste the signature.',
-    'Signing proves you control the address. It moves no funds and costs nothing.', 'This page is for approved wallets. Sign a one-time message with your approved wallet.',
-    'This page is for approved wallets that hold the Token. Sign a one-time message with your approved wallet.',
+    // r31h: was 'This page is for approved wallets. Sign a one-time message with your approved wallet.',
+    //   'This page is for approved wallets that hold the Token. Sign a one-time message with your approved wallet.',
+    'Signing proves you control the address. It moves no funds and costs nothing.', 'This page is for Approved Wallets. Sign a one-time message with your Approved Wallet.',
+    'This page is for Approved Wallets that hold the Token. Sign a one-time message with your Approved Wallet.',
+    'This page is for Approved Wallets only. Sign a one-time message with an Approved Wallet.',
     "This page is for holders of <b>' + need.map(esc).join('</b> or <b>') + '</b>. Sign a one-time message with the wallet that holds it.",
     "/api/v1/gate/challenge", "/api/v1/gate/signin", 'window.TokenlockSignIn = ') as $s) {
     ok(strpos($js, $s) !== false, 'signin.js contains ' . $s);
@@ -119,7 +128,8 @@ ok(!array_key_exists('mode', $good) && strpos(file_get_contents($ROOT . '/tokenl
 echo "U5 granted page\n";
 $g = file_get_contents($ROOT . '/holders/index.php');
 foreach (array('<div class="check" aria-hidden="true">&#10003;</div>', '<h1>You&rsquo;re in</h1>', "<p class=\"lead\"><?php echo tokenlock_h(\$copy['granted_lead']); ?></p>",
-    '<p class="meta">Signed in as</p>', '<p class="meta">Access: Approved wallet</p>', '<p class="meta">Held: <?php echo tokenlock_h($held); ?></p>',
+    // r31h: was '<p class="meta">Access: Approved wallet</p>'
+    '<p class="meta">Signed in as</p>', '<p class="meta">Access: Approved Wallet</p>', '<p class="meta">Held: <?php echo tokenlock_h($held); ?></p>',
     '<a class="signout" href="/tokenlock/signout.php">Sign out</a>', "\$slot = dirname(__FILE__) . '/content.php';", 'is_file($slot) && is_readable($slot)',
     'border: 1px solid #F7931A', '.card { max-width: 720px; }') as $s) {
     ok(strpos($g, $s) !== false, 'holders/index.php has ' . $s);

@@ -1,0 +1,185 @@
+{
+  "base": "530a809590ca89ce4cc00c033808cfc7ccf2bea5",
+  "files": {
+    "CHANGELOG.md": [
+      {
+        "old": "",
+        "new": "- **Casing:** every visible \"approved wallet(s)\" in the drop-in reads \"Approved Wallet(s)\": the Approved Wallets mode\n  headings, leads, notes and wallet-modal text (`signin-ui.php`, `signin.js`) and \"Access: Approved Wallet\" on the\n  granted page. The signed challenge line `Requires: an approved wallet` is unchanged (signed text, same as Node).\n"
+      }
+    ],
+    "php/README.md": [
+      {
+        "old": "the wallet signature and the signed list of approved wallets from the TOKENLOCK API (Enterprise or a pilot), and every\n",
+        "new": "the wallet signature and the signed list of Approved Wallets from the TOKENLOCK API (Enterprise or a pilot), and every\n"
+      },
+      {
+        "old": "Approved wallet\" in the Approved Wallets modes, \"Held: …\" when a Token was held, and \"Sign out\". To show your own\n",
+        "new": "Approved Wallet\" in the Approved Wallets modes, \"Held: …\" when a Token was held, and \"Sign out\". To show your own\n"
+      },
+      {
+        "old": "- `'approved_wallets' => true` takes no `'assets'` or `'any_name'` (`bad_options`). A challenge for approved wallets with\n",
+        "new": "- `'approved_wallets' => true` takes no `'assets'` or `'any_name'` (`bad_options`). A challenge for Approved Wallets with\n"
+      }
+    ],
+    "php/holders/index.php": [
+      {
+        "old": "// Token only: tokenlock_require() and tokenlock_pass(), as before. Approved wallets (+ TOKEN): the local pass is checked\n",
+        "new": "// Token only: tokenlock_require() and tokenlock_pass(), as before. Approved Wallets (+ TOKEN): the local pass is checked\n"
+      },
+      {
+        "old": "      <p class=\"meta\">Access: Approved wallet</p>\n",
+        "new": "      <p class=\"meta\">Access: Approved Wallet</p>\n"
+      }
+    ],
+    "php/test/dropin-ui-061.mjs": [
+      {
+        "old": "    assert.doesNotMatch(h, /Access: Approved wallet|tokenlock-slot/);\n",
+        "new": "    // r31h: was assert.doesNotMatch(h, /Access: Approved wallet|tokenlock-slot/); (it would stop matching anything after the recase)\n    assert.doesNotMatch(h, /Access: Approved Wallet|tokenlock-slot/i);\n"
+      },
+      {
+        "old": "      assert.ok(st.includes('Approved wallets only') && st.includes('Sign in with your wallet to continue. Only approved wallets get in — nothing is paid or sent.') && st.includes('A pass proves you controlled an approved wallet when you signed in. It does not prove who you are.'), label + ': Approved wallets card copy');\n      assert.match(signin, /data-mode=\"wallets\"/);\n    } else {\n      assert.ok(st.includes('Approved wallets only') && st.includes('Sign in with your wallet to continue. Only approved wallets that also hold the Token get in — nothing is paid or sent.') && st.includes('A pass proves you controlled an approved wallet and held a Token on Bitcoin when you signed in. It does not prove who you are.'), label + ': combined card copy');\n",
+        "new": "      // r31h: was st.includes('Approved wallets only') && st.includes('… Only approved wallets get in — nothing is paid or sent.') && st.includes('A pass proves you controlled an approved wallet when you signed in. …')\n      assert.ok(st.includes('Approved Wallets only') && st.includes('Sign in with your wallet to continue. Only Approved Wallets get in — nothing is paid or sent.') && st.includes('A pass proves you controlled an Approved Wallet when you signed in. It does not prove who you are.'), label + ': Approved wallets card copy');\n      assert.doesNotMatch(st, /\\bapproved wallets?\\b/, label + ': no lowercase approved wallet(s)');\n      assert.match(signin, /data-mode=\"wallets\"/);\n    } else {\n      // r31h: was st.includes('Approved wallets only') && st.includes('… Only approved wallets that also hold the Token get in — …') && st.includes('A pass proves you controlled an approved wallet and held a Token …')\n      assert.ok(st.includes('Approved Wallets only') && st.includes('Sign in with your wallet to continue. Only Approved Wallets that also hold the Token get in — nothing is paid or sent.') && st.includes('A pass proves you controlled an Approved Wallet and held a Token on Bitcoin when you signed in. It does not prove who you are.'), label + ': combined card copy');\n      assert.doesNotMatch(st, /\\bapproved wallets?\\b/, label + ': no lowercase approved wallet(s)');\n"
+      },
+      {
+        "old": "    assert.ok(gt.includes('You’re in') && gt.includes('Signed in as') && gt.includes(listed.address) && gt.includes('Access: Approved wallet') && gt.includes('Sign out'), label + ': granted page');\n",
+        "new": "    // r31h: was assert.ok(gt.includes('You’re in') && gt.includes('Signed in as') && gt.includes(listed.address) && gt.includes('Access: Approved wallet') && gt.includes('Sign out'), label + ': granted page');\n    assert.ok(gt.includes('You’re in') && gt.includes('Signed in as') && gt.includes(listed.address) && gt.includes('Access: Approved Wallet') && gt.includes('Sign out'), label + ': granted page');\n    assert.doesNotMatch(gt, /\\bapproved wallets?\\b|Approved wallet/, label + ': granted page casing');\n"
+      }
+    ],
+    "php/test/dropin-ui-061.php": [
+      {
+        "old": "    'Approved wallets only', \"Sign in with your wallet to continue. Only approved wallets get in $D nothing is paid or sent.\", 'Sign in with your wallet',\n    'A pass proves you controlled an approved wallet when you signed in. It does not prove who you are.', 'Sign in with your wallet',\n    // r31g: was 'This page is only shown after we check your wallet is approved.' (last item)\n    'This page is for approved wallets. Sign a one-time message with your approved wallet.', 'This page is only shown to Approved Wallets.'), 'Approved wallets (the /wallets/ wording)');\n",
+        "new": "    // r31h: was 'Approved wallets only', \"Sign in with your wallet to continue. Only approved wallets get in $D nothing is paid or sent.\", …\n    //   'A pass proves you controlled an approved wallet when you signed in. It does not prove who you are.'\n    'Approved Wallets only', \"Sign in with your wallet to continue. Only Approved Wallets get in $D nothing is paid or sent.\", 'Sign in with your wallet',\n    'A pass proves you controlled an Approved Wallet when you signed in. It does not prove who you are.', 'Sign in with your wallet',\n    // r31g: was 'This page is only shown after we check your wallet is approved.' (last item)\n    // r31h: was 'This page is for approved wallets. Sign a one-time message with your approved wallet.' (modal_body)\n    'This page is for Approved Wallets. Sign a one-time message with your Approved Wallet.', 'This page is only shown to Approved Wallets.'), 'Approved wallets (the /wallets/ wording)');\n"
+      },
+      {
+        "old": "    'Approved wallets only', \"Sign in with your wallet to continue. Only approved wallets that also hold the Token get in $D nothing is paid or sent.\", 'Sign in with your wallet',\n    'A pass proves you controlled an approved wallet and held a Token on Bitcoin when you signed in. It does not prove who you are.', 'Sign in with your wallet',\n    'This page is for approved wallets that hold the Token. Sign a one-time message with your approved wallet.',\n",
+        "new": "    // r31h: was 'Approved wallets only', \"… Only approved wallets that also hold the Token get in $D nothing is paid or sent.\", …\n    //   'A pass proves you controlled an approved wallet and held a Token on Bitcoin when you signed in. …',\n    //   'This page is for approved wallets that hold the Token. Sign a one-time message with your approved wallet.',\n    'Approved Wallets only', \"Sign in with your wallet to continue. Only Approved Wallets that also hold the Token get in $D nothing is paid or sent.\", 'Sign in with your wallet',\n    'A pass proves you controlled an Approved Wallet and held a Token on Bitcoin when you signed in. It does not prove who you are.', 'Sign in with your wallet',\n    'This page is for Approved Wallets that hold the Token. Sign a one-time message with your Approved Wallet.',\n"
+      },
+      {
+        "old": "    'Signing proves you control the address. It moves no funds and costs nothing.', 'This page is for approved wallets. Sign a one-time message with your approved wallet.',\n    'This page is for approved wallets that hold the Token. Sign a one-time message with your approved wallet.',\n",
+        "new": "    // r31h: was 'This page is for approved wallets. Sign a one-time message with your approved wallet.',\n    //   'This page is for approved wallets that hold the Token. Sign a one-time message with your approved wallet.',\n    'Signing proves you control the address. It moves no funds and costs nothing.', 'This page is for Approved Wallets. Sign a one-time message with your Approved Wallet.',\n    'This page is for Approved Wallets that hold the Token. Sign a one-time message with your Approved Wallet.',\n    'This page is for Approved Wallets only. Sign a one-time message with an Approved Wallet.',\n"
+      },
+      {
+        "old": "    '<p class=\"meta\">Signed in as</p>', '<p class=\"meta\">Access: Approved wallet</p>', '<p class=\"meta\">Held: <?php echo tokenlock_h($held); ?></p>',\n",
+        "new": "    // r31h: was '<p class=\"meta\">Access: Approved wallet</p>'\n    '<p class=\"meta\">Signed in as</p>', '<p class=\"meta\">Access: Approved Wallet</p>', '<p class=\"meta\">Held: <?php echo tokenlock_h($held); ?></p>',\n"
+      }
+    ],
+    "php/tokenlock/config.sample.php": [
+      {
+        "old": "    // 0.6.1: Approved wallets and Approved wallets + TOKEN sign in on this server (self-verify; needs the PHP GMP\n",
+        "new": "    // 0.6.1: Approved Wallets and Approved Wallets + TOKEN sign in on this server (self-verify; needs the PHP GMP\n"
+      },
+      {
+        "old": "    //     // 'holdings' => 'tokenlock',                   // Approved wallets + TOKEN: 'tokenlock' (default) or 'tokenscan'\n",
+        "new": "    //     // 'holdings' => 'tokenlock',                   // Approved Wallets + TOKEN: 'tokenlock' (default) or 'tokenscan'\n"
+      }
+    ],
+    "php/tokenlock/signin-ui.php": [
+      {
+        "old": "            'heading' => 'Approved wallets only',\n            'lead' => \"Sign in with your wallet to continue. Only approved wallets get in \\xE2\\x80\\x94 nothing is paid or sent.\",\n            'button' => 'Sign in with your wallet',\n            'note' => 'A pass proves you controlled an approved wallet when you signed in. It does not prove who you are.',\n            'modal_title' => 'Sign in with your wallet',\n            'modal_body' => 'This page is for approved wallets. Sign a one-time message with your approved wallet.',\n",
+        "new": "            'heading' => 'Approved Wallets only',\n            'lead' => \"Sign in with your wallet to continue. Only Approved Wallets get in \\xE2\\x80\\x94 nothing is paid or sent.\",\n            'button' => 'Sign in with your wallet',\n            'note' => 'A pass proves you controlled an Approved Wallet when you signed in. It does not prove who you are.',\n            'modal_title' => 'Sign in with your wallet',\n            'modal_body' => 'This page is for Approved Wallets. Sign a one-time message with your Approved Wallet.',\n"
+      },
+      {
+        "old": "            'heading' => 'Approved wallets only',\n            'lead' => \"Sign in with your wallet to continue. Only approved wallets that also hold the Token get in \\xE2\\x80\\x94 nothing is paid or sent.\",\n            'button' => 'Sign in with your wallet',\n            'note' => 'A pass proves you controlled an approved wallet and held a Token on Bitcoin when you signed in. It does not prove who you are.',\n            'modal_title' => 'Sign in with your wallet',\n            'modal_body' => 'This page is for approved wallets that hold the Token. Sign a one-time message with your approved wallet.',\n",
+        "new": "            'heading' => 'Approved Wallets only',\n            'lead' => \"Sign in with your wallet to continue. Only Approved Wallets that also hold the Token get in \\xE2\\x80\\x94 nothing is paid or sent.\",\n            'button' => 'Sign in with your wallet',\n            'note' => 'A pass proves you controlled an Approved Wallet and held a Token on Bitcoin when you signed in. It does not prove who you are.',\n            'modal_title' => 'Sign in with your wallet',\n            'modal_body' => 'This page is for Approved Wallets that hold the Token. Sign a one-time message with your Approved Wallet.',\n"
+      },
+      {
+        "old": "/** Approved wallets + TOKEN: what the challenge asks for (the policy's assets / any_name, else config 'assets'). */\n",
+        "new": "/** Approved Wallets + TOKEN: what the challenge asks for (the policy's assets / any_name, else config 'assets'). */\n"
+      },
+      {
+        "old": "/** Holdings provider for Approved wallets + TOKEN ('holdings' => 'tokenlock' (default) or 'tokenscan'). */\n",
+        "new": "/** Holdings provider for Approved Wallets + TOKEN ('holdings' => 'tokenlock' (default) or 'tokenscan'). */\n"
+      },
+      {
+        "old": "        // Approved wallets + TOKEN: a Token challenge. approved_wallets is never combined with assets (bad_options).\n        list($assets, $any) = tokenlock_ui_token_requirement($m['policy']);\n        if (!$assets && !$any) {\n            error_log('[TOKENLOCK] Approved wallets + TOKEN: the policy names no Token and config has no self_verify assets; sign-in refused.');\n",
+        "new": "        // Approved Wallets + TOKEN: a Token challenge. approved_wallets is never combined with assets (bad_options).\n        list($assets, $any) = tokenlock_ui_token_requirement($m['policy']);\n        if (!$assets && !$any) {\n            error_log('[TOKENLOCK] Approved Wallets + TOKEN: the policy names no Token and config has no self_verify assets; sign-in refused.');\n"
+      },
+      {
+        "old": " * Token only: tokenlock_require() and tokenlock_pass(), exactly as before. Approved wallets (+ TOKEN): the local pass is\n",
+        "new": " * Token only: tokenlock_require() and tokenlock_pass(), exactly as before. Approved Wallets (+ TOKEN): the local pass is\n"
+      }
+    ],
+    "php/tokenlock/signin.js": [
+      {
+        "old": " *   wallets        Approved wallets: challenge.php and verify.php on this site (self-verify).\n *   wallets_token  Approved wallets + TOKEN: the same local endpoints; the server also does the Token check.\n",
+        "new": " *   wallets        Approved Wallets: challenge.php and verify.php on this site (self-verify).\n *   wallets_token  Approved Wallets + TOKEN: the same local endpoints; the server also does the Token check.\n"
+      },
+      {
+        "old": "    wallets: { title: 'Sign in with your wallet', body: 'This page is for approved wallets. Sign a one-time message with your approved wallet.' },\n    wallets_token: { title: 'Sign in with your wallet', body: 'This page is for approved wallets that hold the Token. Sign a one-time message with your approved wallet.' }\n",
+        "new": "    wallets: { title: 'Sign in with your wallet', body: 'This page is for Approved Wallets. Sign a one-time message with your Approved Wallet.' },\n    wallets_token: { title: 'Sign in with your wallet', body: 'This page is for Approved Wallets that hold the Token. Sign a one-time message with your Approved Wallet.' }\n"
+      },
+      {
+        "old": "  /** This site (Approved wallets modes, and the Token-only session.php). */\n",
+        "new": "  /** This site (Approved Wallets modes, and the Token-only session.php). */\n"
+      },
+      {
+        "old": "          : 'This page is for approved wallets only. Sign a one-time message with an approved wallet.';\n",
+        "new": "          : 'This page is for Approved Wallets only. Sign a one-time message with an Approved Wallet.';\n"
+      }
+    ],
+    "php/tokenlock/signin.php": [
+      {
+        "old": "// Token only needs the pk_ site key (the hosted sign-in); the Approved wallets modes need a usable signed policy.\n",
+        "new": "// Token only needs the pk_ site key (the hosted sign-in); the Approved Wallets modes need a usable signed policy.\n"
+      }
+    ],
+    "php/tokenlock/tokenlock.php": [
+      {
+        "old": "        // 0.6.1: local sign-in (self-verify) for Approved wallets and Approved wallets + TOKEN. Empty = Token only through\n",
+        "new": "        // 0.6.1: local sign-in (self-verify) for Approved Wallets and Approved Wallets + TOKEN. Empty = Token only through\n"
+      }
+    ],
+    "test/lib/r31g-undo.mjs": [
+      {
+        "old": "",
+        "new": "import { undoR31h } from './r31h-undo.mjs'; // r31h: peeled first\n"
+      },
+      {
+        "old": "  if (!pairs) return text;\n  if (sha256(text) === PACK.base_sha256[p]) return text;\n",
+        "new": "  if (!pairs) return undoR31h(p, text); // r31h: a file r31g did not change may still carry r31h hunks\n  if (sha256(text) === PACK.base_sha256[p]) return text; // already the cada27a9 file (undoSdk064 passes that in)\n  text = undoR31h(p, text); // r31h: peel r31h first (identity for the 530a8095 file itself)\n"
+      }
+    ],
+    "test/lib/sdk064-hunks.json": [
+      {
+        "old": "        \"new\": \"  // 0.6.5 retarget: the newest changelog heading is 0.6.5; 0.6.4 peeled gives the 0.6.3 heading. Was (0.6.4 docs-only): assert.match(read('CHANGELOG.md'), /^# Changelog\\\\n\\\\n## 0\\\\.6\\\\.3 \\\\(/);\\n  assert.match(undoSdk064('CHANGELOG.md'), /^# Changelog\\\\n\\\\n## 0\\\\.6\\\\.3 \\\\(/); // 0.6.4 retarget: was read('CHANGELOG.md')\\n  assert.match(read('CHANGELOG.md'), /^# Changelog\\\\n\\\\n## 0\\\\.6\\\\.5 \\\\(/); // 0.6.5 retarget: newest heading. Was: '## 0.6.4 ('\\n  assert.match(read('CHANGELOG.md'), /\\\\n## 0\\\\.6\\\\.4 \\\\(docs only/); // 0.6.5: the published docs-only 0.6.4 section stays\\n\"\n",
+        "new": "        \"new\": \"  // 0.6.5 retarget: the newest changelog heading is 0.6.5; 0.6.4 peeled gives the 0.6.3 heading. Was (0.6.4 docs-only): assert.match(read('CHANGELOG.md'), /^# Changelog\\\\n\\\\n## 0\\\\.6\\\\.3 \\\\(/);\\n  // 0.6.5 rebase: peeled, the changelog starts with the published docs-only 0.6.4 section, and the 0.6.3 section is still there. Was:\\n  //   assert.match(undoSdk064('CHANGELOG.md'), /^# Changelog\\\\n\\\\n## 0\\\\.6\\\\.3 \\\\(/);\\n  assert.match(undoSdk064('CHANGELOG.md'), /^# Changelog\\\\n\\\\n## 0\\\\.6\\\\.4 \\\\(docs only/);\\n  assert.match(undoSdk064('CHANGELOG.md'), /\\\\n## 0\\\\.6\\\\.3 \\\\(/);\\n  assert.match(read('CHANGELOG.md'), /^# Changelog\\\\n\\\\n## 0\\\\.6\\\\.5 \\\\(/); // 0.6.5 retarget: newest heading. Was: '## 0.6.4 ('\\n  assert.match(read('CHANGELOG.md'), /\\\\n## 0\\\\.6\\\\.4 \\\\(docs only/); // 0.6.5: the published docs-only 0.6.4 section stays\\n\"\n"
+      }
+    ],
+    "test/sdk-064-copy.test.mjs": [
+      {
+        "old": "",
+        "new": "import { R31G_FILES } from './lib/r31g-undo.mjs'; import { R31H_FILES } from './lib/r31h-undo.mjs'; // r31h retarget: C4 file list\n"
+      },
+      {
+        "old": "  assert.deepEqual(changed, [...SDK064_FILES].sort());\n",
+        "new": "  // r31h retarget: r31h (the casing) also modifies two files no earlier pack touched (php/holders/index.php,\n  // php/tokenlock/config.sample.php); every other modified file must be exactly a file of the later packs that existed at\n  // d38d99c (undoSdk064 peels r31g and r31h first). Was: assert.deepEqual(changed, [...SDK064_FILES].sort());\n  for (const f of SDK064_FILES) assert.ok(changed.includes(f), f + ' is modified');\n  const atBase = (f) => { try { execFileSync('git', ['cat-file', '-e', `${SDK064_BASE}:${f}`], { cwd: ROOT, stdio: 'ignore' }); return true; } catch { return false; } };\n  const later = [...new Set([...R31G_FILES, ...R31H_FILES])].filter((f) => !SDK064_FILES.includes(f) && atBase(f)).sort();\n  assert.deepEqual(changed.filter((f) => !SDK064_FILES.includes(f)), later, 'every other modified file is exactly an r31g / r31h hunk file');\n"
+      }
+    ],
+    "test/sdk-r31g-php065.test.mjs": [
+      {
+        "old": "",
+        "new": "import { R31H_FILES, R31H_NEW_FILES } from './lib/r31h-undo.mjs'; // r31h retarget: R3 file lists\n"
+      },
+      {
+        "old": "  assert.deepEqual(git('diff', '--name-only', '--diff-filter=M', R31G_BASE).split('\\n').filter(Boolean).sort(), [...R31G_FILES].sort());\n  assert.deepEqual(git('diff', '--name-only', '--diff-filter=A', R31G_BASE).split('\\n').filter(Boolean).sort(), [...R31G_NEW_FILES].sort());\n",
+        "new": "  // r31h retarget: r31h also modifies files r31g did not; they are exactly the r31h pack's other files (undoR31g peels r31h\n  // first), and r31h adds its own new files. Was:\n  //   assert.deepEqual(git('diff', '--name-only', '--diff-filter=M', R31G_BASE).split('\\n').filter(Boolean).sort(), [...R31G_FILES].sort());\n  //   assert.deepEqual(git('diff', '--name-only', '--diff-filter=A', R31G_BASE).split('\\n').filter(Boolean).sort(), [...R31G_NEW_FILES].sort());\n  const mod = git('diff', '--name-only', '--diff-filter=M', R31G_BASE).split('\\n').filter(Boolean).sort();\n  for (const f of R31G_FILES) assert.ok(mod.includes(f), f + ' is modified');\n  assert.deepEqual(mod.filter((f) => !R31G_FILES.includes(f)), R31H_FILES.filter((f) => !R31G_FILES.includes(f) && !R31G_NEW_FILES.includes(f)).sort(), 'every other modified file is exactly an r31h-only hunk file');\n  assert.deepEqual(git('diff', '--name-only', '--diff-filter=A', R31G_BASE).split('\\n').filter(Boolean).sort(), [...R31G_NEW_FILES, ...R31H_NEW_FILES].sort());\n"
+      }
+    ]
+  },
+  "base_sha256": {
+    "CHANGELOG.md": "67da40922508978c87ea38599726b2fc9975d0ee5d41e346dfb27113dbc69f85",
+    "php/README.md": "113a00bfe8fd7df1a36120643f1fc6be8f4fe993521d94546bd554b731705a17",
+    "php/holders/index.php": "9a884657931b394d485cff102c4a2e1d1d5011a548282f0b28ef86ed4981d918",
+    "php/test/dropin-ui-061.mjs": "4a9bf0c63eacf093a9e7f9d9174b7f516c6ef9d2229c8f5341b3661687cdaefa",
+    "php/test/dropin-ui-061.php": "58b11d8e59b05f39e87840d8a37e99c72ab8228c6f7fd6ed9fbce987cfed63aa",
+    "php/tokenlock/config.sample.php": "851249a36651d5dea30f2255189584793df605006c9e9e50ac0d161ebc62aff3",
+    "php/tokenlock/signin-ui.php": "84bbfdc204787ca9223f1c671cbad65812a4000eb35cd184d2ac8f124268caa5",
+    "php/tokenlock/signin.js": "3e3acf1e0909b94d395d9f238756201bfd53a422fe508bf69d77f930839d04b7",
+    "php/tokenlock/signin.php": "e169944f826bbfb630cea3b63db4372eebbd4ec59bca2f4d09a40a6b5e9f255f",
+    "php/tokenlock/tokenlock.php": "7b213628124476018f25624cad0edce1b783f888e0b55ba9e80296dbe44eb8b8",
+    "test/lib/r31g-undo.mjs": "d7331b0d089a4640583d8bd096dda24bffc348fee6b5b31f666d7c409a197a0e",
+    "test/lib/sdk064-hunks.json": "717b79e920cc360f40e40f3ea8942ae10a53e8bbefc74d48cf7185674436c859",
+    "test/sdk-064-copy.test.mjs": "439ea4c2751ebb45d5af79cf8c22c6a44339b48826ada80c3e885f482edd84b2",
+    "test/sdk-r31g-php065.test.mjs": "0196378bc557a73b684145a4d99bfa96b758f5de4f9c419ed7336d25622996f2"
+  }
+}

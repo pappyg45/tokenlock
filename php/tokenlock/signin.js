@@ -6,8 +6,8 @@
  * again on every request; nothing here can change the mode or skip a check.
  *   token          Token only: challenge and sign-in through the TOKENLOCK API (data-api, data-site-key), then the pass is
  *                  posted to this site's session.php, which checks it and sets the cookie.
- *   wallets        Approved wallets: challenge.php and verify.php on this site (self-verify).
- *   wallets_token  Approved wallets + TOKEN: the same local endpoints; the server also does the Token check.
+ *   wallets        Approved Wallets: challenge.php and verify.php on this site (self-verify).
+ *   wallets_token  Approved Wallets + TOKEN: the same local endpoints; the server also does the Token check.
  * This file loads no other script except, only when the TOKENLOCK API asks for it after repeated failed sign-ins, the
  * Cloudflare Turnstile quick check (the same as the hosted sign-in).
  */
@@ -41,8 +41,8 @@
 
   var COPY = {
     token: { title: 'Sign in with your Token' },
-    wallets: { title: 'Sign in with your wallet', body: 'This page is for approved wallets. Sign a one-time message with your approved wallet.' },
-    wallets_token: { title: 'Sign in with your wallet', body: 'This page is for approved wallets that hold the Token. Sign a one-time message with your approved wallet.' }
+    wallets: { title: 'Sign in with your wallet', body: 'This page is for Approved Wallets. Sign a one-time message with your Approved Wallet.' },
+    wallets_token: { title: 'Sign in with your wallet', body: 'This page is for Approved Wallets that hold the Token. Sign a one-time message with your Approved Wallet.' }
   };
 
   // ------------------------------------------------------------------ wallets (gate.js 1.1.0)
@@ -137,7 +137,7 @@
     if (!r.ok) throw fail(r, d, 'Request failed');
     return d;
   }
-  /** This site (Approved wallets modes, and the Token-only session.php). */
+  /** This site (Approved Wallets modes, and the Token-only session.php). */
   async function local(url, body) {
     var r = await fetch(url, body ? {
       method: 'POST', headers: { 'content-type': 'application/json', 'accept': 'application/json' }, credentials: 'same-origin', body: JSON.stringify(body)
@@ -274,7 +274,7 @@
       if (mode === 'token') {
         var need = (ch.assets || []).concat(ch.any_name ? ['any name on Bitcoin'] : []);
         sub.innerHTML = need.length ? 'This page is for holders of <b>' + need.map(esc).join('</b> or <b>') + '</b>. Sign a one-time message with the wallet that holds it.'
-          : 'This page is for approved wallets only. Sign a one-time message with an approved wallet.';
+          : 'This page is for Approved Wallets only. Sign a one-time message with an Approved Wallet.';
       } else {
         sub.textContent = c.body;
       }

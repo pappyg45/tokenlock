@@ -68,7 +68,7 @@ a `'self_verify'` block to `config.php`. Upload every file in `tokenlock/` and `
 
 0.6.0 (SDK and PHP drop-in 0.6.0): self-verify works in all three access modes: Token only,
 Approved Wallets + TOKEN and Approved Wallets. In Approved Wallets no Token is checked: `tokenlock/self-verify.php` checks
-the wallet signature and the signed list of approved wallets from the TOKENLOCK API (Enterprise or a pilot), and every
+the wallet signature and the signed list of Approved Wallets from the TOKENLOCK API (Enterprise or a pilot), and every
 other check still runs. New: `tokenlock_sv_create_challenge(array('approved_wallets' => true, …))`, and `'holdings'` is
 optional in `tokenlock_sv_verify_sign_in()` when the signed list is for Approved Wallets. PHP 0.5.5 and earlier (and SDK
 0.5.4) refuse that list with `policy_invalid`, so upgrade before you switch a self-verify site to Approved Wallets. The
@@ -464,7 +464,7 @@ $visitor = tokenlock_ui_require(); // Token only: tokenlock_require(); Approved 
 ### Granted page: content or a video
 
 `holders/index.php` shows the check mark, "You’re in", the lead for your mode, "Signed in as" and the address, "Access:
-Approved wallet" in the Approved Wallets modes, "Held: …" when a Token was held, and "Sign out". To show your own
+Approved Wallet" in the Approved Wallets modes, "Held: …" when a Token was held, and "Sign out". To show your own
 content after the lead, create `holders/content.php`; it is included only after the access check, between the lead and
 "Signed in as". Without it the page shows only the lines above. A `<video>` (or `<iframe>`) there gets a rounded frame with an orange
 border and the card widens to 720px.
@@ -543,7 +543,7 @@ $v = tokenlock_sv_verify_local_pass($_COOKIE['tl_pass'] ?? '', array('pass_secre
   is accepted only with a higher `state_version`; otherwise the refresh fails with `policy_relaxation` and the cached
   bundle is not used as a fallback. The cache file keeps the list's version for this check. A fresh install with an
   empty cache has nothing to compare with, so its first list is accepted on its signature.
-- `'approved_wallets' => true` takes no `'assets'` or `'any_name'` (`bad_options`). A challenge for approved wallets with
+- `'approved_wallets' => true` takes no `'assets'` or `'any_name'` (`bad_options`). A challenge for Approved Wallets with
   no `'policy'` answers `policy_required`; under a list that requires a Token it answers `not_holder`. A Token sign-in
   with no `'holdings'` answers `lookup_failed`. A policy over 2 MiB, or a fetched answer over 2 MiB + 64 KiB, is
   `policy_invalid`.

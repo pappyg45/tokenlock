@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { undoR31h } from './r31h-undo.mjs'; // r31h: peeled first
 
 export const R31G_BASE = 'cada27a927f0ef5af3fa15dfd44b076b9a001fc4';
 export const R31G_BASE_TREE = 'dc40034ddeed0a46f71fc59f946a781e1fb9eb66';
@@ -33,8 +34,9 @@ function once(s, a, b, label) {
 /** Reverse every r31g hunk of `p` (each must occur exactly once); the remainder must be the cada27a9 file, byte for byte. */
 export function undoR31g(p, text = readFileSync(join(ROOT, p), 'utf8')) {
   const pairs = PACK.files[p];
-  if (!pairs) return text;
-  if (sha256(text) === PACK.base_sha256[p]) return text;
+  if (!pairs) return undoR31h(p, text); // r31h: a file r31g did not change may still carry r31h hunks
+  if (sha256(text) === PACK.base_sha256[p]) return text; // already the cada27a9 file (undoSdk064 passes that in)
+  text = undoR31h(p, text); // r31h: peel r31h first (identity for the 530a8095 file itself)
   for (const [i, h] of pairs.entries()) text = once(text, h.new, h.old, `${p} hunk ${i}`);
   assert.equal(sha256(text), PACK.base_sha256[p], `r31g undo: ${p} does not hash to the cada27a9 file`);
   return text;
