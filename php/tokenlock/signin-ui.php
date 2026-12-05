@@ -1,6 +1,6 @@
 <?php
 /**
- * TOKENLOCK PHP drop-in 0.6.6: sign-in UI for every access mode (Token only, Approved Wallets, Approved Wallets + TOKEN).
+ * TOKENLOCK PHP drop-in 0.6.7: sign-in UI for every access mode (Token only, Approved Wallets, Approved Wallets + TOKEN).
  *
  * The access mode is decided here, on the server, and never from anything the browser sends:
  *   - no 'self_verify' block in config.php, or a signed policy in token mode → Token only (the hosted sign-in, unchanged);
@@ -39,7 +39,7 @@ function tokenlock_ui_copy($mode)
     if ($mode === TOKENLOCK_UI_MODE_WALLETS_TOKEN) {
         return array(
             'title' => 'Sign in with your wallet',
-            'heading' => 'Approved Wallets only',
+            'heading' => 'Approved Wallets + TOKEN', // 0.6.7: was 'Approved Wallets only' (the Approved Wallets heading)
             'lead' => "Sign in with your wallet to continue. Only Approved Wallets that also hold the Token get in \xE2\x80\x94 nothing is paid or sent.",
             'button' => 'Sign in with your wallet',
             'note' => 'A pass proves you controlled an Approved Wallet and held a Token on Bitcoin when you signed in. It does not prove who you are.',
@@ -56,7 +56,7 @@ function tokenlock_ui_copy($mode)
         'heading' => 'Holders only',
         'lead' => 'Sign in with your Token to continue. Nothing is paid or sent.',
         'button' => 'Sign in with your Token',
-        'note' => 'A pass proves you held a token on Bitcoin when you signed in. It does not prove who you are.',
+        'note' => 'A pass proves you held a Token on Bitcoin when you signed in. It does not prove who you are.', // 0.6.7: was 'held a token on Bitcoin'
         'modal_title' => 'Sign in with your Token',
         'modal_body' => null, // built in signin.js from the challenge: "This page is for holders of {ASSET}. …"
         'granted_lead' => 'This page is only shown to wallets holding the Token.',

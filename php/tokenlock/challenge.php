@@ -1,6 +1,6 @@
 <?php
 /**
- * TOKENLOCK PHP drop-in 0.6.6: a one-time challenge for the local sign-in (Approved Wallets, Approved Wallets + TOKEN).
+ * TOKENLOCK PHP drop-in 0.6.7: a one-time challenge for the local sign-in (Approved Wallets, Approved Wallets + TOKEN).
  * JSON only. Token only sites sign in through the hosted API and get 409 here. Fails closed (503) when the signed policy
  * cannot be read, the mode is unknown, or GMP is missing.
  */

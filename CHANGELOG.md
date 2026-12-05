@@ -1,5 +1,16 @@
 # Changelog
 
+## PHP drop-in 0.6.7 (copy: Approved Wallets + TOKEN heading; Token only footnote)
+
+- PHP drop-in only. No JavaScript or TypeScript under `src/` changed, so npm `@tokenlock/sdk` stays 0.6.6 and is not
+  republished for this.
+- **Approved Wallets + TOKEN sign-in card:** the heading is "Approved Wallets + TOKEN" (was "Approved Wallets only", the
+  Approved Wallets heading). The lead is unchanged: "Only Approved Wallets that also hold the Token get in".
+- **Token only footnote:** "A pass proves you held a Token on Bitcoin when you signed in. It does not prove who you are."
+  (was lowercase "token").
+- The signed challenge line `Requires: an approved wallet` is unchanged.
+- Versions 0.6.7: `TOKENLOCK_PHP`, `signin.js` (`?v=0.6.7`) and the PHP file banners.
+
 ## 0.6.6 (npm: self-verify reasons in Approved Wallets wording; docs recased)
 
 - **Self-verify reasons, the same text in Node and PHP:** `not_registered` reads "This wallet is not an Approved Wallet

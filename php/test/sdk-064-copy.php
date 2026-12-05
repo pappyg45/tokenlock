@@ -43,6 +43,7 @@ $js = file_get_contents(__DIR__ . '/../tokenlock/signin.js');
 ok(strpos($js, "{ id: 'xcpwallet', label: 'XCP Wallet', present:") !== false && strpos($js, "label: 'Bitcoin wallet'") === false, 'the XCP Wallet button reads "XCP Wallet"');
 // r31g retarget. Was: ok(TOKENLOCK_PHP === '0.6.4', 'TOKENLOCK_PHP is 0.6.4');
 // r31i retarget (0.6.6). Was: ok(TOKENLOCK_PHP === '0.6.5', 'TOKENLOCK_PHP is 0.6.5');
-ok(TOKENLOCK_PHP === '0.6.6', 'TOKENLOCK_PHP is 0.6.6');
+// copyfix (0.6.7). Was: ok(TOKENLOCK_PHP === '0.6.6', 'TOKENLOCK_PHP is 0.6.6');
+ok(TOKENLOCK_PHP === '0.6.7', 'TOKENLOCK_PHP is 0.6.7');
 echo "$passed passed, $failed failed\n";
 exit($failed ? 1 : 0);

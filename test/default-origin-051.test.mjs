@@ -16,7 +16,8 @@ const NEW = 'https://tokenlock.ai';
 // Was (0.6.4 docs-only): npm / JS VERSION / worker example are 0.6.4; PHP drop-in stays 0.6.3. Was (0.6.3): version pins 0.6.2 → 0.6.3 (O1 and O7). Was: '… are 0.6.2' and every '0.6.2' below.
 // r31g: was test('O1 package.json, JS VERSION and the packed worker example are 0.6.5; the PHP drop-in is 0.6.4', …
 // r31i retarget (0.6.6). Was: test('O1 package.json, JS VERSION and the packed worker example are 0.6.5; the PHP drop-in is 0.6.5', () => {
-test('O1 package.json, JS VERSION and the packed worker example are 0.6.6; the PHP drop-in is 0.6.6', () => {
+// copyfix (0.6.7). Was: test('O1 package.json, JS VERSION and the packed worker example are 0.6.6; the PHP drop-in is 0.6.6', () => {
+test('O1 package.json, JS VERSION and the packed worker example are 0.6.6; the PHP drop-in is 0.6.7', () => {
   // r31i retarget (0.6.6). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4'
   assert.equal(JSON.parse(read('package.json')).version, '0.6.6'); // 0.6.5 retarget. Was: '0.6.4'
   const lock = JSON.parse(read('package-lock.json'));
@@ -26,7 +27,8 @@ test('O1 package.json, JS VERSION and the packed worker example are 0.6.6; the P
   assert.equal(JSON.parse(read('package.json')).homepage, 'https://tokenlock.ai');
   // r31g retarget (PHP drop-in 0.6.5). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.4'\);/); (0.6.5 retarget; was '0.6.3')
   // r31i retarget (0.6.6). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.5'\);/);
-  assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.6'\);/);
+  // copyfix (0.6.7). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\\.6\\.6'\);/);
+  assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.7'\);/);
   // r31i retarget (0.6.6). Was: assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.5';/); // 0.6.5 retarget. Was: '0.6.4'
   assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.6';/); // 0.6.5 retarget. Was: '0.6.4'
 });

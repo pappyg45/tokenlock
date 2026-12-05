@@ -64,7 +64,8 @@ $want = array(
     array($W['note'], 'A pass proves you controlled an Approved Wallet when you signed in. It does not prove who you are.'),
     array($W['modal_body'], 'This page is for Approved Wallets. Sign a one-time message with your Approved Wallet.'),
     array($W['granted_lead'], 'This page is only shown to Approved Wallets.'),
-    array($X['heading'], 'Approved Wallets only'),
+    // copyfix (0.6.7). Was: array($X['heading'], 'Approved Wallets only'),
+    array($X['heading'], 'Approved Wallets + TOKEN'),
     array($X['lead'], "Sign in with your wallet to continue. Only Approved Wallets that also hold the Token get in $D nothing is paid or sent."),
     array($X['note'], 'A pass proves you controlled an Approved Wallet and held a Token on Bitcoin when you signed in. It does not prove who you are.'),
     array($X['modal_body'], 'This page is for Approved Wallets that hold the Token. Sign a one-time message with your Approved Wallet.'),
@@ -95,9 +96,11 @@ ok(strpos(file_get_contents($ROOT . '/tokenlock/self-verify.php'), "'reason' => 
 
 echo "A4 versions and syntax\n";
 // r31i retarget (0.6.6). Was: ok(TOKENLOCK_PHP === '0.6.5', 'TOKENLOCK_PHP is 0.6.5');
-ok(TOKENLOCK_PHP === '0.6.6', 'TOKENLOCK_PHP is 0.6.6');
+// copyfix (0.6.7). Was: ok(TOKENLOCK_PHP === '0.6.6', 'TOKENLOCK_PHP is 0.6.6');
+ok(TOKENLOCK_PHP === '0.6.7', 'TOKENLOCK_PHP is 0.6.7');
 // r31i retarget (0.6.6). Was: ok(strpos($js, "window.TokenlockSignIn = { version: '0.6.5'") !== false, 'signin.js version 0.6.5');
-ok(strpos($js, "window.TokenlockSignIn = { version: '0.6.6'") !== false, 'signin.js version 0.6.6');
+// copyfix (0.6.7). Was: ok(strpos($js, "window.TokenlockSignIn = { version: '0.6.6'") !== false, 'signin.js version 0.6.6');
+ok(strpos($js, "window.TokenlockSignIn = { version: '0.6.7'") !== false, 'signin.js version 0.6.7');
 foreach (array('tokenlock/signin-ui.php', 'tokenlock/signin.php', 'tokenlock/tokenlock.php', 'tokenlock/config.sample.php', 'holders/index.php') as $f) {
     $out = array(); $rc = 0;
     exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($ROOT . '/' . $f) . ' 2>&1', $out, $rc);

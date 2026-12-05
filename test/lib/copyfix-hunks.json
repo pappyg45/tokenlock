@@ -1,0 +1,299 @@
+{
+  "base": "8664824c4cf30abc49b3fe0876de93a379acf3a8",
+  "files": {
+    "CHANGELOG.md": [
+      {
+        "old": "# Changelog\n",
+        "new": "# Changelog\n\n## PHP drop-in 0.6.7 (copy: Approved Wallets + TOKEN heading; Token only footnote)\n\n- PHP drop-in only. No JavaScript or TypeScript under `src/` changed, so npm `@tokenlock/sdk` stays 0.6.6 and is not\n  republished for this.\n- **Approved Wallets + TOKEN sign-in card:** the heading is \"Approved Wallets + TOKEN\" (was \"Approved Wallets only\", the\n  Approved Wallets heading). The lead is unchanged: \"Only Approved Wallets that also hold the Token get in\".\n- **Token only footnote:** \"A pass proves you held a Token on Bitcoin when you signed in. It does not prove who you are.\"\n  (was lowercase \"token\").\n- The signed challenge line `Requires: an approved wallet` is unchanged.\n- Versions 0.6.7: `TOKENLOCK_PHP`, `signin.js` (`?v=0.6.7`) and the PHP file banners.\n"
+      }
+    ],
+    "README.md": [
+      {
+        "old": "TOKENLOCK_SECRET_KEY=sk_…\n```\n\n",
+        "new": "TOKENLOCK_SECRET_KEY=sk_…\n```\n\n## 0.6.7: PHP drop-in copy (Approved Wallets + TOKEN heading; Token only footnote)\n\nnpm `@tokenlock/sdk` stays **0.6.6**. The PHP drop-in is **0.6.7**: the Approved Wallets + TOKEN sign-in card heading is \"Approved Wallets + TOKEN\" (was \"Approved Wallets only\"), and the Token only footnote says \"held a Token on Bitcoin\" (was lowercase \"token\"). The signed line `Requires: an approved wallet` is unchanged.\n\n"
+      },
+      {
+        "old": "Current release: npm `@tokenlock/sdk` **0.6.6**, PHP drop-in **0.6.6**. No access decision changes:\n",
+        "new": "Current release: npm `@tokenlock/sdk` **0.6.6**, PHP drop-in **0.6.7**. No access decision changes:\n"
+      }
+    ],
+    "php/README.md": [
+      {
+        "old": "## Upgrading to 0.6.6 (current)\n",
+        "new": "## Upgrading to 0.6.7 (current)\n"
+      },
+      {
+        "old": "Current release: **0.6.6** (PHP drop-in 0.6.6; npm SDK 0.6.6). Upload the whole `tokenlock/` folder, keeping your\n",
+        "new": "Current release: **0.6.7** (PHP drop-in 0.6.7; npm SDK 0.6.6, unchanged). Upload the whole `tokenlock/` folder, keeping your own `config.php`. The page now loads `signin.js?v=0.6.7`.\n\n- Approved Wallets + TOKEN sign-in card heading: \"Approved Wallets + TOKEN\" (was \"Approved Wallets only\").\n- Token only footnote: \"held a Token on Bitcoin\" (was lowercase \"token\").\n- The signed challenge line `Requires: an approved wallet` is unchanged.\n\n## Upgrading to 0.6.6\n\nCurrent release at 0.6.6: **0.6.6** (PHP drop-in 0.6.6; npm SDK 0.6.6). Upload the whole `tokenlock/` folder, keeping your\n"
+      }
+    ],
+    "php/test/dropin-ui-061.mjs": [
+      {
+        "old": "    assert.ok(t.includes('A pass proves you held a token on Bitcoin when you signed in. It does not prove who you are.'));\n",
+        "new": "    // copyfix (0.6.7). Was: assert.ok(t.includes('A pass proves you held a token on Bitcoin when you signed in. It does not prove who you are.'));\n    assert.ok(t.includes('A pass proves you held a Token on Bitcoin when you signed in. It does not prove who you are.'));\n"
+      },
+      {
+        "old": "    assert.match(h, /<script src=\"\\/tokenlock\\/signin\\.js\\?v=0\\.6\\.6\" data-tokenlock-signin data-mode=\"token\" data-fallback=\"\\/holders\\/\" data-site-key=\"pk_b{43}\" data-api=\"http:\\/\\/127\\.0\\.0\\.1:\\d+\"><\\/script>/);\n",
+        "new": "    // copyfix (0.6.7). Was: assert.match(h, /...signin.js?v=0.6.6.../);\n    assert.match(h, /<script src=\"\\/tokenlock\\/signin\\.js\\?v=0\\.6\\.7\" data-tokenlock-signin data-mode=\"token\" data-fallback=\"\\/holders\\/\" data-site-key=\"pk_b{43}\" data-api=\"http:\\/\\/127\\.0\\.0\\.1:\\d+\"><\\/script>/);\n"
+      },
+      {
+        "old": "    const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.6');\n",
+        "new": "    // copyfix (0.6.7). Was: const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.6');\n    const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.7');\n"
+      },
+      {
+        "old": "    assert.doesNotMatch(h, /Approved Wallets only|Sign-in is not available right now/);\n",
+        "new": "    // copyfix (0.6.7): also no wallets_token heading. Was: assert.doesNotMatch(h, /Approved Wallets only|Sign-in is not available right now/);\n    // copyfix (0.6.7): no mode H1 (the cause line names the three modes, including Approved Wallets + TOKEN). Was: assert.doesNotMatch(h, /Approved Wallets only|Sign-in is not available right now/);\n    assert.doesNotMatch(h, /<h1>Approved Wallets only<\\/h1>|<h1>Approved Wallets \\+ TOKEN<\\/h1>|Sign-in is not available right now/);\n"
+      },
+      {
+        "old": "      assert.ok(st.includes('Approved Wallets only') && st.includes('Sign in with your wallet to continue. Only Approved Wallets that also hold the Token get in — nothing is paid or sent.') && st.includes('A pass proves you controlled an Approved Wallet and held a Token on Bitcoin when you signed in. It does not prove who you are.'), label + ': combined card copy');\n",
+        "new": "      // copyfix (0.6.7). Was: st.includes('Approved Wallets only') && …combined card copy\n      assert.ok(st.includes('Approved Wallets + TOKEN') && st.includes('Sign in with your wallet to continue. Only Approved Wallets that also hold the Token get in — nothing is paid or sent.') && st.includes('A pass proves you controlled an Approved Wallet and held a Token on Bitcoin when you signed in. It does not prove who you are.'), label + ': combined card copy');\n"
+      }
+    ],
+    "php/test/dropin-ui-061.php": [
+      {
+        "old": "    'A pass proves you held a token on Bitcoin when you signed in. It does not prove who you are.', 'Sign in with your Token',\n",
+        "new": "    // copyfix (0.6.7). Was: 'A pass proves you held a token on Bitcoin when you signed in. It does not prove who you are.',\n    'A pass proves you held a Token on Bitcoin when you signed in. It does not prove who you are.', 'Sign in with your Token',\n"
+      },
+      {
+        "old": "    'Approved Wallets only', \"Sign in with your wallet to continue. Only Approved Wallets that also hold the Token get in $D nothing is paid or sent.\", 'Sign in with your wallet',\n",
+        "new": "    // copyfix (0.6.7). Was: 'Approved Wallets only',\n    'Approved Wallets + TOKEN', \"Sign in with your wallet to continue. Only Approved Wallets that also hold the Token get in $D nothing is paid or sent.\", 'Sign in with your wallet',\n"
+      },
+      {
+        "old": "    ok(preg_match('#<script src=\"/tokenlock/signin\\.js\\?v=0\\.6\\.6\" data-tokenlock-signin data-mode=\"' . $mode . '\" data-fallback=\"/holders/\"#', $html) === 1, \"$mode: includes the local signin.js with the server's mode\");\n",
+        "new": "    // copyfix (0.6.7). Was: ok(preg_match('#<script src=\"/tokenlock/signin.js?v=0.6.6\" ...');\n    ok(preg_match('#<script src=\"/tokenlock/signin\\.js\\?v=0\\.6\\.7\" data-tokenlock-signin data-mode=\"' . $mode . '\" data-fallback=\"/holders/\"#', $html) === 1, \"$mode: includes the local signin.js with the server's mode\");\n"
+      }
+    ],
+    "php/test/http.mjs": [
+      {
+        "old": "    assert.match(t, /<script src=\"\\/tokenlock\\/signin\\.js\\?v=0\\.6\\.6\" data-tokenlock-signin data-mode=\"token\"/);\n",
+        "new": "    // copyfix (0.6.7). Was: assert.match(t, /<script src=\"\\/tokenlock\\/signin\\.js\\?v=0\\.6\\.6\" data-tokenlock-signin data-mode=\"token\"/);\n    assert.match(t, /<script src=\"\\/tokenlock\\/signin\\.js\\?v=0\\.6\\.7\" data-tokenlock-signin data-mode=\"token\"/);\n"
+      }
+    ],
+    "php/test/sdk-063-review-fixes.php": [
+      {
+        "old": "ok(TOKENLOCK_PHP === '0.6.6', 'TOKENLOCK_PHP is 0.6.6');\n",
+        "new": "// copyfix (0.6.7). Was: ok(TOKENLOCK_PHP === '0.6.6', 'TOKENLOCK_PHP is 0.6.6');\nok(TOKENLOCK_PHP === '0.6.7', 'TOKENLOCK_PHP is 0.6.7');\n"
+      }
+    ],
+    "php/test/sdk-064-copy.php": [
+      {
+        "old": "ok(TOKENLOCK_PHP === '0.6.6', 'TOKENLOCK_PHP is 0.6.6');\n",
+        "new": "// copyfix (0.6.7). Was: ok(TOKENLOCK_PHP === '0.6.6', 'TOKENLOCK_PHP is 0.6.6');\nok(TOKENLOCK_PHP === '0.6.7', 'TOKENLOCK_PHP is 0.6.7');\n"
+      }
+    ],
+    "php/test/sdk-r31g-php065.php": [
+      {
+        "old": "ok(TOKENLOCK_PHP === '0.6.6', 'TOKENLOCK_PHP is 0.6.6');\n",
+        "new": "// copyfix (0.6.7). Was: ok(TOKENLOCK_PHP === '0.6.6', 'TOKENLOCK_PHP is 0.6.6');\nok(TOKENLOCK_PHP === '0.6.7', 'TOKENLOCK_PHP is 0.6.7');\n"
+      },
+      {
+        "old": "ok(strpos($js, \"window.TokenlockSignIn = { version: '0.6.6'\") !== false, 'signin.js TokenlockSignIn.version is 0.6.6');\n",
+        "new": "// copyfix (0.6.7). Was: ok(strpos($js, \"window.TokenlockSignIn = { version: '0.6.6'\") !== false, 'signin.js TokenlockSignIn.version is 0.6.6');\nok(strpos($js, \"window.TokenlockSignIn = { version: '0.6.7'\") !== false, 'signin.js TokenlockSignIn.version is 0.6.7');\n"
+      },
+      {
+        "old": "ok(strpos(tokenlock_ui_render_signin(array_merge($base, array('mode' => 'token'))), '<script src=\"/tokenlock/signin.js?v=0.6.6\"') !== false, 'the page loads signin.js?v=0.6.6');\n",
+        "new": "// copyfix (0.6.7). Was: …signin.js?v=0.6.6…\nok(strpos(tokenlock_ui_render_signin(array_merge($base, array('mode' => 'token'))), '<script src=\"/tokenlock/signin.js?v=0.6.7\"') !== false, 'the page loads signin.js?v=0.6.7');\n"
+      }
+    ],
+    "php/test/sdk-r31h-recase.php": [
+      {
+        "old": "    array($X['heading'], 'Approved Wallets only'),\n",
+        "new": "    // copyfix (0.6.7). Was: array($X['heading'], 'Approved Wallets only'),\n    array($X['heading'], 'Approved Wallets + TOKEN'),\n"
+      },
+      {
+        "old": "ok(TOKENLOCK_PHP === '0.6.6', 'TOKENLOCK_PHP is 0.6.6');\n",
+        "new": "// copyfix (0.6.7). Was: ok(TOKENLOCK_PHP === '0.6.6', 'TOKENLOCK_PHP is 0.6.6');\nok(TOKENLOCK_PHP === '0.6.7', 'TOKENLOCK_PHP is 0.6.7');\n"
+      },
+      {
+        "old": "ok(strpos($js, \"window.TokenlockSignIn = { version: '0.6.6'\") !== false, 'signin.js version 0.6.6');\n",
+        "new": "// copyfix (0.6.7). Was: ok(strpos($js, \"window.TokenlockSignIn = { version: '0.6.6'\") !== false, 'signin.js version 0.6.6');\nok(strpos($js, \"window.TokenlockSignIn = { version: '0.6.7'\") !== false, 'signin.js version 0.6.7');\n"
+      }
+    ],
+    "php/test/sdk-r31i-signin-errors.php": [
+      {
+        "old": "ok(TOKENLOCK_PHP === '0.6.6', 'TOKENLOCK_PHP is 0.6.6');\nok(strpos($js, \"window.TokenlockSignIn = { version: '0.6.6'\") !== false, 'signin.js version 0.6.6');\nok(strpos($ok, '<script src=\"/tokenlock/signin.js?v=0.6.6\"') !== false, 'the page loads signin.js?v=0.6.6');\n",
+        "new": "// copyfix (0.6.7). Was: ok(TOKENLOCK_PHP === '0.6.6', 'TOKENLOCK_PHP is 0.6.6');\nok(TOKENLOCK_PHP === '0.6.7', 'TOKENLOCK_PHP is 0.6.7');\n// copyfix (0.6.7). Was: ok(strpos($js, \"window.TokenlockSignIn = { version: '0.6.6'\") !== false, 'signin.js version 0.6.6');\nok(strpos($js, \"window.TokenlockSignIn = { version: '0.6.7'\") !== false, 'signin.js version 0.6.7');\n// copyfix (0.6.7). Was: ok(strpos($ok, '<script src=\"/tokenlock/signin.js?v=0.6.6\"') !== false, 'the page loads signin.js?v=0.6.6');\nok(strpos($ok, '<script src=\"/tokenlock/signin.js?v=0.6.7\"') !== false, 'the page loads signin.js?v=0.6.7');\n"
+      }
+    ],
+    "php/test/signin-js-dom-062.mjs": [
+      {
+        "old": "    '<script src=\"/tokenlock/signin.js?v=0.6.6\" data-tokenlock-signin data-mode=\"' + mode + '\" data-fallback=\"/holders/\"' + extra + '></script></body></html>';\n",
+        "new": "    // copyfix (0.6.7). Was: …signin.js?v=0.6.6…\n    '<script src=\"/tokenlock/signin.js?v=0.6.7\" data-tokenlock-signin data-mode=\"' + mode + '\" data-fallback=\"/holders/\"' + extra + '></script></body></html>';\n"
+      },
+      {
+        "old": "  ok(typeof p.w.TokenlockSignIn === 'object' && p.w.TokenlockSignIn.version === '0.6.6' /* r31g retarget. Was: === '0.6.4' */ && p.w.TokenlockSignIn.mode === mode, `${mode}: the script ran (TokenlockSignIn ${p.w.TokenlockSignIn && p.w.TokenlockSignIn.version})`);\n",
+        "new": "  // copyfix (0.6.7). Was: === '0.6.6'\n  ok(typeof p.w.TokenlockSignIn === 'object' && p.w.TokenlockSignIn.version === '0.6.7' /* r31g retarget. Was: === '0.6.4' */ && p.w.TokenlockSignIn.mode === mode, `${mode}: the script ran (TokenlockSignIn ${p.w.TokenlockSignIn && p.w.TokenlockSignIn.version})`);\n"
+      }
+    ],
+    "php/test/unit.php": [
+      {
+        "old": "eq(TOKENLOCK_PHP, '0.6.6', 'version 0.6.6');\n",
+        "new": "// copyfix (0.6.7). Was: eq(TOKENLOCK_PHP, '0.6.6', 'version 0.6.6');\neq(TOKENLOCK_PHP, '0.6.7', 'version 0.6.7');\n"
+      }
+    ],
+    "php/tokenlock/challenge.php": [
+      {
+        "old": " * TOKENLOCK PHP drop-in 0.6.6: a one-time challenge for the local sign-in (Approved Wallets, Approved Wallets + TOKEN).\n",
+        "new": " * TOKENLOCK PHP drop-in 0.6.7: a one-time challenge for the local sign-in (Approved Wallets, Approved Wallets + TOKEN).\n"
+      }
+    ],
+    "php/tokenlock/signin-ui.php": [
+      {
+        "old": " * TOKENLOCK PHP drop-in 0.6.6: sign-in UI for every access mode (Token only, Approved Wallets, Approved Wallets + TOKEN).\n",
+        "new": " * TOKENLOCK PHP drop-in 0.6.7: sign-in UI for every access mode (Token only, Approved Wallets, Approved Wallets + TOKEN).\n"
+      },
+      {
+        "old": "    if ($mode === TOKENLOCK_UI_MODE_WALLETS_TOKEN) {\n        return array(\n            'title' => 'Sign in with your wallet',\n            'heading' => 'Approved Wallets only',\n",
+        "new": "    if ($mode === TOKENLOCK_UI_MODE_WALLETS_TOKEN) {\n        return array(\n            'title' => 'Sign in with your wallet',\n            'heading' => 'Approved Wallets + TOKEN', // 0.6.7: was 'Approved Wallets only' (the Approved Wallets heading)\n"
+      },
+      {
+        "old": "        'note' => 'A pass proves you held a token on Bitcoin when you signed in. It does not prove who you are.',\n",
+        "new": "        'note' => 'A pass proves you held a Token on Bitcoin when you signed in. It does not prove who you are.', // 0.6.7: was 'held a token on Bitcoin'\n"
+      }
+    ],
+    "php/tokenlock/signin.js": [
+      {
+        "old": "/*! TOKENLOCK PHP drop-in 0.6.6: sign-in UI (card button, wallet modal, one-click sign, auto-submit, paste fallback).\n",
+        "new": "/*! TOKENLOCK PHP drop-in 0.6.7: sign-in UI (card button, wallet modal, one-click sign, auto-submit, paste fallback).\n"
+      },
+      {
+        "old": "  window.TokenlockSignIn = { version: '0.6.6', mode: MODE, sign: sign, wallets: wallets, renderSigner: renderSigner, signIn: signIn };\n",
+        "new": "  window.TokenlockSignIn = { version: '0.6.7', mode: MODE, sign: sign, wallets: wallets, renderSigner: renderSigner, signIn: signIn };\n"
+      }
+    ],
+    "php/tokenlock/signin.php": [
+      {
+        "old": " * TOKENLOCK PHP drop-in 0.6.6: the sign-in page for every access mode. The mode is decided on the server\n",
+        "new": " * TOKENLOCK PHP drop-in 0.6.7: the sign-in page for every access mode. The mode is decided on the server\n"
+      }
+    ],
+    "php/tokenlock/tokenlock.php": [
+      {
+        "old": "define('TOKENLOCK_PHP', '0.6.6');\n",
+        "new": "define('TOKENLOCK_PHP', '0.6.7');\n"
+      }
+    ],
+    "php/tokenlock/verify.php": [
+      {
+        "old": " * TOKENLOCK PHP drop-in 0.6.6: check a signed challenge (Approved Wallets, Approved Wallets + TOKEN) and set the pass\n",
+        "new": " * TOKENLOCK PHP drop-in 0.6.7: check a signed challenge (Approved Wallets, Approved Wallets + TOKEN) and set the pass\n"
+      }
+    ],
+    "test/default-origin-051.test.mjs": [
+      {
+        "old": "test('O1 package.json, JS VERSION and the packed worker example are 0.6.6; the PHP drop-in is 0.6.6', () => {\n",
+        "new": "// copyfix (0.6.7). Was: test('O1 package.json, JS VERSION and the packed worker example are 0.6.6; the PHP drop-in is 0.6.6', () => {\ntest('O1 package.json, JS VERSION and the packed worker example are 0.6.6; the PHP drop-in is 0.6.7', () => {\n"
+      },
+      {
+        "old": "  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.6'\\);/);\n",
+        "new": "  // copyfix (0.6.7). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\\\.6\\\\.6'\\);/);\n  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.7'\\);/);\n"
+      }
+    ],
+    "test/lib/r31i-undo.mjs": [
+      {
+        "old": "// → (0.6.4 docs) → 0.6.3. Files that r31i adds are listed in R31I_NEW_FILES. Used by test/sdk-r31i.test.mjs.\n",
+        "new": "// → (0.6.4 docs) → 0.6.3. Files that r31i adds are listed in R31I_NEW_FILES. Used by test/sdk-r31i.test.mjs.\n// copyfix (0.6.7): undoR31i peels copyfix first, so the chain is copyfix → r31i → …\n"
+      },
+      {
+        "old": "import { fileURLToPath } from 'node:url';\n",
+        "new": "import { fileURLToPath } from 'node:url';\nimport { undoCopyfix } from './copyfix-undo.mjs'; // copyfix (0.6.7): peel first\n"
+      },
+      {
+        "old": "export function undoR31i(p, text = readFileSync(join(ROOT, p), 'utf8')) {\n",
+        "new": "export function undoR31i(p, text = readFileSync(join(ROOT, p), 'utf8')) {\n  text = undoCopyfix(p, text); // copyfix: peel 0.6.7 first (identity for files copyfix did not change)\n"
+      }
+    ],
+    "test/sdk-063-review-fixes.test.mjs": [
+      {
+        "old": "  assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.6**, PHP drop-in **0.6.6**.') && read('README.md').includes('\\nRelease: npm `@tokenlock/sdk` **0.6.5**, PHP drop-in **0.6.4**.') && !read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.5**'));\n  assert.ok(read('php/README.md').includes('## Upgrading to 0.6.6 (current)') && read('php/README.md').includes('\\n## Upgrading to 0.6.5\\n') && read('php/README.md').includes('\\n## Upgrading to 0.6.4\\n') && !/## Upgrading to 0\\.6\\.[45] \\(current\\)/.test(read('php/README.md')));\n",
+        "new": "  // copyfix (0.6.7). Was: Current release: npm … **0.6.6**, PHP drop-in **0.6.6**.\n  assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.6**, PHP drop-in **0.6.7**.') && read('README.md').includes('\\nRelease: npm `@tokenlock/sdk` **0.6.5**, PHP drop-in **0.6.4**.') && !read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.5**'));\n  // copyfix (0.6.7). Was: ## Upgrading to 0.6.6 (current) and not 0.6.[45] (current)\n  assert.ok(read('php/README.md').includes('## Upgrading to 0.6.7 (current)') && read('php/README.md').includes('\\n## Upgrading to 0.6.6\\n') && read('php/README.md').includes('\\n## Upgrading to 0.6.5\\n') && read('php/README.md').includes('\\n## Upgrading to 0.6.4\\n') && !/## Upgrading to 0\\.6\\.[456] \\(current\\)/.test(read('php/README.md')));\n"
+      },
+      {
+        "old": "  assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n## 0\\.6\\.6 \\(npm[^\\n]*\\)\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.6 \\([^\\n]*\\)\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.5 \\(wording[^\\n]*; npm SDK stays 0\\.6\\.5\\)\\n[\\s\\S]*?\\n## 0\\.6\\.5 \\(wording/);\n",
+        "new": "  // copyfix (0.6.7). Was: /^# Changelog\\n\\n## 0.6.6 (npm…)/\n  assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n## PHP drop-in 0\\.6\\.7 \\(copy[^\\n]*\\)\\n[\\s\\S]*?\\n## 0\\.6\\.6 \\(npm[^\\n]*\\)\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.6 \\([^\\n]*\\)\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.5 \\(wording[^\\n]*; npm SDK stays 0\\.6\\.5\\)\\n[\\s\\S]*?\\n## 0\\.6\\.5 \\(wording/);\n"
+      },
+      {
+        "old": "test('P3 npm is 0.6.6 and the PHP drop-in is 0.6.6; gate.js is not in this repo; copy rules on the new text; PHP 7.4 syntax only in the changed PHP', () => {\n",
+        "new": "// copyfix (0.6.7). Was: test('P3 npm is 0.6.6 and the PHP drop-in is 0.6.6; …', () => {\ntest('P3 npm stays 0.6.6 and the PHP drop-in is 0.6.7; gate.js is not in this repo; copy rules on the new text; PHP 7.4 syntax only in the changed PHP', () => {\n"
+      },
+      {
+        "old": "  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.6'\\);/);\n",
+        "new": "  // copyfix (0.6.7). Was: TOKENLOCK_PHP 0.6.6\n  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.7'\\);/);\n"
+      },
+      {
+        "old": "  assert.match(read('php/tokenlock/signin.js'), /TokenlockSignIn = \\{ version: '0\\.6\\.6',/);\n",
+        "new": "  // copyfix (0.6.7). Was: version: '0.6.6'\n  assert.match(read('php/tokenlock/signin.js'), /TokenlockSignIn = \\{ version: '0\\.6\\.7',/);\n"
+      },
+      {
+        "old": "  for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js']) assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\\.6\\.6:/, f);\n",
+        "new": "  // copyfix (0.6.7). Was: TOKENLOCK PHP drop-in 0.6.6:\n  for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js']) assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\\.6\\.7:/, f);\n"
+      }
+    ],
+    "test/sdk-064-copy.test.mjs": [
+      {
+        "old": "test('C3 sources: Node and PHP pick the first line the same way; PHP copy (not_registered, XCP Wallet); PHP version 0.6.6', () => {\n",
+        "new": "// copyfix (0.6.7). Was: test('C3 … PHP version 0.6.6', () => {\ntest('C3 sources: Node and PHP pick the first line the same way; PHP copy (not_registered, XCP Wallet); PHP version 0.6.7', () => {\n"
+      },
+      {
+        "old": "  assert.match(js, /TokenlockSignIn = \\{ version: '0\\.6\\.6',/);\n",
+        "new": "  // copyfix (0.6.7). Was: assert.match(js, /TokenlockSignIn = \\{ version: '0\\\\.6\\\\.6',/);\n  assert.match(js, /TokenlockSignIn = \\{ version: '0\\.6\\.7',/);\n"
+      },
+      {
+        "old": "  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.6'\\);/);\n",
+        "new": "  // copyfix (0.6.7). Was: TOKENLOCK_PHP 0.6.6\n  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.7'\\);/);\n"
+      }
+    ],
+    "test/sdk-r31i.test.mjs": [
+      {
+        "old": "import { R31I_BASE, R31I_BASE_TREE, R31I_FILES, R31I_NEW_FILES, R31I_BASE_SHA256, undoR31i, r31iBase } from './lib/r31i-undo.mjs';\n",
+        "new": "import { R31I_BASE, R31I_BASE_TREE, R31I_FILES, R31I_NEW_FILES, R31I_BASE_SHA256, undoR31i, r31iBase } from './lib/r31i-undo.mjs';\nimport { COPYFIX_BASE, COPYFIX_BASE_TREE } from './lib/copyfix-undo.mjs'; // copyfix (0.6.7): U1 file lists are r31i's own range\n"
+      },
+      {
+        "old": "test('V1 npm 0.6.6 and PHP drop-in 0.6.6', () => {\n",
+        "new": "// copyfix (0.6.7). Was: test('V1 npm 0.6.6 and PHP drop-in 0.6.6', () => {\ntest('V1 npm stays 0.6.6; PHP drop-in is 0.6.7', () => {\n"
+      },
+      {
+        "old": "  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.6'\\);/);\n  assert.match(read('php/tokenlock/signin.js'), /window\\.TokenlockSignIn = \\{ version: '0\\.6\\.6',/);\n  for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js']) assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\\.6\\.6:/, f);\n",
+        "new": "  // copyfix (0.6.7). Was: define TOKENLOCK_PHP 0.6.6\n  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.7'\\);/);\n  // copyfix (0.6.7). Was: version: '0.6.6'\n  assert.match(read('php/tokenlock/signin.js'), /window\\.TokenlockSignIn = \\{ version: '0\\.6\\.7',/);\n  // copyfix (0.6.7). Was: TOKENLOCK PHP drop-in 0.6.6:\n  for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js']) assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\\.6\\.7:/, f);\n"
+      },
+      {
+        "old": "  assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.6**, PHP drop-in **0.6.6**.'));\n",
+        "new": "  // copyfix (0.6.7). Was: PHP drop-in **0.6.6**.\n  assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.6**, PHP drop-in **0.6.7**.'));\n"
+      },
+      {
+        "old": "  assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n## 0\\.6\\.6 \\(npm: self-verify reasons in Approved Wallets wording; docs recased\\)\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.6 \\(sign-in errors that name the cause\\)\\n/);\n",
+        "new": "  // copyfix (0.6.7). Was: /^# Changelog\\n\\n## 0.6.6 (npm: …)\\n[\\s\\S]*?\\n## PHP drop-in 0.6.6 (…)/\n  assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n## PHP drop-in 0\\.6\\.7 \\(copy: Approved Wallets \\+ TOKEN heading; Token only footnote\\)\\n[\\s\\S]*?\\n## 0\\.6\\.6 \\(npm: self-verify reasons in Approved Wallets wording; docs recased\\)\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.6 \\(sign-in errors that name the cause\\)\\n/);\n"
+      },
+      {
+        "old": "  assert.deepEqual(git('diff', '--name-only', '--diff-filter=M', R31I_BASE).split('\\n').filter(Boolean).sort(), [...R31I_FILES].sort());\n  assert.deepEqual(git('diff', '--name-only', '--diff-filter=A', R31I_BASE).split('\\n').filter(Boolean).sort(), [...R31I_NEW_FILES].sort());\n",
+        "new": "  // copyfix (0.6.7). Was: git('diff', '--name-only', '--diff-filter=M', R31I_BASE) / --diff-filter=A against the live tree.\n  assert.equal(git('rev-parse', COPYFIX_BASE + '^{tree}').trim(), COPYFIX_BASE_TREE, 'copyfix base is v0.6.6 (8664824)');\n  assert.deepEqual(git('diff', '--name-only', '--diff-filter=M', R31I_BASE, COPYFIX_BASE).split('\\n').filter(Boolean).sort(), [...R31I_FILES].sort());\n  assert.deepEqual(git('diff', '--name-only', '--diff-filter=A', R31I_BASE, COPYFIX_BASE).split('\\n').filter(Boolean).sort(), [...R31I_NEW_FILES].sort());\n"
+      }
+    ]
+  },
+  "base_sha256": {
+    "CHANGELOG.md": "744916a1b637ccdf078033931b5db114bd027ada13a5431af821239a489b9eb4",
+    "README.md": "11c8ea23f48ad3830a1ef466ca707b5b7093511ed659121cd0672f8b59a673d4",
+    "php/README.md": "69ec509005779106ee328ff9ec635f3b62635761ac8afdf8b52c2e24349e85c1",
+    "php/test/dropin-ui-061.mjs": "681593e6d0736b3a7c2b6d78b527a0e472c7d46ad8c120605790857f72b4e9c6",
+    "php/test/dropin-ui-061.php": "07fdf4fae7fad9eb738ba92eecd483a7feb3dedd1c97f907acbe5a14db69b859",
+    "php/test/http.mjs": "835a5a6f0d880b20ecf3fd145feb13ebfd84037a6f5bc5c2183e96887ec491bd",
+    "php/test/sdk-063-review-fixes.php": "d7874a23e53846a1bd59a9c034c32de7c402ba77261c2c51539ab6003c22f45c",
+    "php/test/sdk-064-copy.php": "35957db1987811fc3df14df4ec81ccacbdbc2cc6bf429c97191dc6f72d14b53f",
+    "php/test/sdk-r31g-php065.php": "dc6dbe6447ca89891c7f41ebe3c7415e1d3c7bfd5b011616516fd4838c8bde14",
+    "php/test/sdk-r31h-recase.php": "0fa284fd0c0477eeaa87f4634bf112ba066a037dbd9d2f6b7fdfe67751bb58c6",
+    "php/test/sdk-r31i-signin-errors.php": "8acc2da0694307e6ba54b20b824cd2c4d0d9558ca157bc11f7b2e090d75b0227",
+    "php/test/signin-js-dom-062.mjs": "9006cf7e9a081e5cc5b82bb7469af46d443cae5f4adb4532a4172dde947d6d32",
+    "php/test/unit.php": "489aa0ba7e74df16f2d822bb5f026dc1a0978d96d55577bf1fa8a8d9873fbadf",
+    "php/tokenlock/challenge.php": "577f1bcd1aa1aae03c724c2732dc223372b48055930259b6ca22e56eca5ec4c1",
+    "php/tokenlock/signin-ui.php": "52f3a538f9fe94e513d391dec9d65a22b90c4c843c0ffe986174dc988a65223d",
+    "php/tokenlock/signin.js": "b49cb6f521aef331852de974065e8062a2ba0d49397bcc5310afa2021c91271e",
+    "php/tokenlock/signin.php": "a799fb4a37f5ece761e4dc11d8dedea69ee3380c554db71290b52a91a54d0b7a",
+    "php/tokenlock/tokenlock.php": "e0012a53a05783e096df78ccf898c1512ba3d11e6c4e5af5ca60926c49ceedf1",
+    "php/tokenlock/verify.php": "f27668e94ea23c7b3084786317c83cf03f74e7666c42ffcfbea067713a46bae1",
+    "test/default-origin-051.test.mjs": "43d605e4b525b114b5f8f9c448b64f51b195492f993d0fcd29995afc0734b1da",
+    "test/lib/r31i-undo.mjs": "cc400beb7a802907edb7abe4fbc86ad774c5d2311d2b92f065bda2677bc47e65",
+    "test/sdk-063-review-fixes.test.mjs": "4fab47f9056e55ae4ff59201ba76fae76c9857daace7136ca22210f33652b80e",
+    "test/sdk-064-copy.test.mjs": "c3766f8b59ab823e976ce731cb515ee7ba858a1b5db1a57906325ce123deb2fd",
+    "test/sdk-r31i.test.mjs": "81b473884d17202b73fe3439a9ed1efc9c8c8ed04f161ccc3b7002491557ff75"
+  }
+}

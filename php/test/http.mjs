@@ -190,7 +190,8 @@ try {
     // it failed at 0.6.3; it now follows TOKENLOCK_PHP.
     // r31g retarget (version only). Was: ?v=0\.6\.4
     // r31i retarget (0.6.6). Was: assert.match(t, /<script src="\/tokenlock\/signin\.js\?v=0\.6\.5" data-tokenlock-signin data-mode="token"/);
-    assert.match(t, /<script src="\/tokenlock\/signin\.js\?v=0\.6\.6" data-tokenlock-signin data-mode="token"/);
+    // copyfix (0.6.7). Was: assert.match(t, /<script src="\/tokenlock\/signin\.js\?v=0\.6\.6" data-tokenlock-signin data-mode="token"/);
+    assert.match(t, /<script src="\/tokenlock\/signin\.js\?v=0\.6\.7" data-tokenlock-signin data-mode="token"/);
     assert.doesNotMatch(t, /gate\.js/);
     assert.match(t, new RegExp('data-site-key="' + PK + '"'));
     assert.doesNotMatch(t, /sk_/);

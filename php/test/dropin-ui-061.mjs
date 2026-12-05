@@ -103,10 +103,12 @@ try {
     // r31g: was assert.ok(t.includes('Sign in with your Token to continue. We do the Token check — nothing is paid or sent.'));
     assert.ok(t.includes('Sign in with your Token to continue. Nothing is paid or sent.')); assert.doesNotMatch(t, /we do the token check|we check the list/i);
     assert.match(h, /<button type="button" id="tokenlock-go">Sign in with your Token<\/button>/);
-    assert.ok(t.includes('A pass proves you held a token on Bitcoin when you signed in. It does not prove who you are.'));
+    // copyfix (0.6.7). Was: assert.ok(t.includes('A pass proves you held a token on Bitcoin when you signed in. It does not prove who you are.'));
+    assert.ok(t.includes('A pass proves you held a Token on Bitcoin when you signed in. It does not prove who you are.'));
     // r31g retarget (version only). Was: ?v=0\.6\.4 (0.6.4 retarget, was ?v=0\.6\.3; 0.6.3 retarget, was ?v=0\.6\.2)
     // r31i retarget (0.6.6). Was: assert.match(h, /<script src="\/tokenlock\/signin\.js\?v=0\.6\.5" data-tokenlock-signin data-mode="token" data-fallback="\/holders\/" data-site-key="pk_b{43}" data-api="http:\/\/127\.0\.0\.1:\d+"><\/script>/);
-    assert.match(h, /<script src="\/tokenlock\/signin\.js\?v=0\.6\.6" data-tokenlock-signin data-mode="token" data-fallback="\/holders\/" data-site-key="pk_b{43}" data-api="http:\/\/127\.0\.0\.1:\d+"><\/script>/);
+    // copyfix (0.6.7). Was: assert.match(h, /...signin.js?v=0.6.6.../);
+    assert.match(h, /<script src="\/tokenlock\/signin\.js\?v=0\.6\.7" data-tokenlock-signin data-mode="token" data-fallback="\/holders\/" data-site-key="pk_b{43}" data-api="http:\/\/127\.0\.0\.1:\d+"><\/script>/);
     assert.doesNotMatch(h, /gate\.js/);
     assert.doesNotMatch(h, /tokenlock\.ai\/gate|proveitonchain/);
     assert.doesNotMatch(h, /sk_/);
@@ -117,7 +119,8 @@ try {
   await step('H2 signin.js is served from the drop-in and holds the wallet modal (Bitcoin wallet / xcpwallet, Unisat, Xverse, Leather, Horizon Wallet, paste fallback)', async () => {
     // r31g retarget. Was: const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.4'); (0.6.4 retarget. Was: ?v=0.6.3; 0.6.3 retarget, was ?v=0.6.2)
     // r31i retarget (0.6.6). Was: const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.5');
-    const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.6');
+    // copyfix (0.6.7). Was: const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.6');
+    const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.7');
     assert.equal(r.status, 200);
     const js = await r.text();
     // 0.6.2: the served file must parse (0.6.1 shipped one that did not). node --check on a temp copy, then vm.Script
@@ -190,7 +193,9 @@ try {
     // 0.6.6: a mode-neutral card and the cause by name (the policy endpoint is unreachable here: policy_unavailable).
     const UNAV = 'This site’s access policy could not be loaded from TOKENLOCK, so sign-in is paused. If you run this site, check its mode in the TOKENLOCK dashboard (Approved Wallets, Approved Wallets + TOKEN or Token only), then reload this page.';
     assert.ok(h.includes('<title>Sign in</title>') && h.includes('<h1>Sign-in unavailable</h1>') && h.includes('<p class="status err">' + UNAV + '</p>'), 'neutral card and the named cause');
-    assert.doesNotMatch(h, /Approved Wallets only|Sign-in is not available right now/);
+    // copyfix (0.6.7): also no wallets_token heading. Was: assert.doesNotMatch(h, /Approved Wallets only|Sign-in is not available right now/);
+    // copyfix (0.6.7): no mode H1 (the cause line names the three modes, including Approved Wallets + TOKEN). Was: assert.doesNotMatch(h, /Approved Wallets only|Sign-in is not available right now/);
+    assert.doesNotMatch(h, /<h1>Approved Wallets only<\/h1>|<h1>Approved Wallets \+ TOKEN<\/h1>|Sign-in is not available right now/);
     assert.equal(s.headers.get('retry-after'), '15');
     const c = await fetch(D.url + '/tokenlock/challenge.php', { headers: { accept: 'application/json' } });
     assert.equal(c.status, 503); assert.deepEqual(setCookies(c), []);
@@ -230,7 +235,8 @@ try {
       assert.match(signin, /data-mode="wallets"/);
     } else {
       // r31h: was st.includes('Approved wallets only') && st.includes('… Only approved wallets that also hold the Token get in — …') && st.includes('A pass proves you controlled an approved wallet and held a Token …')
-      assert.ok(st.includes('Approved Wallets only') && st.includes('Sign in with your wallet to continue. Only Approved Wallets that also hold the Token get in — nothing is paid or sent.') && st.includes('A pass proves you controlled an Approved Wallet and held a Token on Bitcoin when you signed in. It does not prove who you are.'), label + ': combined card copy');
+      // copyfix (0.6.7). Was: st.includes('Approved Wallets only') && …combined card copy
+      assert.ok(st.includes('Approved Wallets + TOKEN') && st.includes('Sign in with your wallet to continue. Only Approved Wallets that also hold the Token get in — nothing is paid or sent.') && st.includes('A pass proves you controlled an Approved Wallet and held a Token on Bitcoin when you signed in. It does not prove who you are.'), label + ': combined card copy');
       assert.doesNotMatch(st, /\bapproved wallets?\b/, label + ': no lowercase approved wallet(s)');
       assert.match(signin, /data-mode="wallets_token"/);
     }

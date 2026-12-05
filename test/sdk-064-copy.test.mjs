@@ -38,7 +38,8 @@ test('C2 PHP and Node build byte-identical messages for every mode (needs php)',
 
 // r31g: was test('C3 sources: … versions 0.6.4', …): the PHP drop-in is 0.6.5 now
 // r31i retarget (0.6.6). Was: test('C3 sources: Node and PHP pick the first line the same way; PHP copy (not_registered, XCP Wallet); PHP version 0.6.5', () => {
-test('C3 sources: Node and PHP pick the first line the same way; PHP copy (not_registered, XCP Wallet); PHP version 0.6.6', () => {
+// copyfix (0.6.7). Was: test('C3 … PHP version 0.6.6', () => {
+test('C3 sources: Node and PHP pick the first line the same way; PHP copy (not_registered, XCP Wallet); PHP version 0.6.7', () => {
   const ts = read('src/self-verify/index.ts');
   assert.match(ts, /return \[!r\.assets\.length && !r\.any_name \? 'Sign in with your wallet' : 'Sign in with your Token', `Site: \$\{r\.site\}`,/);
   const sv = read('php/tokenlock/self-verify.php');
@@ -49,10 +50,12 @@ test('C3 sources: Node and PHP pick the first line the same way; PHP copy (not_r
   assert.match(js, /\{ id: 'xcpwallet', label: 'XCP Wallet', present:/); assert.doesNotMatch(js, /label: 'Bitcoin wallet'/);
   // r31g retarget. Was: assert.match(js, /TokenlockSignIn = \{ version: '0\.6\.4',/);
   // r31i retarget (0.6.6). Was: assert.match(js, /TokenlockSignIn = \{ version: '0\.6\.5',/);
-  assert.match(js, /TokenlockSignIn = \{ version: '0\.6\.6',/);
+  // copyfix (0.6.7). Was: assert.match(js, /TokenlockSignIn = \{ version: '0\\.6\\.6',/);
+  assert.match(js, /TokenlockSignIn = \{ version: '0\.6\.7',/);
   // r31g retarget. Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.4'\);/);
   // r31i retarget (0.6.6). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.5'\);/);
-  assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.6'\);/);
+  // copyfix (0.6.7). Was: TOKENLOCK_PHP 0.6.6
+  assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.7'\);/);
   // r31i retarget (npm 0.6.6). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.5'); // 0.6.5 retarget (npm). Was: '0.6.4'
   assert.equal(JSON.parse(read('package.json')).version, '0.6.6');
 });

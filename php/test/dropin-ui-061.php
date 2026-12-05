@@ -36,7 +36,8 @@ $T = tokenlock_ui_copy('token');
 same(array($T['heading'], $T['lead'], $T['button'], $T['note'], $T['modal_title'], $T['granted_lead']), array(
     // r31g: was "Sign in with your Token to continue. We do the Token check $D nothing is paid or sent."
     'Holders only', 'Sign in with your Token to continue. Nothing is paid or sent.', 'Sign in with your Token',
-    'A pass proves you held a token on Bitcoin when you signed in. It does not prove who you are.', 'Sign in with your Token',
+    // copyfix (0.6.7). Was: 'A pass proves you held a token on Bitcoin when you signed in. It does not prove who you are.',
+    'A pass proves you held a Token on Bitcoin when you signed in. It does not prove who you are.', 'Sign in with your Token',
     // r31g: was 'This page is only shown after we do the Token check.'
     'This page is only shown to wallets holding the Token.'), 'Token only (the 0.5.3 / 0.6.0 wording; 0.6.5 lead and granted line)');
 ok(stripos(implode(' ', $T), 'we do the token check') === false && stripos(implode(' ', $T), 'we check') === false, 'Token only: no "we do the Token check" / "we check"'); // r31g
@@ -56,7 +57,8 @@ same(array($X['heading'], $X['lead'], $X['button'], $X['note'], $X['modal_title'
     // r31h: was 'Approved wallets only', "… Only approved wallets that also hold the Token get in $D nothing is paid or sent.", …
     //   'A pass proves you controlled an approved wallet and held a Token on Bitcoin when you signed in. …',
     //   'This page is for approved wallets that hold the Token. Sign a one-time message with your approved wallet.',
-    'Approved Wallets only', "Sign in with your wallet to continue. Only Approved Wallets that also hold the Token get in $D nothing is paid or sent.", 'Sign in with your wallet',
+    // copyfix (0.6.7). Was: 'Approved Wallets only',
+    'Approved Wallets + TOKEN', "Sign in with your wallet to continue. Only Approved Wallets that also hold the Token get in $D nothing is paid or sent.", 'Sign in with your wallet',
     'A pass proves you controlled an Approved Wallet and held a Token on Bitcoin when you signed in. It does not prove who you are.', 'Sign in with your wallet',
     'This page is for Approved Wallets that hold the Token. Sign a one-time message with your Approved Wallet.',
     // r31g: was 'This page is only shown after we check your wallet is approved and we do the Token check.'
@@ -73,7 +75,8 @@ foreach (array('token' => $T, 'wallets' => $W, 'wallets_token' => $X) as $mode =
     ok(strpos($html, '<button type="button" id="tokenlock-go">' . tokenlock_h($c['button']) . '</button>') !== false, "$mode: button");
     // r31g retarget (version only). Was: ?v=0\.6\.4 (0.6.4 retarget, was ?v=0\.6\.3; 0.6.3 retarget, was ?v=0\.6\.2)
     // r31i retarget (0.6.6). Was: ok(preg_match('#<script src="/tokenlock/signin\.js\?v=0\.6\.5" data-tokenlock-signin data-mode="' . $mode . '" data-fallback="/holders/"#', $html) === 1, "$mode: includes the local signin.js with the server's mode");
-    ok(preg_match('#<script src="/tokenlock/signin\.js\?v=0\.6\.6" data-tokenlock-signin data-mode="' . $mode . '" data-fallback="/holders/"#', $html) === 1, "$mode: includes the local signin.js with the server's mode");
+    // copyfix (0.6.7). Was: ok(preg_match('#<script src="/tokenlock/signin.js?v=0.6.6" ...');
+    ok(preg_match('#<script src="/tokenlock/signin\.js\?v=0\.6\.7" data-tokenlock-signin data-mode="' . $mode . '" data-fallback="/holders/"#', $html) === 1, "$mode: includes the local signin.js with the server's mode");
     ok(stripos($html, 'gate.js') === false && stripos($html, 'proveitonchain') === false, "$mode: no gate.js, no other site's script");
     ok(strpos($html, 'data-next="/holders/area?x=1"') !== false, "$mode: data-next kept (open-redirect protection)");
     ok(strpos($html, 'sk_') === false, "$mode: no secret key");

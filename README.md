@@ -29,9 +29,13 @@ NEXT_PUBLIC_TOKENLOCK_SITE_KEY=pk_…
 TOKENLOCK_SECRET_KEY=sk_…
 ```
 
+## 0.6.7: PHP drop-in copy (Approved Wallets + TOKEN heading; Token only footnote)
+
+npm `@tokenlock/sdk` stays **0.6.6**. The PHP drop-in is **0.6.7**: the Approved Wallets + TOKEN sign-in card heading is "Approved Wallets + TOKEN" (was "Approved Wallets only"), and the Token only footnote says "held a Token on Bitcoin" (was lowercase "token"). The signed line `Requires: an approved wallet` is unchanged.
+
 ## 0.6.6: sign-in errors that name the cause; Token only settings fix
 
-Current release: npm `@tokenlock/sdk` **0.6.6**, PHP drop-in **0.6.6**. No access decision changes:
+Current release: npm `@tokenlock/sdk` **0.6.6**, PHP drop-in **0.6.7**. No access decision changes:
 
 - **Self-verify reasons (Node and PHP, the same text):** `not_registered` reads "This wallet is not an Approved Wallet
   for this site." (Node used older wording), and the Approved Wallets sign-in with no policy configured reads "This

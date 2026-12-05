@@ -24,7 +24,8 @@ async function page(mode, extra = '') {
     '<button type="button" id="tokenlock-go">Sign in</button><p class="status" id="tokenlock-status" role="status"></p></div></main>' +
     // r31g retarget (version only). Was: ?v=0.6.4
     // r31i retarget (0.6.6). Was: '<script src="/tokenlock/signin.js?v=0.6.5" data-tokenlock-signin data-mode="' + mode + '" data-fallback="/holders/"' + extra + '></script></body></html>';
-    '<script src="/tokenlock/signin.js?v=0.6.6" data-tokenlock-signin data-mode="' + mode + '" data-fallback="/holders/"' + extra + '></script></body></html>';
+    // copyfix (0.6.7). Was: …signin.js?v=0.6.6…
+    '<script src="/tokenlock/signin.js?v=0.6.7" data-tokenlock-signin data-mode="' + mode + '" data-fallback="/holders/"' + extra + '></script></body></html>';
   const dom = new JSDOM(html, { url: 'https://shop.example/tokenlock/signin.php', runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window;
   const calls = [];
@@ -42,7 +43,8 @@ for (const [mode, extra, title, firstUrl] of [
   const p = await page(mode, extra);
   // 0.6.4 retarget (version only; was '0.6.3' here and in ?v= above; 0.6.3 retarget, was '0.6.2').
   // r31i retarget (0.6.6). Was: ok(typeof p.w.TokenlockSignIn === 'object' && p.w.TokenlockSignIn.version === '0.6.5' /* r31g retarget. Was: === '0.6.4' */ && p.w.TokenlockSignIn.mode === mode, `${mode}: the script ran (TokenlockSignIn ${p.w.TokenlockSignIn && p.w.TokenlockSignIn.version})`);
-  ok(typeof p.w.TokenlockSignIn === 'object' && p.w.TokenlockSignIn.version === '0.6.6' /* r31g retarget. Was: === '0.6.4' */ && p.w.TokenlockSignIn.mode === mode, `${mode}: the script ran (TokenlockSignIn ${p.w.TokenlockSignIn && p.w.TokenlockSignIn.version})`);
+  // copyfix (0.6.7). Was: === '0.6.6'
+  ok(typeof p.w.TokenlockSignIn === 'object' && p.w.TokenlockSignIn.version === '0.6.7' /* r31g retarget. Was: === '0.6.4' */ && p.w.TokenlockSignIn.mode === mode, `${mode}: the script ran (TokenlockSignIn ${p.w.TokenlockSignIn && p.w.TokenlockSignIn.version})`);
   const go = p.d.getElementById('tokenlock-go');
   ok(go.getAttribute('data-bound') === '1', `${mode}: #tokenlock-go is bound (data-bound="1")`);
   go.click();
