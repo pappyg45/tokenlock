@@ -1,0 +1,136 @@
+# Sign-in log on your own server: setup guide
+
+For site owners. PHP drop-in 0.6.8 and npm `@tokenlock/sdk` 0.6.8.
+
+## What it is
+
+When your server checks sign-ins itself (the PHP drop-in, or self-verify with the npm package), those sign-ins never
+reach TOKENLOCK. So TOKENLOCK has no record of them, and your TOKENLOCK dashboard cannot show them. The sign-in log
+fixes that: your server keeps its own record of every attempt, on your server, and only you can read it.
+
+Each entry says what happened (sign-in passed or failed, and why), when (UTC), which wallet, which access rule
+(Approved Wallets, Approved Wallets + TOKEN or Token only), the visitor's IP address and browser, and the page.
+Entries are grouped by month (`signins-YYYY-MM.jsonl`). Each entry is linked to the one before it, so if someone edits
+or deletes an entry in the middle, the viewer shows "chain broken" from that point. Removing entries from the end of a
+month cannot be detected this way.
+
+Logging never blocks a sign-in. If the log cannot be written, the sign-in still works and one warning goes to your
+server's error log (with no wallet addresses or IPs in it).
+
+## PHP drop-in: 3 steps
+
+1. **Upload 0.6.8.** Replace your `tokenlock/` folder with the 0.6.8 files. Keep your own `config.php`. The log is
+   on by default: the drop-in creates the folder `<parent of your web root>/tokenlock-data/signin-log/` by itself.
+   For example, if your site is served from `/home/you/public_html`, the log goes to
+   `/home/you/tokenlock-data/signin-log/`. That folder is outside the web root, so nobody can open it from a browser.
+   The drop-in refuses to log anywhere inside the web root.
+2. **Add your wallet to `admins.txt`.** Create the file `admins.txt` in that log folder, with your wallet address on
+   one line (one address per line; lines starting with `#` are notes). Or list the addresses in `config.php`:
+   `'signin_log' => array('admins' => array('bc1q...'))`.
+3. **Open `/tokenlock/log.php`.** Sign in with that wallet. You see the newest entries first, with filters for pass,
+   fail and sign-ins only, and a **Download CSV** button.
+
+## npm package (self-verify)
+
+Install or update: `npm install @tokenlock/sdk@0.6.8`. Then create one log and hand it to the sign-in functions.
+
+### Express or another Node server: files on disk
+
+```js
+import { createSigninLog, fileLog, selfVerifyIdentity, signinLogViewer } from '@tokenlock/sdk/signin-log/node';
+import { createChallenge, verifySignIn, verifyLocalPass } from '@tokenlock/sdk/self-verify';
+
+// A folder OUTSIDE anything you serve to the web (created 0700, files 0600).
+const log = createSigninLog({ sink: fileLog({ dir: '/var/lib/myapp/tokenlock-data/signin-log' }), site: 'https://shop.example' });
+
+// Add signinLog and request to the calls you already make:
+const challenge = await createChallenge({ site, assets, store, signinLog: log, request: req });
+const result = await verifySignIn(body, { ...config, signinLog: log, request: req });
+const check = await verifyLocalPass(pass, { passSecret, policy, resource, signinLog: log, request: req }); // logs refused passes only
+
+// The viewer (admins: put your wallet in admins.txt in the log folder, or pass admins: ['bc1q...'] to createSigninLog).
+// It reads the pass from the tokenlock_pass cookie; if your cookie has another name, add cookieName: 'your_cookie'.
+app.get('/admin/signin-log', signinLogViewer({ log, identify: selfVerifyIdentity({ passSecret, policy, site }) }).express);
+```
+
+The files are the same as the PHP drop-in's, so the PHP viewer and the npm viewer can read each other's logs.
+
+### Next.js on Vercel: Upstash Redis or Vercel KV
+
+Vercel functions have no lasting disk, so keep the log in a Redis store instead:
+
+```js
+// lib/signin-log.js
+import { Redis } from '@upstash/redis';
+import { createSigninLog, kvLog } from '@tokenlock/sdk/signin-log';
+export const log = createSigninLog({ sink: kvLog(Redis.fromEnv()), admins: ['bc1q...'] });
+```
+
+Pass `signinLog: log, request` to `createChallenge`, `verifySignIn` and `verifyLocalPass` as above (in a route
+handler, `request` is the `Request`). For the viewer, add `app/admin/signin-log/route.js`:
+
+```js
+import { signinLogViewer } from '@tokenlock/sdk/signin-log';
+import { selfVerifyIdentity } from '@tokenlock/sdk/signin-log/node';
+import { log } from '@/lib/signin-log';
+export const { GET } = signinLogViewer({ log, identify: selfVerifyIdentity({ passSecret: process.env.PASS_SECRET, policy, site }) });
+```
+
+Each month is one list in the store. Old months expire by themselves after the retention period.
+
+### Your own endpoint: webhook
+
+```js
+import { createSigninLog, webhookLog } from '@tokenlock/sdk/signin-log';
+const log = createSigninLog({ sink: webhookLog({ url: 'https://logs.example.com/tokenlock', secret: process.env.SIGNIN_LOG_WEBHOOK_SECRET }) });
+```
+
+Each entry is sent as JSON with a POST, over HTTPS only. Redirects are not followed. Every request carries
+`x-tokenlock-timestamp` and `x-tokenlock-signature`; check them on your side with `verifyWebhookSignature()`. You can
+send to several places at once: `sink: [kvLog(redis), webhookLog({ ... })]`. A webhook alone cannot back the viewer.
+
+### Hosted sign-in (Token only) with the npm adapters
+
+The Next.js and Express adapters also take `signinLog: log`. They then log what your server sees of hosted sign-ins
+(marked `via: hosted`), sign-outs and refused passes. TOKENLOCK keeps its own log of hosted sign-ins as well. To leave
+hosted entries out, set `hosted: false`.
+
+## Options
+
+| What | PHP (`config.php`) | npm (`createSigninLog`) |
+| --- | --- | --- |
+| Hashed IPs only | `'signin_log' => array('ip' => 'hash')` | `ip: 'hash'` |
+| Days to keep (default 90) | `'retention_days' => 90` | `retentionDays: 90` |
+| Size cap per month | `'max_bytes' => 20971520` | `maxBytes: 20971520` |
+| Behind a proxy or CDN | `'trusted_proxies' => array('10.0.0.0/8')` | `trustedProxies: ['10.0.0.0/8']` (Node), `proxy: 'vercel'` or `'cloudflare'` |
+| Turn the log off | `'signin_log' => false` | do not pass `signinLog` |
+
+**IP addresses.** By default each entry has the visitor's IP address and a hash of it. The hash uses a random key
+that stays on your server (`.ip-key` in the log folder), so the same IP always gives the same hash in your log only.
+To store the hash only, set `'ip' => 'hash'` (PHP) or `ip: 'hash'` (npm). Forwarding headers (`X-Forwarded-For`,
+`CF-Connecting-IP`) are only believed when the request comes from a proxy you listed.
+
+**Retention.** Whole months are deleted once every day in them is older than the retention period. When a month
+reaches the size cap, one `log_full` entry is written and nothing more until the next month.
+
+**CSV.** The viewer's Download CSV button exports every entry in the retention period that matches the filters.
+Cells that start with `=`, `+`, `-`, `@` or a tab get a leading `'` so spreadsheet apps do not run them as formulas.
+
+## Privacy
+
+The log holds personal data: IP addresses, wallet addresses and browser details. Tell your visitors in your own privacy
+notice that you keep a sign-in log, what it holds and for how long. Use `ip: 'hash'` if you do not need full IPs. Keep
+the log folder (or store) private, and only list the wallets that really need to read it.
+
+## Troubleshooting
+
+- **The viewer shows 503 "No admin wallets are set".** Add your wallet address to `admins.txt` in the log folder
+  (npm: or `admins: [...]` in `createSigninLog`).
+- **The viewer shows 503 and says the log is off or not usable.** The log folder (or store) could not be used. Check your server's error log for a
+  line starting `[TOKENLOCK] local sign-in log` (PHP) or `[TOKENLOCK] sign-in log` (npm).
+- **403 "This wallet is not an admin for this log".** You signed in with a wallet that is not on the list. Check the
+  address in `admins.txt`.
+- **401 / you are sent to sign in.** Sign in first with an admin wallet, then open the viewer again.
+- **No entries.** Check that the log folder exists outside the web root and that the web server user can write to it
+  (PHP: the parent of your web root must be writable once, so the drop-in can create `tokenlock-data`). Then look at
+  the error log for the reason.

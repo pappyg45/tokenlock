@@ -1,8 +1,40 @@
 # Changelog
 
+## 0.6.8 (npm: sign-in log for self-verify; npm and PHP drop-in now both 0.6.8)
+
+- npm `@tokenlock/sdk` 0.6.8. The npm package and the PHP drop-in are aligned at 0.6.8 again (npm skipped 0.6.7, which
+  was a PHP-only copy release).
+- **New entry `@tokenlock/sdk/signin-log`** (no `node:` imports: Node, Vercel Node and Edge, Cloudflare Workers):
+  `createSigninLog({ sink, ip, retentionDays, maxBytes, trustedProxies, proxy, hosted, admins, site, timeoutMs, ipKey })`,
+  sinks `kvLog(store)` (Vercel KV / Upstash / Redis-like `get`/`set`/`rpush`/`lrange`/`del`/`expire`; one list per month,
+  a short lock so concurrent writers keep one chain) with `memoryKvStore()` for tests, and `webhookLog({ url, secret })`
+  (HTTPS only, HMAC-SHA256 signature over `<timestamp>.<body>`, no redirects followed, bounded by `timeoutMs`;
+  `verifyWebhookSignature()` for the receiver). Admin-only `signinLogViewer({ log, identify })` for Next.js (`GET`) and
+  Express (`.express`), `hostedIdentity()`, CSV helpers (`toCsv`, `csvCell`, `CSV_COLUMNS`), `verifyChain`.
+- **New entry `@tokenlock/sdk/signin-log/node`** (Node only): `fileLog({ dir })` (0700 folder, 0600 files, appends
+  serialised in-process and with a short lock file, retention pruning, `.ip-key`, `admins.txt`) and
+  `selfVerifyIdentity({ passSecret, policy, site })`. It re-exports everything in `@tokenlock/sdk/signin-log`.
+- **Same records as the PHP drop-in 0.6.8:** schema 1, the same fields in the same order, monthly
+  `signins-YYYY-MM.jsonl`, `prev` SHA-256 chain with the same first-line value, the IP and a local keyed hash by default
+  (`ip: 'hash'` keeps the hash only), the same CSV columns and formula escaping, the same viewer look and headers
+  (no-store, noindex, CSP, GET/HEAD only; 503 with no admins, 401 without a pass, 403 for a wallet not on the list). A
+  file written by `fileLog()` passes the PHP drop-in's chain check.
+- **Self-verify:** `createChallenge`, `verifySignIn` and `verifyLocalPass` take optional `signinLog` and `request`
+  (`challenge`, `signin` pass/fail with its code, and `pass_rejected` for a refused local pass; an allowed pass is not
+  logged). **Next.js / Express:** new option `signinLog` (pass exchange after a hosted sign-in as `via: 'hosted'`,
+  `signout`, `pass_rejected` on protected paths); `tokenlockRoutes()` takes it too.
+- Logging never changes an answer, never throws and is bounded in time (default 1500 ms per record). A bad option or a
+  sink that fails turns into one console warning (no addresses, IPs or passes in it); a `signinLog` that is not a logger
+  is ignored with a warning, not a configuration error.
+- Still zero runtime dependencies (`@noble/hashes` is bundled into the sign-in log entries, as in `self-verify`).
+- Versions 0.6.8: `package.json`, `package-lock.json`, `src/core.ts` `VERSION`, `examples/cloudflare-worker/worker.js`.
+- Docs: `docs/signin-log-setup.md` (setup guide for site owners, PHP and npm), README, `php/README.md`, example READMEs.
+- Test: `node --test test/signin-log-068.test.mjs`. Version pins moved 0.6.6 -> 0.6.8 (and the PHP pin 0.6.7 -> 0.6.8)
+  in `default-origin-051`, `sdk-063-review-fixes`, `sdk-064-copy`, `sdk-copyfix-067` and `sdk-r31i`.
+
 ## PHP drop-in 0.6.8 (local sign-in log on your server)
 
-- PHP drop-in only; npm `@tokenlock/sdk` stays 0.6.6 and is not republished.
+- The PHP part of 0.6.8 (npm 0.6.8 is the section above; this section was first written when npm was to stay 0.6.6).
 - **Local sign-in log** (`tokenlock/signin-log.php`): one JSON line per event (schema 1) in
   `<parent of DOCUMENT_ROOT>/tokenlock-data/signin-log/signins-YYYY-MM.jsonl`, on by default with no setting; refused
   (one error_log notice) inside the web root or when not writable. Folder 0700, files 0600, flock appends, SHA-256 chain

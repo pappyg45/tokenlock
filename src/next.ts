@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server.js';
 import { TokenlockClient, readPass, safeNext, DEFAULT_COOKIE, TokenlockError, splitAuthOptions, validateResource, authorizeResource, checkClientOptions, RESOURCE_KEYS, type PassInfo, type ClientOptions, type Resource, type IdentityOnly } from './core.js';
-import { exchangePass, signOutCookie, createGuard, type GuardOptions, type SessionOptions } from './session.js';
+import { exchangePass, signOutCookie, createGuard, logSignOut, logGuardRefusal, type GuardOptions, type SessionOptions } from './session.js';
 
 export * from './core.js';
 
@@ -18,9 +18,11 @@ export function tokenlock(opts: TokenlockNextOptions) {
   return async function middleware(req: NextRequest) {
     const raw = rawPathOf(req);
     const routing = nextRouting(req);
-    const d = await guard.decide({ rawPath: raw, appPath: appPathOf(raw, routing), search: req.nextUrl.search, method: req.method, accept: req.headers.get('accept'), pass: readPass(req as any, guard.cookieName), url: req.url });
+    const pass = readPass(req as any, guard.cookieName);
+    const d = await guard.decide({ rawPath: raw, appPath: appPathOf(raw, routing), search: req.nextUrl.search, method: req.method, accept: req.headers.get('accept'), pass, url: req.url });
     if (d.action === 'skip') return NextResponse.next();
     if (d.action === 'allow') return NextResponse.next();
+    await logGuardRefusal(opts, d, pass, req);
     const res = d.action === 'json'
       ? NextResponse.json(d.body, { status: d.status, headers: { 'cache-control': 'no-store', ...(d.headers || {}) } })
       : NextResponse.redirect(withBasePath(d.location, routing.basePath));
@@ -84,23 +86,25 @@ function rawPathOf(req: NextRequest): string {
  * GET|POST /api/tokenlock/signout       → clears it and redirects
  */
 export function tokenlockRoutes(opts: SessionOptions = {}) {
+  const { signinLog: _log, ...clientOpts } = opts || ({} as SessionOptions); // 0.6.8: the log is not a client option
   let client: TokenlockClient | null = null;
   const action = (req: Request) => new URL(req.url).pathname.replace(/\/+$/, '').split('/').pop();
   async function POST(req: Request) {
     const a = action(req);
     if (a === 'signout') return signOut(req);
     if (a !== 'session') return Response.json({ ok: false, code: 'not_found' }, { status: 404 });
-    client ||= new TokenlockClient(opts);
+    client ||= new TokenlockClient(clientOpts);
     const ct = req.headers.get('content-type') || '';
     let pass: unknown = null;
     if (ct.includes('application/json') || !ct) pass = (await req.json().catch(() => ({})))?.pass;
     else if (ct.includes('form')) pass = (await req.formData().catch(() => null))?.get('pass');
-    const r = await exchangePass(client, opts, { pass, requestUrl: req.url, originHeader: req.headers.get('origin') });
+    const r = await exchangePass(client, opts, { pass, requestUrl: req.url, originHeader: req.headers.get('origin'), request: req });
     const res = Response.json(r.body, { status: r.status, headers: { 'cache-control': 'no-store' } });
     if (r.cookie) res.headers.append('set-cookie', r.cookie);
     return res;
   }
-  function signOut(req: Request) {
+  async function signOut(req: Request) {
+    await logSignOut(opts, readPass(req as any, opts.cookieName || DEFAULT_COOKIE), req);
     const to = new URL(safeNext(opts.afterSignOut, '/'), req.url);
     return new Response(null, { status: 303, headers: { location: to.toString(), 'set-cookie': signOutCookie(opts, req.url), 'cache-control': 'no-store' } });
   }

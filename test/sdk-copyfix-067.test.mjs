@@ -18,17 +18,23 @@ const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8' });
 const hasPhp = (() => { try { execFileSync('php', ['-v'], { stdio: 'ignore' }); return true; } catch { return false; } })();
 
-test('C3 npm stays 0.6.6; PHP drop-in is 0.6.7', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '0.6.6');
-  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.6'); assert.equal(lock.packages[''].version, '0.6.6');
-  assert.match(read('src/core.ts'), /export const VERSION = '0\.6\.6';/);
-  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.6';/);
+// r36 retarget (npm 0.6.8). Was: test('C3 npm stays 0.6.6; PHP drop-in is 0.6.7', () => {
+test('C3 npm is 0.6.8; PHP drop-in is 0.6.7', () => {
+  // r36 retarget (npm 0.6.8). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.6');
+  assert.equal(JSON.parse(read('package.json')).version, '0.6.8');
+  // r36 retarget (npm 0.6.8). Was: const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.6'); assert.equal(lock.packages[''].version, '0.6.6');
+  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.8'); assert.equal(lock.packages[''].version, '0.6.8');
+  // r36 retarget (npm 0.6.8). Was: assert.match(read('src/core.ts'), /export const VERSION = '0\.6\.6';/);
+  assert.match(read('src/core.ts'), /export const VERSION = '0\.6\.8';/);
+  // r36 retarget (npm 0.6.8). Was: assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.6';/);
+  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.8';/);
   assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.7'\);/);
   assert.match(read('php/tokenlock/signin.js'), /window\.TokenlockSignIn = \{ version: '0\.6\.7',/);
   for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js']) {
     assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\.6\.7:/, f);
   }
-  assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.6**, PHP drop-in **0.6.7**.'));
+  // r36 retarget (npm 0.6.8). Was: assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.6**, PHP drop-in **0.6.7**.'));
+  assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.8**, PHP drop-in **0.6.8**.'));
   assert.ok(read('php/README.md').includes('## Upgrading to 0.6.7 (current)'));
 });
 

@@ -5,4 +5,8 @@ export default defineConfig([
   { ...shared, entry: { react: 'src/react.tsx' }, banner: { js: '"use client";' } },
   // Self-verify bundles its two audited crypto libraries (@noble/curves, @noble/hashes), so the package keeps zero runtime dependencies.
   { ...shared, entry: { 'self-verify': 'src/self-verify/index.ts' }, noExternal: [/^@noble\//], platform: 'node' },
+  // 0.6.8 sign-in log. The main entry has no node: imports (Node, Vercel Edge, Cloudflare Workers) and bundles @noble/hashes
+  // for SHA-256 / HMAC; the file sink and selfVerifyIdentity are Node only (node:fs, node:crypto).
+  { ...shared, entry: { 'signin-log': 'src/signin-log/index.ts' }, noExternal: [/^@noble\//], platform: 'neutral' },
+  { ...shared, entry: { 'signin-log/node': 'src/signin-log/node.ts' }, noExternal: [/^@noble\//], platform: 'node' },
 ]);

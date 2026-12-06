@@ -5,6 +5,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { schnorr } from '@noble/curves/secp256k1.js';
 import { verifyMessageSignature, decodeAddress, taggedHash, signatureFormatProblem, FORMAT_PROBLEMS } from './btcsig.js';
 import { canonicalPath, validateResource } from '../core.js';
+import { emitSignin, type SigninLogLike } from '../signin-log/emit.js';
 export { verifyMessageSignature, decodeAddress, _addr, signatureFormatProblem, FORMAT_PROBLEMS } from './btcsig.js';
 
 export const SPEC_VERSION = 1;
@@ -84,7 +85,13 @@ export function redisNonceStore(client: { set: (...a: any[]) => Promise<any>; ge
  * `approvedWallets: true` (0.6.0) creates a challenge for an Approved Wallets site: no Token is named and the signed policy
  * decides who may sign in. Only the boolean true is accepted, and it cannot be combined with `assets` or `anyName`.
  */
-export interface ChallengeOptions { site: string; assets?: string[]; anyName?: boolean; approvedWallets?: boolean; ttlSeconds?: number; passTtlSeconds?: number; store: NonceStore; now?: number }
+/**
+ * 0.6.8: `signinLog` (a logger from createSigninLog() in '@tokenlock/sdk/signin-log', or your own function) gets one
+ * event per call; `request` (the incoming Request or Node/Express req) adds the visitor's IP, browser and path. Both are
+ * optional. Logging never changes an answer, never throws and is bounded in time.
+ */
+export interface SigninLogContext { signinLog?: SigninLogLike; request?: unknown }
+export interface ChallengeOptions extends SigninLogContext { site: string; assets?: string[]; anyName?: boolean; approvedWallets?: boolean; ttlSeconds?: number; passTtlSeconds?: number; store: NonceStore; now?: number }
 /** The origin of a site URL (http or https only, as PHP's tokenlock_sv_site_origin), or null. */
 function siteOrigin(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
@@ -93,6 +100,15 @@ function siteOrigin(raw: unknown): string | null {
 }
 /** Create a one-time challenge for the visitor's wallet to sign. Default lifetime 10 minutes (60 s to 30 min). */
 export async function createChallenge(o: ChallengeOptions) {
+  if (!o || !o.signinLog) return createChallengeCore(o);
+  const mode = o.approvedWallets === true ? 'wallets' : undefined;
+  let c: Awaited<ReturnType<typeof createChallengeCore>>;
+  try { c = await createChallengeCore(o); }
+  catch (e: any) { await emitSignin(o.signinLog, { event: 'challenge', via: 'self-verify', mode, result: 'fail', code: e instanceof SelfVerifyError ? e.code : 'store_unavailable' }, o.request); throw e; }
+  await emitSignin(o.signinLog, { event: 'challenge', via: 'self-verify', mode, result: 'pass', code: 'issued', nonce: c.challenge_id, nonce_issued: c.issued_at, nonce_expires: c.expires_at, tokens_required: c.assets }, o.request);
+  return c;
+}
+async function createChallengeCore(o: ChallengeOptions) {
   const site = siteOrigin(o.site); if (!site) return fail('bad_site', '`site` must be your origin, e.g. https://shop.example');
   const wallets = o.approvedWallets !== undefined;
   if (wallets) {
@@ -490,14 +506,41 @@ const REASONS: Record<string, string> = {
 };
 const WALLETS_NEED_POLICY = 'This sign-in is for Approved Wallets, and no access policy is configured to list them.';
 /** `holdings` is optional since 0.6.0: an Approved Wallets (v2) policy never reads holdings. A Token sign-in without it is lookup_failed. */
-export interface SelfVerifyConfig { store: NonceStore; holdings?: HoldingsProvider; passSecret: string; policy?: PolicySource; clockSkewSeconds?: number }
+export interface SelfVerifyConfig extends SigninLogContext { store: NonceStore; holdings?: HoldingsProvider; passSecret: string; policy?: PolicySource; clockSkewSeconds?: number }
 /** Verify a sign-in with no call to our API (except providers/policy you chose). Fails closed on any lookup error. */
 export async function verifySignIn(input: { challenge_id: string; address: string; signature: string; name?: string }, cfg: SelfVerifyConfig, now = Date.now()): Promise<SignInResult> {
+  if (!cfg || !cfg.signinLog) return verifySignInCore(input, cfg, now, null);
+  const ctx: SignInLogCtx = {};
+  let r: SignInResult;
+  try { r = await verifySignInCore(input, cfg, now, ctx); }
+  catch (e: any) { await emitSignin(cfg.signinLog, { ...signInEvent(input, ctx, null), result: 'fail', code: e instanceof SelfVerifyError ? e.code : 'store_unavailable' }, cfg.request); throw e; }
+  await emitSignin(cfg.signinLog, signInEvent(input, ctx, r), cfg.request);
+  return r;
+}
+type SignInLogCtx = { rec?: ChallengeRecord; policy?: Policy | null; want?: string[] };
+/** 0.6.8: the sign-in log event for one verifySignIn() answer (mode names as in the PHP drop-in). */
+function signInEvent(input: any, ctx: SignInLogCtx, r: SignInResult | null): Record<string, unknown> {
+  const rec = ctx.rec, pol: any = ctx.policy;
+  const mode = !rec ? undefined : pol && pol.v === 2 ? 'wallets' : rec.approved_wallets ? 'wallets' : pol && pol.mode === 'registered_keys' ? 'wallets_token' : 'token';
+  const code = r?.code;
+  const holder = !r || !rec ? undefined : mode === 'wallets' ? 'not_checked' : code === 'ok' ? 'held' : code === 'not_holder' ? 'not_held' : code === 'lookup_failed' || code === 'lookup_disagreement' ? 'lookup_failed' : undefined;
+  return {
+    event: 'signin', via: 'self-verify', mode, result: r ? (r.valid ? 'pass' : 'fail') : 'fail', code,
+    address: r?.address ?? (typeof input?.address === 'string' ? input.address : undefined), signature: typeof input?.signature === 'string' ? input.signature : undefined,
+    pass: r?.pass, pass_expires: r?.pass ? r.expires_at : undefined,
+    policy: pol ? { v: pol.v, seq: pol.seq, state_version: pol.state_version } : undefined,
+    tokens_required: rec && mode !== 'wallets' ? (ctx.want || rec.assets) : undefined, tokens_held: r?.assets_held, holder_check: holder,
+    nonce: rec?.nonce, nonce_issued: rec?.issued_at, nonce_expires: rec?.expires_at,
+    extra: r && (r.key_id || r.signature_format) ? { key_id: r.key_id ?? null, signature_format: r.signature_format ?? null } : undefined,
+  };
+}
+async function verifySignInCore(input: { challenge_id: string; address: string; signature: string; name?: string }, cfg: SelfVerifyConfig, now: number, ctx: SignInLogCtx | null): Promise<SignInResult> {
   const cid = String(input?.challenge_id || '');
   const out = (code: string, extra: Partial<SignInResult> = {}): SignInResult => ({ valid: code === 'ok', code, reason: REASONS[code] || code, correlation_id: cid, ...extra });
   if (!/^[0-9a-f]{32}$/.test(cid)) return out('unknown_challenge');
   const rec = await cfg.store.take(cid);                    // single use: taken even if what follows fails
   if (!rec) return out('unknown_challenge');
+  if (ctx) ctx.rec = rec;
   if (now > Date.parse(rec.expires_at) + (cfg.clockSkewSeconds ?? 0) * 1000) return out('expired');
   const address = String(input.address || '').trim();
   if (!decodeAddress(address)) return out('bad_address');
@@ -510,6 +553,7 @@ export async function verifySignIn(input: { challenge_id: string; address: strin
   if (rec.approved_wallets === true && !cfg.policy) return out('policy_required', { address, reason: WALLETS_NEED_POLICY });
   let policy: Policy | null = null;
   if (cfg.policy) { try { policy = await cfg.policy.get(); } catch (e: any) { return out(e?.code === 'policy_expired' || e?.code === 'policy_invalid' ? e.code : 'policy_unavailable', { address }); } }
+  if (ctx) ctx.policy = policy;
   // 0.6.0: a v2 policy (Approved Wallets) decides on its key list alone: holdings are never read, the challenge's assets
   // and name are ignored and the pass carries no assets. The policy is validated before anything relies on v 2.
   if (policy && (policy as any).v === 2) {
@@ -535,6 +579,7 @@ export async function verifySignIn(input: { challenge_id: string; address: strin
     else { const n = typeof input.name === 'string' ? asciiUpper(asciiTrim(input.name)) : ''; if (!NAMED.test(n)) return out('bad_name', { address }); anyName = n; if (!want.includes(n)) want.push(n); }
   }
   let h: Record<string, Holding>;
+  if (ctx) ctx.want = [...want];
   if (!cfg.holdings) return out('lookup_failed', { address });
   try { h = await cfg.holdings.holdings(address, want); } catch (e: any) { return out(e?.code === 'lookup_disagreement' ? 'lookup_disagreement' : 'lookup_failed', { address }); }
   // The site's listed assets count with any positive balance; the "any name" only when owned.
@@ -585,7 +630,22 @@ const LOCAL_PASS_KEYS = ['passSecret', 'policy', 'resource', 'identityOnly', 'no
  * site (which can only verify here if both sites share a passSecret) answers wrong_site and is never valid. Optional for
  * compatibility; recommended whenever more than one site could hold the same passSecret. Use one passSecret per site.
  */
-export async function verifyLocalPass(token: string, o: { passSecret: string; policy?: PolicySource; resource?: Resource | null; identityOnly?: true; now?: number; site?: string }): Promise<{ valid: boolean; allowed: boolean; code: string; reason: string; identity_valid?: boolean; address?: string; assets_held?: string[]; expires_at?: string; key_id?: string | null }> {
+type LocalPassAnswer = { valid: boolean; allowed: boolean; code: string; reason: string; identity_valid?: boolean; address?: string; assets_held?: string[]; expires_at?: string; key_id?: string | null };
+/**
+ * 0.6.8: with `signinLog` (and optionally `request`), a refused pass is logged as `pass_rejected` (a pass that is
+ * allowed is not logged: that would be one line per page view). Both keys are taken off before the check below, so
+ * they never change its answer.
+ */
+export async function verifyLocalPass(token: string, o: { passSecret: string; policy?: PolicySource; resource?: Resource | null; identityOnly?: true; now?: number; site?: string } & SigninLogContext): Promise<LocalPassAnswer> {
+  if (!o || typeof o !== 'object' || Array.isArray(o) || !(own(o, 'signinLog') || own(o, 'request'))) return verifyLocalPassCore(token, o);
+  const { signinLog, request, ...rest } = o;
+  const v = await verifyLocalPassCore(token, rest as any);
+  if (!(v.valid && v.allowed) && typeof token === 'string' && token !== '') {
+    await emitSignin(signinLog, { event: 'pass_rejected', via: 'self-verify', result: 'fail', code: v.code, address: v.address, pass: token, extra: (rest as any).resource && typeof (rest as any).resource === 'object' ? { resource_path: String((rest as any).resource.path ?? ''), resource_method: String((rest as any).resource.method ?? '') } : undefined }, request);
+  }
+  return v;
+}
+async function verifyLocalPassCore(token: string, o: { passSecret: string; policy?: PolicySource; resource?: Resource | null; identityOnly?: true; now?: number; site?: string }): Promise<LocalPassAnswer> {
   const early = (code: string) => ({ valid: false, allowed: false, code, reason: REASONS[code] || code }); // before the pass is verified: never valid
   const no = (code: string, extra = {}) => ({ valid: SCOPE.has(code), allowed: false, code, reason: REASONS[code] || code, ...extra });
   // 0.4.3: the authorization request is explicit. { identityOnly: true } (and no resource) is an identity-only check; a
