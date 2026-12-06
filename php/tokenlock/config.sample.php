@@ -56,7 +56,7 @@ return array(
     // 0.6.9: Token checks on THIS server (optional). Token only: the sign-in runs here instead of the hosted check, and
     // every refusal ("This address does not hold ...") reaches your sign-in log. Approved Wallets + TOKEN: the Token is
     // read from these servers instead of 'self_verify' => 'holdings'. Leave it out to keep the current behavior.
-    // Presets: 'tokenlock' (default), 'counterparty', 'xcp.io', 'tokenscan'. See docs/token-only-self-verify.md.
+    // Presets: 'tokenlock' (default), 'counterparty', 'xcp.io', 'tokenscan'. See docs/token-check-setup.md.
     // Or leave config.php alone: the same keys as JSON in <parent of web root>/tokenlock-data/token-check.<install>.json
     // (chmod 600; <install> = 'tokenlock' for /tokenlock). A 'token_check' here wins over the file.
     // 'token_check' => array(

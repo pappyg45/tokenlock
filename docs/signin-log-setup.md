@@ -1,6 +1,6 @@
 # Sign-in log on your own server: setup guide
 
-For site owners. PHP drop-in 0.6.8 and npm `@tokenlock/sdk` 0.6.8.
+For site owners. PHP drop-in 0.6.9 and npm `@tokenlock/sdk` 0.6.9 (the PHP log first shipped in drop-in 0.6.8).
 
 ## What it is
 
@@ -19,7 +19,7 @@ server's error log (with no wallet addresses or IPs in it).
 
 ## PHP drop-in: 3 steps
 
-1. **Upload 0.6.8.** Replace your `tokenlock/` folder with the 0.6.8 files. Keep your own `config.php`. The log is
+1. **Upload 0.6.9.** Replace your `tokenlock/` folder with the 0.6.9 files. Keep your own `config.php`. The log is
    on by default: the drop-in creates the folder `<parent of your web root>/tokenlock-data/signin-log/` by itself.
    For example, if your site is served from `/home/you/public_html`, the log goes to
    `/home/you/tokenlock-data/signin-log/`. That folder is outside the web root, so nobody can open it from a browser.
@@ -30,9 +30,39 @@ server's error log (with no wallet addresses or IPs in it).
 3. **Open `/tokenlock/log.php`.** Sign in with that wallet. You see the newest entries first, with filters for pass,
    fail and sign-ins only, and a **Download CSV** button.
 
+## Token only sites: log failed sign-ins too (PHP drop-in, settings file)
+
+On a Token only site the sign-in normally runs on TOKENLOCK, so a wallet that does not hold the Token is turned away
+there and your server never sees it: your log only shows the sign-ins that passed. To log every attempt, let your own
+server check the Token. No `config.php` change is needed:
+
+1. **Create the settings file** `<parent of your web root>/tokenlock-data/token-check.<install>.json`, next to the
+   `signin-log/` folder. `<install>` is the drop-in's folder under the web root with `/` turned into `-`: `tokenlock`
+   for `/tokenlock`, `wallets-tokenlock` for `/wallets/tokenlock`. (A file named `token-check.json` applies to every
+   copy.) For example:
+
+   ```json
+   {"source":"self","assets":["TOKENLOCK"],"servers":["tokenlock","xcp.io"],"cache_seconds":60}
+   ```
+
+2. **Make it private:** `chmod 600` on the file. The drop-in ignores a file that others can read, a link, a file
+   inside the web root or one that is not valid, and keeps the hosted sign-in (one line in your error log says why).
+3. **Sign in again.** There is no pass secret to set: on the first sign-in the server makes its own pass key,
+   `tokenlock-data/.pass-key-<install>` (random, `0600`, one per copy). If it cannot make or read that key, sign-in
+   is refused rather than let anyone in.
+
+After that, every attempt is in your log, including refusals such as `no_token` ("This address does not hold
+TOKENLOCK."), with which balance server answered. If none of your servers answers, sign-in is refused
+(`balance_unavailable`). A `token_check` block in `config.php` takes priority over the file. The drop-in needs PHP's
+GMP and curl extensions for this; without them the file is ignored and the hosted sign-in keeps working. To go back,
+delete the settings file. All balance server options: [docs/token-check-setup.md](token-check-setup.md).
+
+npm sites get the same with `tokenSelfVerify({ ..., signinLog: log })` from `@tokenlock/sdk/self-verify`: pass the
+request to `challenge(req)` and `verify(body, req)` so each entry has the visitor's IP and browser.
+
 ## npm package (self-verify)
 
-Install or update: `npm install @tokenlock/sdk@0.6.8`. Then create one log and hand it to the sign-in functions.
+Install or update: `npm install @tokenlock/sdk@0.6.9`. Then create one log and hand it to the sign-in functions.
 
 ### Express or another Node server: files on disk
 
@@ -131,6 +161,8 @@ the log folder (or store) private, and only list the wallets that really need to
 - **403 "This wallet is not an admin for this log".** You signed in with a wallet that is not on the list. Check the
   address in `admins.txt`.
 - **401 / you are sent to sign in.** Sign in first with an admin wallet, then open the viewer again.
+- **Only passes show up on a Token only site.** Failed hosted sign-ins never reach your server. Turn on the settings
+  file above so your server checks the Token itself.
 - **No entries.** Check that the log folder exists outside the web root and that the web server user can write to it
   (PHP: the parent of your web root must be writable once, so the drop-in can create `tokenlock-data`). Then look at
   the error log for the reason.

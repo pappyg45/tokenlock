@@ -6,7 +6,7 @@
 
 Needs `@tokenlock/sdk` 0.5.3 or later (the same code was published as `@proveitonchain/tokenlock` 0.5.0–0.5.2). `server.js` sets `tokenOnly: true` (a holder site: any wallet holding one of your tokens may open /members). If you turn on registered keys and want each key's routes enforced, remove it.
 
-## Optional: sign-in log on your server (0.6.8)
+## Optional: sign-in log on your server (0.6.9)
 
 Keep your own record of sign-ins (pass exchange, sign-out, refused passes), in files outside anything you serve:
 

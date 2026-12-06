@@ -1,6 +1,6 @@
 # Token checks on your own server
 
-Status: built for PHP drop-in 0.6.9 and the npm SDK (`@tokenlock/sdk/self-verify`, `@tokenlock/sdk/token-check`). Not released yet.
+Status: PHP drop-in 0.6.9 and npm `@tokenlock/sdk` 0.6.9 (`@tokenlock/sdk/self-verify`, `@tokenlock/sdk/token-check`).
 
 TOKENLOCK has three access modes: **Approved Wallets**, **Approved Wallets + TOKEN** and **Token only**. With a
 `token_check` block set to `'source' => 'self'`, your own server runs the whole Token sign-in:
@@ -10,7 +10,7 @@ TOKENLOCK has three access modes: **Approved Wallets**, **Approved Wallets + TOK
 3. your server reads the address's Token balance from the **balance servers you choose**;
 4. your server issues its own pass (your secret, at most 24 hours).
 
-Every attempt, pass or fail, lands in your local sign-in log (PHP 0.6.8+) or your `onSignin` hook (npm), including
+Every attempt, pass or fail, lands in your local sign-in log (PHP 0.6.8+; npm: `signinLog`, or your own `onSignin` hook), including
 "This address does not hold TOKENLOCK." refusals that a hosted Token only sign-in never sends to your server.
 
 The same `token_check` block also moves the Token check of **Approved Wallets + TOKEN** onto your balance servers.
@@ -198,7 +198,20 @@ so in Workers it needs the `nodejs_compat` flag.
 (`balance_servers`, `balance_failed`, `balance_cached`, `balance_result`, `signature_format`, `key_id`). A throwing or
 slow hook (over `hookTimeoutMs`, default 2000) never changes the answer.
 
+**Into the npm sign-in log (0.6.9).** Pass a log from `createSigninLog()` (`@tokenlock/sdk/signin-log` or
+`@tokenlock/sdk/signin-log/node`) as `signinLog`, and the request to `challenge(req)` / `verify(body, req)`. Every
+attempt is then written to your `fileLog`, `kvLog` or `webhookLog` sink in the same schema 1 records as the PHP log,
+with the visitor's IP and browser. `onSignin` still works alongside it (it now also gets the request as a second
+argument), and `toSigninLogEvent(event)` converts an event yourself.
+
+```ts
+import { createSigninLog, fileLog } from '@tokenlock/sdk/signin-log/node';
+const log = createSigninLog({ sink: fileLog({ dir: '/var/lib/myapp/tokenlock-data/signin-log' }) });
+const tl = tokenSelfVerify({ site, store, passSecret, assets: ['TOKENLOCK'], signinLog: log });
+// await tl.challenge(req); await tl.verify(body, req);
+```
+
 ## Privacy
 
-The sign-in log stores wallet addresses and, in PHP, IP addresses (raw by default, or `'ip' => 'hash'`). Say so in your
+The sign-in log stores wallet addresses and IP addresses (raw by default, or `'ip' => 'hash'`). Say so in your
 privacy notice. Your balance servers see the addresses you look up; the `tokenlock` preset sends them to TOKENLOCK.

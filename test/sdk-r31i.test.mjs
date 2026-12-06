@@ -17,6 +17,7 @@ import { createHash } from 'node:crypto';
 import { stripTypeScriptTypes } from 'node:module';
 import { R31I_BASE, R31I_BASE_TREE, R31I_FILES, R31I_NEW_FILES, R31I_BASE_SHA256, undoR31i, r31iBase } from './lib/r31i-undo.mjs';
 import { COPYFIX_BASE, COPYFIX_BASE_TREE } from './lib/copyfix-undo.mjs'; // copyfix (0.6.7): U1 file lists are r31i's own range
+import { R38_BASE } from './lib/r38-undo.mjs'; // r38 retarget (0.6.9): V3 copy scan ends at 39fce9b (test/release-069-r38 R3 scans the 0.6.9 text)
 import { undoR31h, r31hBase, R31H_FILES } from './lib/r31h-undo.mjs';
 import { SDK064DOCS_FILES, undoSdk064docs, sdk064docsBase, sdk064docsTop, SDK064DOCS_BASE_SHA256 } from './lib/sdk064docs-undo.mjs';
 
@@ -30,25 +31,34 @@ const SV = new URL('php/tokenlock/self-verify.php', ROOT).pathname;
 
 // copyfix (0.6.7). Was: test('V1 npm 0.6.6 and PHP drop-in 0.6.6', () => {
 // r36 retarget (npm 0.6.8). Was: test('V1 npm stays 0.6.6; PHP drop-in is 0.6.7', () => {
-test('V1 npm is 0.6.8; PHP drop-in is 0.6.7', () => {
+// r38 retarget (0.6.9). Was: test('V1 npm is 0.6.8; PHP drop-in is 0.6.7', () => {
+test('V1 npm is 0.6.9; PHP drop-in is 0.6.9', () => {
   // r36 retarget (npm 0.6.8). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.6');
-  assert.equal(JSON.parse(read('package.json')).version, '0.6.8');
+  // r38 retarget (0.6.9). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.8');
+  assert.equal(JSON.parse(read('package.json')).version, '0.6.9');
   // r36 retarget (npm 0.6.8). Was: const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.6'); assert.equal(lock.packages[''].version, '0.6.6');
-  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.8'); assert.equal(lock.packages[''].version, '0.6.8');
+  // r38 retarget (0.6.9). Was: const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.8'); assert.equal(lock.packages[''].version, '0.6.8');
+  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.9'); assert.equal(lock.packages[''].version, '0.6.9');
   // r36 retarget (npm 0.6.8). Was: assert.match(read('src/core.ts'), /export const VERSION = '0\.6\.6';/);
-  assert.match(read('src/core.ts'), /export const VERSION = '0\.6\.8';/);
+  // r38 retarget (0.6.9). Was: assert.match(read('src/core.ts'), /export const VERSION = '0\.6\.8';/);
+  assert.match(read('src/core.ts'), /export const VERSION = '0\.6\.9';/);
   // r36 retarget (npm 0.6.8). Was: assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.6';/);
-  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.8';/);
+  // r38 retarget (0.6.9). Was: assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.8';/);
+  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.9';/);
   // copyfix (0.6.7). Was: define TOKENLOCK_PHP 0.6.6
-  assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.7'\);/);
+  // r38 retarget (0.6.9). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.7'\);/);
+  assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.9'\);/);
   // copyfix (0.6.7). Was: version: '0.6.6'
-  assert.match(read('php/tokenlock/signin.js'), /window\.TokenlockSignIn = \{ version: '0\.6\.7',/);
+  // r38 retarget (0.6.9). Was: assert.match(read('php/tokenlock/signin.js'), /window\.TokenlockSignIn = \{ version: '0\.6\.7',/);
+  assert.match(read('php/tokenlock/signin.js'), /window\.TokenlockSignIn = \{ version: '0\.6\.9',/);
   // copyfix (0.6.7). Was: TOKENLOCK PHP drop-in 0.6.6:
-  for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js']) assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\.6\.7:/, f);
+  // r38 retarget (0.6.9). Was: for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js']) assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\.6\.7:/, f);
+  for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js']) assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\.6\.9:/, f);
   // only the lock's own two version fields moved
   const d = git('diff', '-U0', R31I_BASE, '--', 'package-lock.json').split('\n').filter((l) => /^[+-] /.test(l));
   // r36 retarget (npm 0.6.8). Was: assert.deepEqual([...d].sort(), ['-  "version": "0.6.5",', '-      "version": "0.6.5",', '+  "version": "0.6.6",', '+      "version": "0.6.6",'].sort());
-  assert.deepEqual([...d].sort(), ['-  "version": "0.6.5",', '-      "version": "0.6.5",', '+  "version": "0.6.8",', '+      "version": "0.6.8",'].sort());
+  // r38 retarget (0.6.9). Was: assert.deepEqual([...d].sort(), ['-  "version": "0.6.5",', '-      "version": "0.6.5",', '+  "version": "0.6.8",', '+      "version": "0.6.8",'].sort());
+  assert.deepEqual([...d].sort(), ['-  "version": "0.6.5",', '-      "version": "0.6.5",', '+  "version": "0.6.9",', '+      "version": "0.6.9",'].sort());
 });
 
 test('V2 reasons twinned (not_registered, policy_required); the signed line unchanged and byte-identical in Node and PHP', { skip: !hasPhp && 'php not on PATH' }, () => {
@@ -75,7 +85,8 @@ test('V2 reasons twinned (not_registered, policy_required); the signed line unch
 });
 
 // r36 retarget (npm 0.6.8). Was: test('V3 npm prose says "Approved Wallet(s)"; README names 0.6.6 as current', () => {
-test('V3 npm prose says "Approved Wallet(s)"; README names 0.6.8 as current', () => {
+// r38 retarget (0.6.9). Was: test('V3 npm prose says "Approved Wallet(s)"; README names 0.6.8 as current', () => {
+test('V3 npm prose says "Approved Wallet(s)"; README names 0.6.9 as current', () => {
   for (const f of ['README.md', 'docs/self-verify-spec.md', 'examples/self-verify-enterprise.mjs', 'php/README.md', 'src/self-verify/index.ts']) {
     const lines = read(f).split('\n').filter((l) => /approved wallet|Approved wallet/.test(l));
     const before = new Set((R31I_FILES.includes(f) ? r31iBase(f) : read(f)).split('\n'));
@@ -85,11 +96,14 @@ test('V3 npm prose says "Approved Wallet(s)"; README names 0.6.8 as current', ()
   }
   // copyfix (0.6.7). Was: PHP drop-in **0.6.6**.
   // r36 retarget (npm 0.6.8). Was: assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.6**, PHP drop-in **0.6.7**.'));
-  assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.8**, PHP drop-in **0.6.8**.'));
+  // r38 retarget (0.6.9). Was: assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.8**, PHP drop-in **0.6.8**.'));
+  assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.9**, PHP drop-in **0.6.9**.'));
   assert.ok(!read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.5**, PHP drop-in **0.6.4**.'), 'the stale current-release line is gone');
   // copyfix (0.6.7). Was: /^# Changelog\n\n## 0.6.6 (npm: …)\n[\s\S]*?\n## PHP drop-in 0.6.6 (…)/
-  assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## PHP drop-in 0\.6\.7 \(copy: Approved Wallets \+ TOKEN heading; Token only footnote\)\n[\s\S]*?\n## 0\.6\.6 \(npm: self-verify reasons in Approved Wallets wording; docs recased\)\n[\s\S]*?\n## PHP drop-in 0\.6\.6 \(sign-in errors that name the cause\)\n/);
-  const added = git('diff', '-U0', R31I_BASE, '--', 'README.md', 'docs', 'CHANGELOG.md', 'php/README.md', 'php/tokenlock', 'src').split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).join('\n');
+  // r38 retarget (0.6.9). Was: assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## PHP drop-in 0\.6\.7 \(copy: Approved Wallets \+ TOKEN heading; Token only footnote\)\n[\s\S]*?\n## 0\.6\.6 \(npm: self-verify reasons in Approved Wallets wording; docs recased\)\n[\s\S]*?\n## PHP drop-in 0\.6\.6 \(sign-in errors that name the cause\)\n/);
+  assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## 0\.6\.9 \(npm and PHP drop-in\)[^\n]*\n[\s\S]*?\n## PHP drop-in 0\.6\.8 \(local sign-in log[^\n]*\)\n[\s\S]*?\n## PHP drop-in 0\.6\.7 \(copy: Approved Wallets \+ TOKEN heading; Token only footnote\)\n[\s\S]*?\n## 0\.6\.6 \(npm: self-verify reasons in Approved Wallets wording; docs recased\)\n[\s\S]*?\n## PHP drop-in 0\.6\.6 \(sign-in errors that name the cause\)\n/);
+  // r38 retarget (0.6.9). Was: const added = git('diff', '-U0', R31I_BASE, '--', 'README.md', 'docs', 'CHANGELOG.md', 'php/README.md', 'php/tokenlock', 'src').split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).join('\n');
+  const added = git('diff', '-U0', R31I_BASE, R38_BASE, '--', 'README.md', 'docs', 'CHANGELOG.md', 'php/README.md', 'php/tokenlock', 'src').split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).join('\n');
   assert.doesNotMatch(added, /registered key|Counterparty|Prove It Onchain|we check|we do the token check|2FA/i);
   assert.doesNotMatch(added.replace(/XCP Wallet/g, ''), /\bXCP\b/);
   assert.doesNotMatch(added, /\btoken[- ]only\b/, 'Token only takes a capital T');

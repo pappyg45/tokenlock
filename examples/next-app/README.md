@@ -8,7 +8,7 @@ Files: `middleware.ts` (locks /members), `app/api/tokenlock/[action]/route.ts` (
 
 `middleware.ts` sets `tokenOnly: true` (a holder site: any wallet holding one of your tokens may open /members). If you turn on registered keys in the dashboard and want each key's routes enforced, remove it.
 
-## Optional: sign-in log on your server (0.6.8)
+## Optional: sign-in log on your server (0.6.9)
 
 On Vercel there is no lasting disk, so keep the log in Upstash Redis or Vercel KV (`npm install @upstash/redis`):
 

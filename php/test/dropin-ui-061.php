@@ -76,7 +76,8 @@ foreach (array('token' => $T, 'wallets' => $W, 'wallets_token' => $X) as $mode =
     // r31g retarget (version only). Was: ?v=0\.6\.4 (0.6.4 retarget, was ?v=0\.6\.3; 0.6.3 retarget, was ?v=0\.6\.2)
     // r31i retarget (0.6.6). Was: ok(preg_match('#<script src="/tokenlock/signin\.js\?v=0\.6\.5" data-tokenlock-signin data-mode="' . $mode . '" data-fallback="/holders/"#', $html) === 1, "$mode: includes the local signin.js with the server's mode");
     // copyfix (0.6.7). Was: ok(preg_match('#<script src="/tokenlock/signin.js?v=0.6.6" ...');
-    ok(preg_match('#<script src="/tokenlock/signin\.js\?v=0\.6\.7" data-tokenlock-signin data-mode="' . $mode . '" data-fallback="/holders/"#', $html) === 1, "$mode: includes the local signin.js with the server's mode");
+    // r38 retarget (0.6.9). Was: ok(preg_match('#<script src="/tokenlock/signin\.js\?v=0\.6\.7" data-tokenlock-signin data-mode="' . $mode . '" data-fallback="/holders/"#', $html) === 1, "$mode: includes the local signin.js with the server's mode");
+    ok(preg_match('#<script src="/tokenlock/signin\.js\?v=0\.6\.9" data-tokenlock-signin data-mode="' . $mode . '" data-fallback="/holders/"#', $html) === 1, "$mode: includes the local signin.js with the server's mode");
     ok(stripos($html, 'gate.js') === false && stripos($html, 'proveitonchain') === false, "$mode: no gate.js, no other site's script");
     ok(strpos($html, 'data-next="/holders/area?x=1"') !== false, "$mode: data-next kept (open-redirect protection)");
     ok(strpos($html, 'sk_') === false, "$mode: no secret key");

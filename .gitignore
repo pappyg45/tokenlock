@@ -7,3 +7,5 @@ test/integration/node_modules/
 test/integration/apps/next/.next/
 test/integration/apps/next/node_modules/
 test/integration/apps/next/next-env.d.ts
+# 0.6.9: the local sign-in log the PHP drop-in writes next to its web root during local php -S test runs
+tokenlock-data/

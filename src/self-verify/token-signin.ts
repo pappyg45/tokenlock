@@ -3,9 +3,13 @@
 // signature check, the Token balance read from the servers you chose (token-check.ts), then a local pass.
 // onSignin(event) receives every attempt (challenge and sign-in, pass and fail) in the PHP sign-in log's field names, so
 // any log sink (file, database, KV, webhook) can store it. The hook never changes the answer.
+// 0.6.9: `signinLog` (a logger from createSigninLog() in '@tokenlock/sdk/signin-log' or '/signin-log/node') writes the
+// same events into the npm sign-in log sinks (fileLog, kvLog, webhookLog); pass the incoming request to challenge() /
+// verify() for the visitor's IP, browser and path. toSigninLogEvent() does the conversion for your own onSignin.
 import { sha256 } from '@noble/hashes/sha2.js';
 import { createChallenge, verifySignIn, type NonceStore, type PolicySource, type SignInResult, type ChallengeRecord } from './index.js';
 import { tokenCheckSettings, tokenCheckProvider, type TokenCheckOptions, type CheckMeta } from './token-check.js';
+import { emitSignin, type SigninLogLike } from '../signin-log/emit.js';
 
 export type TokenSelfVerifyMode = 'token' | 'wallets_token';
 export interface SigninEvent {
@@ -40,7 +44,10 @@ export interface TokenSelfVerifyOptions {
   policy?: PolicySource;
   tokenCheck?: TokenCheckOptions;
   passTtlSeconds?: number;
-  onSignin?: (event: SigninEvent) => void | Promise<void>;
+  /** Every attempt; `request` is what you passed to challenge() / verify() (undefined if nothing). */
+  onSignin?: (event: SigninEvent, request?: unknown) => void | Promise<void>;
+  /** 0.6.9: a sign-in log from createSigninLog() (or your own `(event, request) => ...`). Gets every attempt as a schema 1 record. */
+  signinLog?: SigninLogLike;
   /** Longest wait for onSignin before answering anyway (default 2000 ms). */
   hookTimeoutMs?: number;
 }
@@ -49,6 +56,24 @@ export interface TokenSignInAnswer { ok: boolean; status: number; code: string; 
 const MODE_NAME = { token: 'Token only', wallets_token: 'Approved Wallets + TOKEN' } as const;
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 const passId = (p: string) => hex(sha256(new TextEncoder().encode(p))).slice(0, 16);
+const MODE_KEY = { 'Token only': 'token', 'Approved Wallets + TOKEN': 'wallets_token' } as const;
+
+/**
+ * 0.6.9: a tokenSelfVerify event in the shape createSigninLog().record() takes (mode key, time in ms, the same fields).
+ * `signature` (optional) only sets the record's sig_type; the signature itself is never stored.
+ */
+export function toSigninLogEvent(e: SigninEvent, signature?: string | null): Record<string, unknown> {
+  const now = Date.parse(e.t);
+  const extra: Record<string, string | boolean | null> = {};
+  for (const [k, v] of Object.entries(e.extra || {})) if (v !== undefined) extra[k] = v as any;
+  return {
+    event: e.event, result: e.result, code: e.code, mode: MODE_KEY[e.mode] ?? null, via: 'self-verify',
+    address: e.address, signature: typeof signature === 'string' && signature !== '' ? signature : undefined,
+    tokens_required: e.tokens_required, tokens_held: e.tokens_held, holder_check: e.holder_check,
+    nonce: e.nonce, nonce_issued: e.nonce_issued, nonce_expires: e.nonce_expires, pass_id: e.pass_id, pass_expires: e.pass_expires,
+    extra: Object.keys(extra).length ? extra : null, ...(Number.isFinite(now) ? { now } : {}),
+  };
+}
 
 /** Plain codes and reasons (same as PHP 0.6.9): not_approved, no_token, balance_unavailable. */
 export function tokenCheckCodes(r: SignInResult, assets: string[]): SignInResult {
@@ -76,12 +101,16 @@ export function tokenSelfVerify(o: TokenSelfVerifyOptions) {
   if (typeof o.passSecret !== 'string' || o.passSecret.length < 32) throw new Error('passSecret must be at least 32 characters.');
   const settings = tokenCheckSettings(o.tokenCheck ?? {});
   const hookWait = o.hookTimeoutMs ?? 2000;
-  const emit = async (e: Omit<SigninEvent, 't' | 'via' | 'mode'>) => {
-    if (!o.onSignin) return;
+  const emit = async (e: Omit<SigninEvent, 't' | 'via' | 'mode'>, request?: unknown, signature?: string) => {
+    if (!o.onSignin && !o.signinLog) return;
     const ev: SigninEvent = { t: new Date().toISOString(), via: 'self-verify', mode: MODE_NAME[mode], ...e };
     let timer: any;
     try {
-      await Promise.race([Promise.resolve().then(() => o.onSignin!(ev)), new Promise((res) => { timer = setTimeout(res, hookWait); })]);
+      const jobs: Promise<unknown>[] = [];
+      if (o.onSignin) jobs.push(Promise.resolve().then(() => o.onSignin!(ev, request)).catch(() => undefined));
+      // emitSignin never rejects and bounds itself (the logger's timeoutMs).
+      if (o.signinLog) jobs.push(emitSignin(o.signinLog, toSigninLogEvent(ev, signature), request));
+      await Promise.race([Promise.all(jobs), new Promise((res) => { timer = setTimeout(res, hookWait); })]);
     } catch { /* the log never changes the answer */ } finally { clearTimeout(timer); }
   };
   const assetsFor = async (): Promise<string[]> => {
@@ -90,24 +119,25 @@ export function tokenSelfVerify(o: TokenSelfVerifyOptions) {
     return [];
   };
 
-  async function challenge(): Promise<TokenSignInAnswer & { challenge_id?: string; message?: string; assets?: string[]; any_name?: boolean }> {
+  async function challenge(request?: unknown): Promise<TokenSignInAnswer & { challenge_id?: string; message?: string; assets?: string[]; any_name?: boolean }> {
     const assets = await assetsFor();
     if (!assets.length) {
-      await emit({ event: 'challenge', result: 'fail', code: 'asset_required', address: null, tokens_required: [], tokens_held: null, holder_check: null, nonce: null, nonce_issued: null, nonce_expires: null, pass_id: null, pass_expires: null, extra: {} });
+      await emit({ event: 'challenge', result: 'fail', code: 'asset_required', address: null, tokens_required: [], tokens_held: null, holder_check: null, nonce: null, nonce_issued: null, nonce_expires: null, pass_id: null, pass_expires: null, extra: {} }, request);
       return { ok: false, status: 503, code: 'asset_required', error: 'No Token is named for this site, so sign-in is refused.' };
     }
     try {
       const c = await createChallenge({ site: o.site, assets, store: o.store, passTtlSeconds: o.passTtlSeconds });
-      await emit({ event: 'challenge', result: 'pass', code: 'issued', address: null, tokens_required: c.assets, tokens_held: null, holder_check: null, nonce: c.challenge_id, nonce_issued: c.issued_at, nonce_expires: c.expires_at, pass_id: null, pass_expires: null, extra: {} });
+      await emit({ event: 'challenge', result: 'pass', code: 'issued', address: null, tokens_required: c.assets, tokens_held: null, holder_check: null, nonce: c.challenge_id, nonce_issued: c.issued_at, nonce_expires: c.expires_at, pass_id: null, pass_expires: null, extra: {} }, request);
       return { ok: true, status: 200, code: 'issued', challenge_id: c.challenge_id, message: c.message, assets: c.assets, any_name: c.any_name, expires_at: c.expires_at };
     } catch (e: any) {
       const code = typeof e?.code === 'string' ? e.code : 'store_unavailable';
-      await emit({ event: 'challenge', result: 'fail', code, address: null, tokens_required: assets, tokens_held: null, holder_check: null, nonce: null, nonce_issued: null, nonce_expires: null, pass_id: null, pass_expires: null, extra: {} });
+      await emit({ event: 'challenge', result: 'fail', code, address: null, tokens_required: assets, tokens_held: null, holder_check: null, nonce: null, nonce_issued: null, nonce_expires: null, pass_id: null, pass_expires: null, extra: {} }, request);
       return { ok: false, status: 503, code, error: 'This server could not start a sign-in right now. Try again in a minute.' };
     }
   }
 
-  async function verify(input: { challenge_id: string; address: string; signature: string }): Promise<TokenSignInAnswer> {
+  async function verify(input: { challenge_id: string; address: string; signature: string }, request?: unknown): Promise<TokenSignInAnswer> {
+    const sig = typeof input?.signature === 'string' ? input.signature : undefined;
     let taken: ChallengeRecord | null = null;
     const store: NonceStore = { ...o.store, take: async (id: string) => { const r = await o.store.take(id); taken = r; return r; } };
     let meta: CheckMeta | null = null;
@@ -117,7 +147,7 @@ export function tokenSelfVerify(o: TokenSelfVerifyOptions) {
       r = await verifySignIn({ challenge_id: String(input?.challenge_id ?? ''), address: String(input?.address ?? ''), signature: String(input?.signature ?? '') },
         { store, passSecret: o.passSecret, holdings: holdings as any, policy: o.policy });
     } catch {
-      await emit({ event: 'signin', result: 'fail', code: 'unavailable', address: input?.address ?? null, tokens_required: [], tokens_held: null, holder_check: null, nonce: input?.challenge_id ?? null, nonce_issued: null, nonce_expires: null, pass_id: null, pass_expires: null, extra: balanceExtra(meta) });
+      await emit({ event: 'signin', result: 'fail', code: 'unavailable', address: input?.address ?? null, tokens_required: [], tokens_held: null, holder_check: null, nonce: input?.challenge_id ?? null, nonce_issued: null, nonce_expires: null, pass_id: null, pass_expires: null, extra: balanceExtra(meta) }, request, sig);
       return { ok: false, status: 503, code: 'unavailable', error: 'Could not check the signature right now. Try again.' };
     }
     const rec = taken as ChallengeRecord | null;
@@ -130,7 +160,7 @@ export function tokenSelfVerify(o: TokenSelfVerifyOptions) {
       tokens_required: required, tokens_held: r.assets_held ?? null, holder_check: hc, nonce: input?.challenge_id ?? null,
       nonce_issued: rec?.issued_at ?? null, nonce_expires: rec?.expires_at ?? null, pass_id: pass ? passId(r.pass!) : null, pass_expires: pass ? r.expires_at ?? null : null,
       extra: { ...balanceExtra(meta), signature_format: r.signature_format ?? null, key_id: r.key_id ?? null },
-    });
+    }, request, sig);
     if (!pass) return { ok: false, status: 403, code: r.code, error: r.reason, address: r.address };
     return { ok: true, status: 200, code: 'ok', address: r.address, assets_held: r.assets_held, pass: r.pass, expires_at: r.expires_at, key_id: r.key_id ?? null };
   }

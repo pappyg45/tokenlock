@@ -404,11 +404,13 @@ function tokenlock_ui_handle_challenge()
         // Approved Wallets + TOKEN: a Token challenge. approved_wallets is never combined with assets (bad_options).
         list($assets, $any) = tokenlock_ui_token_requirement($m['policy']);
         if (!$assets && !$any) {
-            error_log('[TOKENLOCK] ' . ($m['mode'] === TOKENLOCK_UI_MODE_TOKEN_SELF ? 'Token only (self)' : 'Approved Wallets + TOKEN') . ': no Token is named in the policy or config; sign-in refused.');
             // 0.6.6: a settings gap, not an outage (was "Sign-in is not available right now. Try again in a minute.").
             if ($m['mode'] === TOKENLOCK_UI_MODE_TOKEN_SELF) {
-                tokenlock_send_json(503, array('ok' => false, 'code' => 'asset_required', 'error' => "This site checks the Token on its own server, but no Token is named, so sign-in is refused. If you run this site, add the Token to 'token_check' => 'assets' in tokenlock/config.php."));
+                // 0.6.9 (r38): token_self has its own operator line; the Approved Wallets + TOKEN line below is unchanged.
+                error_log('[TOKENLOCK] Token only (self): no Token is named in token_check assets; sign-in refused.');
+                tokenlock_send_json(503, array('ok' => false, 'code' => 'asset_required', 'error' => "This site checks the Token on its own server, but no Token is named, so sign-in is refused. If you run this site, add the Token to 'assets' in the token_check settings (tokenlock/config.php or the token-check settings file)."));
             }
+            error_log('[TOKENLOCK] Approved Wallets + TOKEN: the policy names no Token and config has no self_verify assets; sign-in refused.');
             tokenlock_send_json(503, array('ok' => false, 'code' => 'asset_required', 'error' => "This site uses Approved Wallets + TOKEN, but no Token is named in its access policy or in this server\xE2\x80\x99s config, so sign-in is refused. If you run this site, add the accepted Token in the TOKENLOCK dashboard or in the self_verify assets in config.php."));
         }
         $o['assets'] = $assets;

@@ -51,9 +51,11 @@ ok(strpos($hx, '<h1>Approved Wallets + TOKEN</h1>') !== false, 'C1 wallets_token
 ok(strpos($hx, '<h1>Approved Wallets only</h1>') === false, 'C1 wallets_token page does not use the wallets H1');
 ok(strpos($ht, 'A pass proves you held a Token on Bitcoin when you signed in. It does not prove who you are.') !== false, 'C2 Token only page footnote');
 
-same(TOKENLOCK_PHP, '0.6.7', 'C3 TOKENLOCK_PHP is 0.6.7');
+// r38 retarget (0.6.9). Was: same(TOKENLOCK_PHP, '0.6.7', 'C3 TOKENLOCK_PHP is 0.6.7');
+same(TOKENLOCK_PHP, '0.6.9', 'C3 TOKENLOCK_PHP is 0.6.9');
 $js = file_get_contents($ROOT . '/tokenlock/signin.js');
-ok(strpos($js, "window.TokenlockSignIn = { version: '0.6.7'") !== false, 'C3 signin.js version 0.6.7');
+// r38 retarget (0.6.9). Was: ok(strpos($js, "window.TokenlockSignIn = { version: '0.6.7'") !== false, 'C3 signin.js version 0.6.7');
+ok(strpos($js, "window.TokenlockSignIn = { version: '0.6.9'") !== false, 'C3 signin.js version 0.6.9');
 
 $signed = 'Requires: an approved wallet';
 ok(strpos(file_get_contents($ROOT . '/tokenlock/self-verify.php'), $signed) !== false, 'C3 signed line still in PHP');

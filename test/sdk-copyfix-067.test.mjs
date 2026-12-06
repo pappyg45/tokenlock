@@ -11,6 +11,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { COPYFIX_BASE, COPYFIX_BASE_TREE, COPYFIX_FILES, COPYFIX_NEW_FILES, COPYFIX_BASE_SHA256, undoCopyfix, copyfixBase } from './lib/copyfix-undo.mjs';
 import { undoR31i, r31iBase, R31I_FILES } from './lib/r31i-undo.mjs';
+import { R38_BASE } from './lib/r38-undo.mjs'; // r38 retarget (0.6.9): U1 file lists are copyfix's own range (8664824..39fce9b)
 
 const ROOT = new URL('..', import.meta.url);
 const read = (p) => readFileSync(new URL(p, ROOT), 'utf8');
@@ -19,23 +20,33 @@ const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8' });
 const hasPhp = (() => { try { execFileSync('php', ['-v'], { stdio: 'ignore' }); return true; } catch { return false; } })();
 
 // r36 retarget (npm 0.6.8). Was: test('C3 npm stays 0.6.6; PHP drop-in is 0.6.7', () => {
-test('C3 npm is 0.6.8; PHP drop-in is 0.6.7', () => {
+// r38 retarget (0.6.9). Was: test('C3 npm is 0.6.8; PHP drop-in is 0.6.7', () => {
+test('C3 npm is 0.6.9; PHP drop-in is 0.6.9', () => {
   // r36 retarget (npm 0.6.8). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.6');
-  assert.equal(JSON.parse(read('package.json')).version, '0.6.8');
+  // r38 retarget (0.6.9). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.8');
+  assert.equal(JSON.parse(read('package.json')).version, '0.6.9');
   // r36 retarget (npm 0.6.8). Was: const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.6'); assert.equal(lock.packages[''].version, '0.6.6');
-  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.8'); assert.equal(lock.packages[''].version, '0.6.8');
+  // r38 retarget (0.6.9). Was: const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.8'); assert.equal(lock.packages[''].version, '0.6.8');
+  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.9'); assert.equal(lock.packages[''].version, '0.6.9');
   // r36 retarget (npm 0.6.8). Was: assert.match(read('src/core.ts'), /export const VERSION = '0\.6\.6';/);
-  assert.match(read('src/core.ts'), /export const VERSION = '0\.6\.8';/);
+  // r38 retarget (0.6.9). Was: assert.match(read('src/core.ts'), /export const VERSION = '0\.6\.8';/);
+  assert.match(read('src/core.ts'), /export const VERSION = '0\.6\.9';/);
   // r36 retarget (npm 0.6.8). Was: assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.6';/);
-  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.8';/);
-  assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.7'\);/);
-  assert.match(read('php/tokenlock/signin.js'), /window\.TokenlockSignIn = \{ version: '0\.6\.7',/);
+  // r38 retarget (0.6.9). Was: assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.8';/);
+  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.9';/);
+  // r38 retarget (0.6.9). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.7'\);/);
+  assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.9'\);/);
+  // r38 retarget (0.6.9). Was: assert.match(read('php/tokenlock/signin.js'), /window\.TokenlockSignIn = \{ version: '0\.6\.7',/);
+  assert.match(read('php/tokenlock/signin.js'), /window\.TokenlockSignIn = \{ version: '0\.6\.9',/);
   for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js']) {
-    assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\.6\.7:/, f);
+    // r38 retarget (0.6.9). Was: assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\.6\.7:/, f);
+    assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\.6\.9:/, f);
   }
   // r36 retarget (npm 0.6.8). Was: assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.6**, PHP drop-in **0.6.7**.'));
-  assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.8**, PHP drop-in **0.6.8**.'));
-  assert.ok(read('php/README.md').includes('## Upgrading to 0.6.7 (current)'));
+  // r38 retarget (0.6.9). Was: assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.8**, PHP drop-in **0.6.8**.'));
+  assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.9**, PHP drop-in **0.6.9**.'));
+  // r38 retarget (0.6.9). Was: assert.ok(read('php/README.md').includes('## Upgrading to 0.6.7 (current)'));
+  assert.ok(read('php/README.md').includes('## Upgrading to 0.6.9 (current)'));
 });
 
 test('C1 and C2 the two new strings; wallets heading unchanged', () => {
@@ -68,8 +79,10 @@ test('U1 copyfix undo pack: every copyfix-modified file turns back into the exac
     assert.notEqual(read(f), b, f + ' changed');
   }
   for (const f of COPYFIX_NEW_FILES) { assert.ok(existsSync(new URL(f, ROOT)), f); assert.ok(!COPYFIX_FILES.includes(f), f); }
-  assert.deepEqual(git('diff', '--name-only', '--diff-filter=M', COPYFIX_BASE).split('\n').filter(Boolean).sort(), [...COPYFIX_FILES].sort());
-  assert.deepEqual(git('diff', '--name-only', '--diff-filter=A', COPYFIX_BASE).split('\n').filter(Boolean).sort(), [...COPYFIX_NEW_FILES].sort());
+  // r38 retarget (0.6.9). Was: assert.deepEqual(git('diff', '--name-only', '--diff-filter=M', COPYFIX_BASE).split('\n').filter(Boolean).sort(), [...COPYFIX_FILES].sort());
+  assert.deepEqual(git('diff', '--name-only', '--diff-filter=M', COPYFIX_BASE, R38_BASE).split('\n').filter(Boolean).sort(), [...COPYFIX_FILES].sort());
+  // r38 retarget (0.6.9). Was: assert.deepEqual(git('diff', '--name-only', '--diff-filter=A', COPYFIX_BASE).split('\n').filter(Boolean).sort(), [...COPYFIX_NEW_FILES].sort());
+  assert.deepEqual(git('diff', '--name-only', '--diff-filter=A', COPYFIX_BASE, R38_BASE).split('\n').filter(Boolean).sort(), [...COPYFIX_NEW_FILES].sort());
   for (const f of R31I_FILES) assert.equal(undoR31i(f), r31iBase(f), 'chain to fb87a7c: ' + f);
 });
 

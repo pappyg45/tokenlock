@@ -512,7 +512,7 @@ section('B6 end to end: Token only on this server (token_self)', function () use
     same(count($L), 5, 'five signin rows in the local log');
     same(array($L[0]['result'], $L[0]['code'], $L[0]['mode'], $L[0]['via'], $L[0]['holder_check'], $L[0]['extra']['balance_servers'] ?? null),
         array('pass', 'ok', 'Token only', 'self-verify', 'held', 'mynode.example:4000'), 'pass row: Token only, self-verify, held, balance server host:port');
-    same(array($L[1]['result'], $L[1]['code'], $L[1]['address'], $L[1]['holder_check']), array('fail', 'no_token', $N['address'], 'not_held'), 'non-holder row: fail no_token with the address (the case from pepeproject)');
+    same(array($L[1]['result'], $L[1]['code'], $L[1]['address'], $L[1]['holder_check']), array('fail', 'no_token', $N['address'], 'not_held'), 'non-holder row: fail no_token with the address (the reported case)');
     same(array($L[2]['code'], $L[2]['holder_check'], $L[2]['extra']['balance_failed'] ?? null), array('balance_unavailable', 'lookup_failed', 'mynode.example:4000=timeout,api.xcp.io=status_500'), 'down row: balance_unavailable and why, by host');
     same($L[3]['code'], 'bad_signature', 'bad signature row');
     same($L[4]['extra']['balance_servers'] ?? null, 'api.xcp.io', 'fallback row names the server that answered');

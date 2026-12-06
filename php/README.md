@@ -12,9 +12,9 @@ You choose the access rule in the [TOKENLOCK dashboard](https://tokenlock.ai/das
 
 This drop-in works on PHP 7.4 or newer (shared hosting and cPanel are fine). It needs no Composer packages. It uses `curl` when it is available, and falls back to `file_get_contents` if it is not. Enterprise or pilot teams can [self-verify](https://tokenlock.ai/docs/self-verify) on their own server instead. [Try access demo](https://tokenlock.ai/). Questions: [hello@tokenlock.ai](mailto:hello@tokenlock.ai).
 
-## Upgrading to 0.6.9 (built, not released)
+## Upgrading to 0.6.9 (current)
 
-PHP drop-in **0.6.9** (npm SDK unchanged at 0.6.6 for now). Upload the `tokenlock/` files listed below, keeping your own
+Current release: **0.6.9** (PHP drop-in 0.6.9; npm SDK 0.6.9). Upload the `tokenlock/` files listed below, keeping your own
 `config.php`. Without a new `token_check` block nothing changes.
 
 - **Token checks on your own server** (optional): `'token_check' => array('source' => 'self', ...)` lets a Token only
@@ -30,7 +30,7 @@ PHP drop-in **0.6.9** (npm SDK unchanged at 0.6.6 for now). Upload the `tokenloc
 Quickest setup, no `config.php` change: put `{"source":"self","assets":["TOKENLOCK"],"servers":["tokenlock","xcp.io"]}`
 in `<parent of the web root>/tokenlock-data/token-check.tokenlock.json` (`chmod 600`; `tokenlock` = the drop-in's folder
 under the web root, `/wallets/tokenlock` = `wallets-tokenlock`). The pass key is made on first sign-in. Details:
-[docs/token-only-self-verify.md](../docs/token-only-self-verify.md).
+[docs/token-check-setup.md](../docs/token-check-setup.md).
 
 ```php
 'token_check' => array(
@@ -53,11 +53,11 @@ Presets: `tokenlock` (TOKENLOCK's holdings lookup, the default), `counterparty` 
 Counterparty Core 11.3.0+), `template` (any JSON URL with `{address}`/`{asset}` and `quantity_path`), `tokenlock`,
 `tokenscan`. Any timeout, error, redirect or unreadable answer counts as no answer; when not enough servers answer,
 sign-in is refused (`balance_unavailable`). Log codes: `no_token`, `not_approved`, `balance_unavailable`. The full guide,
-with every option: `docs/token-only-self-verify.md`.
+with every option: `docs/token-check-setup.md`.
 
-## Upgrading to 0.6.8 (current)
+## Upgrading to 0.6.8
 
-Current release: **0.6.8** (PHP drop-in 0.6.8; npm SDK 0.6.6, unchanged). Upload the whole `tokenlock/` folder, keeping
+Release: **0.6.8** (PHP drop-in 0.6.8; it ships in 0.6.9 with no further change needed). Upload the whole `tokenlock/` folder, keeping
 your own `config.php` (no change to it is needed). The page now loads `signin.js?v=0.6.8`.
 
 - **Local sign-in log** on your server, on by default when a folder above the web root is writable. See

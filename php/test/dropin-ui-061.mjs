@@ -108,7 +108,8 @@ try {
     // r31g retarget (version only). Was: ?v=0\.6\.4 (0.6.4 retarget, was ?v=0\.6\.3; 0.6.3 retarget, was ?v=0\.6\.2)
     // r31i retarget (0.6.6). Was: assert.match(h, /<script src="\/tokenlock\/signin\.js\?v=0\.6\.5" data-tokenlock-signin data-mode="token" data-fallback="\/holders\/" data-site-key="pk_b{43}" data-api="http:\/\/127\.0\.0\.1:\d+"><\/script>/);
     // copyfix (0.6.7). Was: assert.match(h, /...signin.js?v=0.6.6.../);
-    assert.match(h, /<script src="\/tokenlock\/signin\.js\?v=0\.6\.7" data-tokenlock-signin data-mode="token" data-fallback="\/holders\/" data-site-key="pk_b{43}" data-api="http:\/\/127\.0\.0\.1:\d+"><\/script>/);
+    // r38 retarget (0.6.9). Was: assert.match(h, /<script src="\/tokenlock\/signin\.js\?v=0\.6\.7" data-tokenlock-signin data-mode="token" data-fallback="\/holders\/" data-site-key="pk_b{43}" data-api="http:\/\/127\.0\.0\.1:\d+"><\/script>/);
+    assert.match(h, /<script src="\/tokenlock\/signin\.js\?v=0\.6\.9" data-tokenlock-signin data-mode="token" data-fallback="\/holders\/" data-site-key="pk_b{43}" data-api="http:\/\/127\.0\.0\.1:\d+"><\/script>/);
     assert.doesNotMatch(h, /gate\.js/);
     assert.doesNotMatch(h, /tokenlock\.ai\/gate|proveitonchain/);
     assert.doesNotMatch(h, /sk_/);
@@ -120,7 +121,8 @@ try {
     // r31g retarget. Was: const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.4'); (0.6.4 retarget. Was: ?v=0.6.3; 0.6.3 retarget, was ?v=0.6.2)
     // r31i retarget (0.6.6). Was: const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.5');
     // copyfix (0.6.7). Was: const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.6');
-    const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.7');
+    // r38 retarget (0.6.9). Was: const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.7');
+    const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.9');
     assert.equal(r.status, 200);
     const js = await r.text();
     // 0.6.2: the served file must parse (0.6.1 shipped one that did not). node --check on a temp copy, then vm.Script

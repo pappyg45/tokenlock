@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { undoR38 } from './r38-undo.mjs'; // r38 (0.6.9): the release peels first
 
 export const COPYFIX_BASE = '8664824c4cf30abc49b3fe0876de93a379acf3a8';
 export const COPYFIX_BASE_TREE = 'b01bc636e30575a202c04f11e1ce871c2a1c529b';
@@ -30,6 +31,7 @@ function once(s, a, b, label) {
   return s.split(a).join(b);
 }
 export function undoCopyfix(p, text = readFileSync(join(ROOT, p), 'utf8')) {
+  text = undoR38(p, text); // r38 (0.6.9): peel the 0.6.9 release first (identity for files r38 did not change)
   const pairs = PACK.files[p];
   if (!pairs) return text;
   if (sha256(text) === PACK.base_sha256[p]) return text;

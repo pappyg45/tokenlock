@@ -5,8 +5,9 @@
 - npm `@tokenlock/sdk` 0.6.9 and PHP drop-in 0.6.9 (`TOKENLOCK_PHP`, `signin.js?v=0.6.9`). npm 0.6.7 and 0.6.8 were
   never published to npm; their changes (the 0.6.8 sign-in log below, and the PHP-only 0.6.7 copy) ship in 0.6.9.
   Without the new options nothing changes: the default is still the hosted check.
-- Versions 0.6.9: `package.json`, `package-lock.json`, `src/core.ts` `VERSION`, `examples/cloudflare-worker/worker.js`,
-  PHP `TOKENLOCK_PHP`, `signin.js` and the PHP banners.
+- Versions 0.6.9: `package.json`, `package-lock.json`, `src/core.ts` `VERSION`, `SIGNIN_LOG_VERSION`,
+  `examples/cloudflare-worker/worker.js`, PHP `TOKENLOCK_PHP`, `signin.js` (`?v=0.6.9`) and the banners of the changed
+  PHP files.
 
 ### Token checks on your own server (Token only and Approved Wallets + TOKEN)
 
@@ -28,9 +29,12 @@
   self-verify); `secret_key` not required for a `token_check` self site with no `self_verify` block. `signin.js` 0.6.9.
 - npm: `src/self-verify/token-check.ts` (fetch only, also the new entry `@tokenlock/sdk/token-check`),
   `src/self-verify/token-signin.ts` (`tokenSelfVerify` with `onSignin` events in the PHP log field names).
-- npm: `tokenSelfVerify({ ..., onSignin })` events go straight into a sign-in log with
-  `onSignin: log.tokenSelfVerifyHandler()` (or the standalone `signinLogFromTokenEvent(log, event)`), so a Token only
-  self-verify attempt lands in the same `fileLog` / `kvLog` / `webhookLog` sinks as the other self-verify events.
+- npm: `tokenSelfVerify({ ..., signinLog: log })` writes every attempt into a sign-in log from `createSigninLog()`
+  (the same `fileLog` / `kvLog` / `webhookLog` sinks and schema 1 records as the other self-verify events). Pass the
+  request to `challenge(req)` / `verify(body, req)` for the visitor's IP and browser; `onSignin(event, request)` now also
+  gets the request; `toSigninLogEvent(event)` converts an event yourself. Bounded and never changes the answer.
+- Docs: `docs/token-check-setup.md` (every balance server option), and a "Token only sites: log failed sign-ins too"
+  section in `docs/signin-log-setup.md` (the settings file and the automatic pass key).
 
 ### Sign-in log for self-verify (npm; matches the PHP drop-in log)
 

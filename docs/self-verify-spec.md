@@ -123,7 +123,7 @@ Exact quantities (units of 1e-8, divisible and indivisible), `min`, unconfirmed 
 HTTPS only (http only for a local node with `allowHttp`), no redirects, 1 MiB answer cap, per-server timeout, optional
 auth header from an environment variable (never logged), positive-only cache. Errors are `lookup_failed` /
 `lookup_disagreement` to the verifier (deny). Used by Token only and Approved Wallets + TOKEN; see
-`docs/token-only-self-verify.md`.
+`docs/token-check-setup.md`.
 
 ## 5. Policy bundles (Approved Wallets)
 
