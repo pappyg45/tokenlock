@@ -29,13 +29,17 @@ NEXT_PUBLIC_TOKENLOCK_SITE_KEY=pk_…
 TOKENLOCK_SECRET_KEY=sk_…
 ```
 
+## 0.6.8: PHP drop-in local sign-in log
+
+npm `@tokenlock/sdk` stays **0.6.6**. The PHP drop-in is **0.6.8**: it keeps a local sign-in log on your server (on by default when a folder above the web root is writable; TOKENLOCK never sees it; it stores IP addresses), with an owner-only viewer at `tokenlock/log.php`. No access decision changes. See `php/README.md`, "Local sign-in log".
+
 ## 0.6.7: PHP drop-in copy (Approved Wallets + TOKEN heading; Token only footnote)
 
 npm `@tokenlock/sdk` stays **0.6.6**. The PHP drop-in is **0.6.7**: the Approved Wallets + TOKEN sign-in card heading is "Approved Wallets + TOKEN" (was "Approved Wallets only"), and the Token only footnote says "held a Token on Bitcoin" (was lowercase "token"). The signed line `Requires: an approved wallet` is unchanged.
 
 ## 0.6.6: sign-in errors that name the cause; Token only settings fix
 
-Current release: npm `@tokenlock/sdk` **0.6.6**, PHP drop-in **0.6.7**. No access decision changes:
+Current release: npm `@tokenlock/sdk` **0.6.6**, PHP drop-in **0.6.8**. No access decision changes:
 
 - **Self-verify reasons (Node and PHP, the same text):** `not_registered` reads "This wallet is not an Approved Wallet
   for this site." (Node used older wording), and the Approved Wallets sign-in with no policy configured reads "This
@@ -702,7 +706,8 @@ if (!(v.valid && v.allowed)) deny(v.code, v.reason);
   `not_holder`. A Token sign-in with no `holdings` configured answers `lookup_failed`.
 - Passes issued in Approved Wallets carry no Token (`assets_held: []`) and stay bound to the wallet's key id.
 - TOKENLOCK does not log self-verify decisions. If you need an audit trail, keep your own log of the `verifySignIn` and
-  `verifyLocalPass` results.
+  `verifyLocalPass` results. The PHP drop-in (0.6.8 or later) keeps one on your server for you (see `php/README.md`,
+  "Local sign-in log"); TOKENLOCK never sees it, and it stores IP addresses on the site owner's server.
 
 **Policy validity window (0.4.4).** Every policy is checked against the current time wherever it is used (signed bundle,
 `localPolicy`, a custom source, or a policy passed to `evaluate()`): past `expires_at` it answers `policy_expired`, and an
@@ -737,7 +742,7 @@ This is what the hosted TOKENLOCK service records when a check reaches our API (
 | Successful hosted resource check | Yes. Written as `kind: "pass_check"`, `outcome: "authorized"`, `reason: "ok"`, with the resource (`path`, `method`, `environment` when sent), key, owner, wallet, `correlation_id` (the sign-in nonce when the pass has one), and timestamps. These rows count toward the plan's monthly decision cap. |
 | Denied hosted resource check | Yes. Same `pass_check` shape: `outcome: "denied"`, the reason code (`route_not_allowed`, `key_revoked`, …), `reason_text`, resource, key, and `correlation_id` when present. Sign-in denials are a separate `kind: "signin"` row with the same correlation id. |
 | Locally cached SDK or PHP decision | No hosted event. A cache hit never reaches our API, so it cannot appear in the hosted log. In strict mode, registered-key checks reach the hosted API on every protected request. The service attempts to log each decision, and a logging failure does not block access. If you need a log of cache hits, record them on your server. |
-| Self-verify decision | Not written to the hosted log. There is no `onDecision` hook in the SDK or PHP drop-in today. If you need an audit trail, record the `verifySignIn` / `verifyLocalPass` result on your server (that is your responsibility today; a hook is planned, not shipped). |
+| Self-verify decision | Not written to the hosted log. The PHP drop-in 0.6.8 writes a local sign-in log on your server (never sent to TOKENLOCK; it includes IP addresses). The npm SDK has no `onDecision` hook today: record the `verifySignIn` / `verifyLocalPass` result on your server yourself (a hook is planned, not shipped). |
 | Logging failure | Access still proceeds. `recordDecision` catches Redis errors and does not fail the verify or sign-in. The decision webhook (Business and Enterprise, opt-in) is one POST, 3 second timeout, no retries; delivery is best-effort, not at-least-once. A failed webhook leaves the row in the Redis export until retention or the cap drops it. |
 
 Full fields, retention, caps and export: https://tokenlock.ai/docs/enterprise#logging

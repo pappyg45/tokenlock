@@ -1,6 +1,6 @@
 <?php
 /**
- * TOKENLOCK PHP drop-in 0.6.7: sign-in UI for every access mode (Token only, Approved Wallets, Approved Wallets + TOKEN).
+ * TOKENLOCK PHP drop-in 0.6.8: sign-in UI for every access mode (Token only, Approved Wallets, Approved Wallets + TOKEN).
  *
  * The access mode is decided here, on the server, and never from anything the browser sends:
  *   - no 'self_verify' block in config.php, or a signed policy in token mode → Token only (the hosted sign-in, unchanged);
@@ -131,6 +131,18 @@ function tokenlock_ui_mode()
     if ($memo !== null) {
         return $memo;
     }
+    $memo = tokenlock_ui_mode_inner();
+    if ($memo['mode'] === null) {
+        // 0.6.8: the mode could not be established (policy fetch failed, expired, invalid; GMP off; bad config).
+        tokenlock_log_event(array('event' => 'policy_error', 'via' => 'self-verify', 'result' => 'fail', 'code' => is_string($memo['error']) ? $memo['error'] : 'policy_unavailable'));
+    }
+    return $memo;
+}
+
+/** 0.6.8: tokenlock_ui_mode() without the memo and the log line (unchanged logic from 0.6.7). */
+function tokenlock_ui_mode_inner()
+{
+    $memo = null;
     if (tokenlock_ui_self_verify_cfg() === null) {
         return $memo = array('mode' => TOKENLOCK_UI_MODE_TOKEN, 'policy' => null, 'error' => null);
     }
@@ -259,6 +271,7 @@ function tokenlock_ui_check_origin()
 {
     $origin = isset($_SERVER['HTTP_ORIGIN']) ? (string) $_SERVER['HTTP_ORIGIN'] : '';
     if ($origin !== '' && $origin !== tokenlock_self_origin()) {
+        tokenlock_log_event(array('event' => 'bad_origin', 'via' => 'self-verify', 'result' => 'fail', 'code' => 'bad_origin', 'extra' => array('origin' => $origin)));
         tokenlock_send_json(403, array('ok' => false, 'code' => 'bad_origin', 'error' => 'Wrong site.'));
     }
 }
@@ -314,16 +327,21 @@ function tokenlock_ui_handle_challenge()
         $o['assets'] = $assets;
         $o['any_name'] = $any;
     }
+    $logBase = array('event' => 'challenge', 'via' => 'self-verify', 'mode' => $m['mode'], 'policy' => $m['policy'], 'tokens_required' => isset($o['assets']) ? $o['assets'] : array());
     try {
         $c = tokenlock_sv_create_challenge($o);
     } catch (TokenlockSelfVerifyError $e) {
+        tokenlock_log_event($logBase + array('result' => 'fail', 'code' => $e->tlcode));
         // 0.6.6: name the cause (was "Sign-in is not available right now. Try again in a minute." for both).
         tokenlock_send_json($e->status >= 500 ? 503 : 500, array('ok' => false, 'code' => $e->tlcode, 'error' => $e->status >= 500
             ? 'This server could not start a sign-in right now. Try again in a minute.'
             : 'This sign-in page is not configured correctly (' . $e->tlcode . '), so sign-in is refused. If you run this site, check the self_verify block in tokenlock/config.php.'));
     } catch (Throwable $e) {
+        tokenlock_log_event($logBase + array('result' => 'fail', 'code' => 'store_unavailable'));
         tokenlock_send_json(503, array('ok' => false, 'code' => 'unavailable', 'error' => 'This server could not save the sign-in request. Try again in a minute. If it keeps happening and you run this site, check that the tokenlock cache folder is writable.'));
     }
+    tokenlock_log_event($logBase + array('result' => 'pass', 'code' => 'issued', 'nonce' => $c['challenge_id'], 'nonce_expires' => $c['expires_at'],
+        'nonce_issued' => isset($c['issued_at']) ? $c['issued_at'] : null));
     tokenlock_send_json(200, array(
         'ok' => true,
         'challenge_id' => $c['challenge_id'],
@@ -365,9 +383,11 @@ function tokenlock_ui_handle_verify()
     $wantsJson = $isJson || strpos($accept, 'application/json') !== false;
     $in = tokenlock_ui_read_input($isJson);
     if ($in === null) {
+        tokenlock_log_event(array('event' => 'signin', 'via' => 'self-verify', 'result' => 'fail', 'code' => 'bad_request'));
         tokenlock_send_json(400, array('ok' => false, 'code' => 'bad_request', 'error' => 'JSON body required.'));
     }
     if ($in['challenge_id'] === '' || $in['address'] === '' || $in['signature'] === '') {
+        tokenlock_log_event(array('event' => 'signin', 'via' => 'self-verify', 'result' => 'fail', 'code' => 'bad_request', 'address' => $in['address']));
         tokenlock_send_json(400, array('ok' => false, 'code' => 'bad_request', 'error' => 'Sign the message first: the address and signature are missing.'));
     }
     $m = tokenlock_ui_mode();
@@ -376,7 +396,17 @@ function tokenlock_ui_handle_verify()
     }
     $cfg = tokenlock_config();
     $sv = tokenlock_ui_self_verify_cfg();
-    $vcfg = array('store' => tokenlock_ui_store(), 'pass_secret' => $sv['pass_secret'], 'policy' => tokenlock_ui_policy_source());
+    // 0.6.8: the store's take() is wrapped only to read the challenge record for the log (issued/expires, Tokens). The
+    // record and the return value are passed through untouched, so single use and every check are unchanged.
+    $store = tokenlock_ui_store();
+    $taken = null;
+    $innerTake = $store['take'];
+    $store['take'] = function ($cid) use ($innerTake, &$taken) {
+        $r = call_user_func($innerTake, $cid);
+        $taken = $r;
+        return $r;
+    };
+    $vcfg = array('store' => $store, 'pass_secret' => $sv['pass_secret'], 'policy' => tokenlock_ui_policy_source());
     if ($m['mode'] === TOKENLOCK_UI_MODE_WALLETS_TOKEN) {
         $vcfg['holdings'] = tokenlock_ui_holdings();
     }
@@ -387,8 +417,10 @@ function tokenlock_ui_handle_verify()
     try {
         $r = tokenlock_sv_verify_sign_in($input, $vcfg);
     } catch (Throwable $e) {
+        tokenlock_ui_log_signin($m, $in, null, $taken, 'unavailable');
         tokenlock_send_json(503, array('ok' => false, 'code' => 'unavailable', 'error' => 'Could not check the signature right now. Try again.'));
     }
+    tokenlock_ui_log_signin($m, $in, $r, $taken, null);
     if (!is_array($r) || empty($r['valid']) || empty($r['pass']) || !is_string($r['pass'])) {
         $out = array(
             'ok' => false,
@@ -463,6 +495,7 @@ function tokenlock_ui_require()
                 'site' => tokenlock_self_origin(),
             ));
         } catch (Throwable $e) {
+            tokenlock_log_event(array('event' => 'pass_check', 'via' => 'self-verify', 'mode' => $m['mode'], 'result' => 'fail', 'code' => 'unavailable', 'pass' => $pass));
             tokenlock_ui_unavailable($api);
         }
         if (is_array($v) && !empty($v['valid']) && !empty($v['allowed']) && isset($v['code']) && $v['code'] === 'ok') {
@@ -475,6 +508,10 @@ function tokenlock_ui_require()
             );
         }
         $code = is_array($v) && isset($v['code']) ? $v['code'] : 'bad_pass';
+        // 0.6.8: a presented pass that was refused here (expired, forged, no longer listed, not allowed on this page).
+        tokenlock_log_event(array('event' => 'pass_rejected', 'via' => 'self-verify', 'mode' => $m['mode'], 'policy' => $m['policy'], 'result' => 'fail',
+            'code' => is_string($code) ? $code : 'bad_pass', 'pass' => $pass,
+            'address' => (is_array($v) && (!empty($v['valid']) || !empty($v['identity_valid'])) && isset($v['address'])) ? $v['address'] : null));
         if (in_array($code, array('policy_unavailable', 'policy_expired', 'policy_invalid'), true)) {
             tokenlock_ui_unavailable($api); // the pass may be fine; keep the cookie and refuse until the policy is back
         }
@@ -580,4 +617,45 @@ function tokenlock_ui_render_signin($o)
 function tokenlock_ui_h($s)
 {
     return tokenlock_h($s);
+}
+
+/**
+ * 0.6.8: one 'signin' line for a local (self-verify) sign-in. Reads copies of the inputs only; never changes $r or the
+ * response. $forced: a code to log instead of $r (the verifier threw).
+ */
+function tokenlock_ui_log_signin($m, $in, $r, $taken, $forced)
+{
+    try {
+        $pass = is_array($r) && !empty($r['valid']) && !empty($r['pass']) && is_string($r['pass']);
+        $code = $forced !== null ? $forced : ($pass ? 'ok' : ((is_array($r) && isset($r['code']) && is_string($r['code'])) ? $r['code'] : 'denied'));
+        $req = is_array($taken) && isset($taken['assets']) && is_array($taken['assets']) ? $taken['assets'] : array();
+        $held = is_array($r) && isset($r['assets_held']) && is_array($r['assets_held']) ? $r['assets_held'] : null;
+        if ($m['mode'] === TOKENLOCK_UI_MODE_WALLETS) {
+            $hc = 'not_checked';
+        } elseif (in_array($code, array('lookup_failed', 'lookup_disagreement'), true)) {
+            $hc = 'lookup_failed';
+        } elseif ($code === 'not_holder') {
+            $hc = 'not_held';
+        } elseif ($held) {
+            $hc = 'held';
+        } else {
+            $hc = 'not_checked'; // refused before holdings were read (signature, expiry, replay...)
+        }
+        tokenlock_log_event(array(
+            'event' => 'signin', 'via' => 'self-verify', 'mode' => $m['mode'], 'policy' => $m['policy'],
+            'result' => $pass ? 'pass' : 'fail', 'code' => $code,
+            'address' => (is_array($r) && isset($r['address']) && is_string($r['address'])) ? $r['address'] : $in['address'],
+            'signature' => $in['signature'],
+            'tokens_required' => $req, 'tokens_held' => $held, 'holder_check' => $hc,
+            'nonce' => $in['challenge_id'],
+            'nonce_issued' => is_array($taken) && isset($taken['issued_at']) ? $taken['issued_at'] : null,
+            'nonce_expires' => is_array($taken) && isset($taken['expires_at']) ? $taken['expires_at'] : null,
+            'pass' => $pass ? $r['pass'] : null,
+            'pass_expires' => $pass && isset($r['expires_at']) ? $r['expires_at'] : null,
+            'extra' => array('key_id' => (is_array($r) && isset($r['key_id']) && is_string($r['key_id'])) ? $r['key_id'] : null,
+                'signature_format' => (is_array($r) && isset($r['signature_format']) && is_string($r['signature_format'])) ? $r['signature_format'] : null),
+        ));
+    } catch (Throwable $e) {
+        // the log never changes the answer
+    }
 }

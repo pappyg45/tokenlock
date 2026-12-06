@@ -182,6 +182,8 @@ function tokenlock_early_off()
 
 function tokenlock_early_deny($status, $code, $reason, $api)
 {
+    // 0.6.8: early blocks (deny_ips, bad paths, configuration errors) go to the local sign-in log, best effort.
+    tokenlock_log_event(array('event' => 'early_deny', 'result' => 'fail', 'code' => is_string($code) ? $code : 'denied', 'extra' => array('status' => (int) $status)));
     if (!headers_sent()) {
         header('Cache-Control: no-store');
         header('X-Tokenlock-Early: ' . $code);

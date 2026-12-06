@@ -12,9 +12,89 @@ You choose the access rule in the [TOKENLOCK dashboard](https://tokenlock.ai/das
 
 This drop-in works on PHP 7.4 or newer (shared hosting and cPanel are fine). It needs no Composer packages. It uses `curl` when it is available, and falls back to `file_get_contents` if it is not. Enterprise or pilot teams can [self-verify](https://tokenlock.ai/docs/self-verify) on their own server instead. [Try access demo](https://tokenlock.ai/). Questions: [hello@tokenlock.ai](mailto:hello@tokenlock.ai).
 
-## Upgrading to 0.6.7 (current)
+## Upgrading to 0.6.8 (current)
 
-Current release: **0.6.7** (PHP drop-in 0.6.7; npm SDK 0.6.6, unchanged). Upload the whole `tokenlock/` folder, keeping your own `config.php`. The page now loads `signin.js?v=0.6.7`.
+Current release: **0.6.8** (PHP drop-in 0.6.8; npm SDK 0.6.6, unchanged). Upload the whole `tokenlock/` folder, keeping
+your own `config.php` (no change to it is needed). The page now loads `signin.js?v=0.6.8`.
+
+- **Local sign-in log** on your server, on by default when a folder above the web root is writable. See
+  [Local sign-in log](#local-sign-in-log-068). New files: `signin-log.php`, `log-viewer.php` (both blocked by
+  `.htaccess`) and the owner-only viewer `log.php`. `.htaccess` lists the two new library files.
+- No access decision changes.
+
+## Local sign-in log (0.6.8)
+
+The drop-in keeps a log of sign-in activity **on your own server**. TOKENLOCK never receives it. It is on by default
+and needs no setting when your host has a folder above the web root that PHP can write to.
+
+**Where it goes.** `<parent of DOCUMENT_ROOT>/tokenlock-data/signin-log/signins-YYYY-MM.jsonl` (for example
+`/home/you/tokenlock-data/signin-log/` when the site is `/home/you/public_html`). The folder is created `0700` and the
+files `0600`. If the resolved folder is inside the web root (DOCUMENT_ROOT), or is not writable, nothing is logged and one
+notice goes to the server error log. Logging never changes a sign-in answer: it is best effort, every failure is caught,
+and the gate still fails closed exactly as before.
+
+**What a line holds (schema 1).** One JSON object a line, UTC times to the second:
+`schema`, `t`, `event`, `result` (`pass`/`fail`), `code` (the drop-in's own reason codes, such as `ok`,
+`not_registered`, `not_holder`, `bad_signature`, `expired`, `unknown_challenge` for a reused or unknown challenge,
+`lookup_failed`), `mode` (Approved Wallets, Approved Wallets + TOKEN, Token only), `via` (`self-verify`, `hosted`,
+`local`), `address` (full), `address_type` (`p2wpkh`, `p2tr`, `p2pkh`, `p2sh`), `sig_type` (`bip322`, `legacy`),
+`site`, `method`, `path` (no query string), `rid` (request id), `ip` (the client IP), `ip_hash` (16 hex of an
+HMAC-SHA256 with a key kept in the log folder, `.ip-key`; it is not the same value as the hosted dashboard's hash),
+`ip_source`, `forwarded` (any X-Forwarded-For / CF-Connecting-IP text, kept apart and never trusted unless the request
+came from a trusted proxy), `ua` (up to 512 characters), `lang`, `referer`, `policy` (`v`, `seq`, `state_version` of the
+signed list that decided), `tokens_required`, `tokens_held`, `holder_check`, `nonce`, `nonce_issued`, `nonce_expires`,
+`sign_ms` (time from challenge to signature), `pass_id` (16 hex of the pass's SHA-256, on a pass; never the pass
+itself), `pass_expires`, `extra`, and `prev`.
+
+**Events.** `signin` (every verify.php request, and the pass this server receives after a hosted sign-in), `challenge`,
+`signout`, `pass_rejected` (a presented pass that was expired, forged, no longer listed or not allowed on that page),
+`pass_check` (a pass check that could not run), `policy_error` (the signed list could not be loaded or used),
+`bad_origin`, `early_deny` (early.php blocks, such as `deny_ips`), `viewer_open`, `viewer_csv`, `viewer_denied` and
+`log_full`. The drop-in has no rate limiter of its own, so there is no lockout event.
+
+**Hosted sign-ins (Token only).** The wallet signs with tokenlock.ai directly, so a failed hosted signature never reaches
+your server; those are in the dashboard's attempt log. The pass your server receives afterwards is logged
+(`via: hosted`). Turn that off with `'hosted' => false`.
+
+**Tamper evidence.** Each line's `prev` is the SHA-256 of the line before it in the same file (the first line's `prev`
+is the SHA-256 of `tokenlock-signin-log:1:<file name>`). An edited or removed line breaks the chain from that point;
+lines cut off the end of a file are not detectable from the file alone, so copy the files elsewhere if you need that.
+
+**Retention and size.** Whole monthly files are removed once every day in them is older than `retention_days` (default
+90). Each monthly file stops at `max_bytes` (default 20 MiB) with one `log_full` line.
+
+**Viewer.** `tokenlock/log.php` shows the newest entries (up to 500; the CSV has all of them), a pass/fail filter, the
+chain status of each file and a CSV download. It is closed (503) until at least one admin wallet is set, either one
+address a line in `admins.txt` in the log folder, or `'admins'` below. Then it needs this drop-in's own sign-in, and
+the signed-in wallet must be on the admin list (403 otherwise). GET only, `no-store`, `noindex`, all output escaped,
+and CSV cells that start with `=`, `+`, `-`, `@`, a tab or a carriage return get a leading apostrophe.
+
+**Settings (all optional, in config.php).**
+
+```php
+'signin_log' => false,                      // off
+'signin_log' => '/home/you/tokenlock-data/signin-log',   // another folder outside the web root
+'signin_log' => array(
+    'dir' => '/home/you/tokenlock-data/signin-log',
+    'ip' => 'raw',               // 'raw' (IP + hash, default) or 'hash' (hash only, no IP or forwarded text)
+    'retention_days' => 90,      // 1-3650
+    'max_bytes' => 20971520,     // per monthly file
+    'trusted_proxies' => array(),// defaults to early's trusted_proxies
+    'hosted' => true,            // log the pass received after a hosted sign-in
+    'admins' => array('bc1q…'),  // replaces admins.txt
+),
+```
+
+Or `TOKENLOCK_SIGNIN_LOG=off` (or a folder path) in the environment. A wrong value turns logging off with a notice in
+the error log; it is never a configuration error, so it cannot stop sign-in.
+
+**Privacy.** This log stores wallet addresses, IP addresses, browser strings and the pages people visited, on your
+server. You are responsible for it: tell your visitors in your own privacy notice, keep it only as long as you need, and
+use `'ip' => 'hash'` if you do not want to keep IP addresses.
+
+## Upgrading to 0.6.7
+
+Release: **0.6.7** (PHP drop-in 0.6.7; npm SDK 0.6.6, unchanged). Upload the whole `tokenlock/` folder, keeping your own `config.php`. The page now loads `signin.js?v=0.6.7`.
 
 - Approved Wallets + TOKEN sign-in card heading: "Approved Wallets + TOKEN" (was "Approved Wallets only").
 - Token only footnote: "held a Token on Bitcoin" (was lowercase "token").
@@ -568,8 +648,9 @@ $v = tokenlock_sv_verify_local_pass($_COOKIE['tl_pass'] ?? '', array('pass_secre
   no `'policy'` answers `policy_required`; under a list that requires a Token it answers `not_holder`. A Token sign-in
   with no `'holdings'` answers `lookup_failed`. A policy over 2 MiB, or a fetched answer over 2 MiB + 64 KiB, is
   `policy_invalid`.
-- TOKENLOCK does not log self-verify decisions. If you need an audit trail, keep your own log of the sign-in and
-  pass-check results.
+- TOKENLOCK does not log self-verify decisions. Since 0.6.8 the PHP drop-in keeps a local sign-in log on your server,
+  which TOKENLOCK never sees (see [Local sign-in log](#local-sign-in-log-068)); with the library functions alone, keep
+  your own log of the sign-in and pass-check results.
 
 Tests: `php test/self-verify-approved-wallets-060.php` (needs GMP).
 

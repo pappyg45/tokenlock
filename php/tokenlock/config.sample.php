@@ -67,6 +67,22 @@ return array(
     // 'strict' => false. Setting any of them, an unknown option (typo) or a wrong type is a configuration error:
     // protected pages answer 500 and the reason is written to the server error log.
 
+    // 0.6.8 local sign-in log, on YOUR server (TOKENLOCK never sees it). On by default with no setting: it writes to
+    // <parent of DOCUMENT_ROOT>/tokenlock-data/signin-log when that folder is outside the web root and writable, else it
+    // logs nothing (one notice in the error log). It stores wallet addresses and IP addresses; say so in your privacy
+    // notice. The viewer tokenlock/log.php stays closed until an admin wallet is set (here, or one address a line in
+    // admins.txt in the log folder). A wrong value only turns logging off; it never stops sign-in.
+    // 'signin_log' => false,                         // off
+    // 'signin_log' => array(
+    //     'dir' => '/home/you/tokenlock-data/signin-log', // outside the web root
+    //     'ip' => 'raw',                // 'raw' (IP + keyed hash) or 'hash' (hash only)
+    //     'retention_days' => 90,       // 1-3650
+    //     'max_bytes' => 20971520,      // per monthly file
+    //     'trusted_proxies' => array(), // read X-Forwarded-For / CF-Connecting-IP only from these
+    //     'hosted' => true,             // also log the pass received after a hosted (Token only) sign-in
+    //     'admins' => array('bc1q…'),   // wallets that may open tokenlock/log.php
+    // ),
+
     // 0.3.0 early block (early.php via auto_prepend_file or the first line of index.php). Nothing runs until
     // 'protect' or 'deny_ips' is set. Kill switch: create tokenlock/early.off or set TOKENLOCK_EARLY=off.
     // 'early' => array(

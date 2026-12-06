@@ -12,8 +12,10 @@ wallets (SDK and PHP drop-in 0.6.0 or later) no Token is checked and no holdings
 signature and the signed list of Approved Wallets from our API (Enterprise or a pilot), and every other check still runs.
 
 A pass proves a wallet signed a claim at sign-in time and, except in Approved Wallets, that it held a Token then. It does
-not prove legal ownership of anything. TOKENLOCK does not log self-verify decisions; if you need an audit trail, keep your
-own log of the sign-in and pass-check results.
+not prove legal ownership of anything. TOKENLOCK does not log self-verify decisions. The PHP drop-in (0.6.8 or later) keeps a local sign-in log on YOUR
+server, which TOKENLOCK never sees; it stores wallet addresses and IP addresses there (or only a keyed hash of the IP with
+`'ip' => 'hash'`), and the site owner is responsible for it. With the SDK functions alone, keep your own log of the
+sign-in and pass-check results.
 
 ## 1. Modes and what you still trust
 

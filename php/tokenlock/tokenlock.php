@@ -19,7 +19,8 @@
 if (defined('TOKENLOCK_PHP')) {
     return;
 }
-define('TOKENLOCK_PHP', '0.6.7');
+define('TOKENLOCK_PHP', '0.6.8');
+require_once dirname(__FILE__) . '/signin-log.php'; // 0.6.8: local sign-in log (best effort, never changes a decision)
 
 class TokenlockException extends Exception
 {
@@ -96,6 +97,10 @@ function tokenlock_defaults()
         // the hosted sign-in, exactly as before. Keys: site_id, public_keys, pass_secret, and optional holdings, assets,
         // pass_ttl_seconds, refresh_seconds, ttl_seconds (see config.sample.php and signin-ui.php).
         'self_verify' => array(),
+        // 0.6.8: local sign-in log on this server (signin-log.php). null = default folder <parent of DOCUMENT_ROOT>/tokenlock-data/
+        // signin-log when it is outside the web root and writable; false = off; a folder path; or an array of options.
+        // Never a configuration error: a bad value only turns logging off (with an error_log notice).
+        'signin_log' => null,
     );
 }
 
@@ -1403,6 +1408,7 @@ function tokenlock_require()
         if (!$unavailable) {
             throw $e;
         }
+        tokenlock_log_event(array('event' => 'pass_check', 'via' => 'hosted', 'result' => 'fail', 'code' => 'unavailable', 'pass' => $pass));
         // 0.4.2: fail_open was removed; an unreachable API or an unreadable answer always denies.
         if ($api) {
             if (!headers_sent()) {
@@ -1417,6 +1423,11 @@ function tokenlock_require()
         return $info;
     }
     $code = is_array($info) ? (!empty($info['code']) ? $info['code'] : 'bad_pass') : 'signin_required';
+    if ($pass) {
+        // 0.6.8: a pass that was presented and refused (expired, revoked, not allowed here). No pass = nothing logged.
+        tokenlock_log_event(array('event' => 'pass_rejected', 'via' => 'hosted', 'result' => 'fail', 'code' => is_string($code) ? $code : 'bad_pass', 'pass' => $pass,
+            'address' => (is_array($info) && !empty($info['identity_valid']) && isset($info['address'])) ? $info['address'] : null));
+    }
     $reason = (is_array($info) && !empty($info['reason'])) ? $info['reason'] : ($info ? 'Not allowed.' : 'Sign in first.');
     if ($api) {
         $status = in_array($code, tokenlock_denied_codes(), true) ? 403 : 401;
@@ -1493,6 +1504,7 @@ function tokenlock_handle_session()
     try {
         $info = tokenlock_verify_pass($pass, array('identity_only' => true));
     } catch (TokenlockException $e) {
+        tokenlock_log_event(array('event' => 'signin', 'via' => 'hosted', 'result' => 'fail', 'code' => $e->error_code === 'bad_config' ? 'bad_config' : 'unavailable', 'pass' => $pass));
         if ($e->error_code === 'bad_config') {
             error_log('[TOKENLOCK] configuration error, sign-in refused: ' . $e->getMessage());
         }
@@ -1502,6 +1514,14 @@ function tokenlock_handle_session()
             'error' => 'Could not check the pass right now. Try again.',
         ));
     }
+    // 0.6.8: what this server sees of a hosted sign-in (the pass handed over after tokenlock.ai checked the signature).
+    // Failed hosted signatures never reach this server; they are in the TOKENLOCK dashboard's attempt log.
+    tokenlock_log_event(array('event' => 'signin', 'via' => 'hosted', 'result' => !empty($info['valid']) ? 'pass' : 'fail',
+        'code' => !empty($info['valid']) ? 'ok' : (isset($info['code']) && is_string($info['code']) ? $info['code'] : 'bad_pass'),
+        'address' => !empty($info['valid']) && isset($info['address']) ? $info['address'] : null, 'pass' => $pass,
+        'tokens_held' => isset($info['assets_held']) ? tokenlock_log_assets($info['assets_held']) : null,
+        'holder_check' => !empty($info['valid']) && !empty($info['assets_held']) ? 'held' : null,
+        'pass_expires' => isset($info['expires_at']) && is_string($info['expires_at']) ? $info['expires_at'] : null));
     if (empty($info['valid'])) {
         tokenlock_send_json(401, array(
             'ok' => false,
@@ -1545,6 +1565,8 @@ function tokenlock_handle_signout()
 {
     $cfg = tokenlock_config();
     $to = tokenlock_safe_next($cfg['after_sign_out'], '/');
+    $had = tokenlock_read_pass();
+    tokenlock_log_event(array('event' => 'signout', 'result' => null, 'code' => $had ? 'cleared' : 'no_pass', 'pass' => $had));
     if (!headers_sent()) {
         tokenlock_send_cookie(tokenlock_clear_cookie());
         header('Cache-Control: no-store');

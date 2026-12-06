@@ -1,5 +1,25 @@
 # Changelog
 
+## PHP drop-in 0.6.8 (local sign-in log on your server)
+
+- PHP drop-in only; npm `@tokenlock/sdk` stays 0.6.6 and is not republished.
+- **Local sign-in log** (`tokenlock/signin-log.php`): one JSON line per event (schema 1) in
+  `<parent of DOCUMENT_ROOT>/tokenlock-data/signin-log/signins-YYYY-MM.jsonl`, on by default with no setting; refused
+  (one error_log notice) inside the web root or when not writable. Folder 0700, files 0600, flock appends, SHA-256 chain
+  (`prev`) per file, 90-day retention (`retention_days`), per-file cap (`max_bytes`). Records the client IP and a local
+  keyed hash (`'ip' => 'hash'` keeps the hash only); forwarding headers are trusted only from `trusted_proxies`.
+- Events: `signin` (verify.php; the pass received after a hosted sign-in), `challenge`, `signout`, `pass_rejected`,
+  `pass_check`, `policy_error`, `bad_origin`, `early_deny`, viewer events, `log_full`.
+- **Viewer** `tokenlock/log.php` (+ `log-viewer.php`): admin wallets only (`admins.txt` in the log folder or
+  `'signin_log' => array('admins' => …)`), closed until one is set; GET only, no-store, noindex, escaped output, CSV with
+  formula cells neutralised.
+- New config key `signin_log` (optional). A bad value only turns logging off; it is never a configuration error.
+- Logging is best effort and never changes an answer or a decision (warnings are swallowed while it runs).
+- `.htaccess` blocks `signin-log.php` and `log-viewer.php`. Versions 0.6.8: `TOKENLOCK_PHP`, `signin.js` (`?v=0.6.8`),
+  PHP banners.
+- Test: `php php/test/signin-log-068.php`. Older tests that pin 0.6.7 (`sdk-copyfix-067.php` C3, `dropin-ui-061.php` U2)
+  need their version pin moved to 0.6.8.
+
 ## PHP drop-in 0.6.7 (copy: Approved Wallets + TOKEN heading; Token only footnote)
 
 - PHP drop-in only. No JavaScript or TypeScript under `src/` changed, so npm `@tokenlock/sdk` stays 0.6.6 and is not
