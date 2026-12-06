@@ -1,5 +1,5 @@
 import { readPass, safeNext, type PassInfo } from './core.js';
-import { exchangePass, signOutCookie, createGuard, type GuardOptions } from './session.js';
+import { exchangePass, signOutCookie, createGuard, logSignOut, logGuardRefusal, type GuardOptions } from './session.js';
 
 export * from './core.js';
 
@@ -58,20 +58,23 @@ export function tokenlock(opts: TokenlockExpressOptions) {
 
       if (path === sessionPath && req.method === 'POST') {
         const body = await readBody(req);
-        const r = await exchangePass(guard.client, opts, { pass: body?.pass, requestUrl: url, originHeader: req.headers.origin });
+        const r = await exchangePass(guard.client, opts, { pass: body?.pass, requestUrl: url, originHeader: req.headers.origin, request: req });
         if (r.cookie) addCookie(res, r.cookie);
         return send(res, r.status, r.body);
       }
       if (path === signOutPath && (req.method === 'POST' || req.method === 'GET')) {
+        await logSignOut(opts, readPass(req as any, guard.cookieName), req);
         addCookie(res, signOutCookie(opts, url));
         return redirect(res, 303, safeNext(opts.afterSignOut, '/'));
       }
-      const d = await guard.decide({ rawPath: path, search, method: req.method, accept: req.headers.accept, pass: readPass(req as any, guard.cookieName), url });
+      const pass = readPass(req as any, guard.cookieName);
+      const d = await guard.decide({ rawPath: path, search, method: req.method, accept: req.headers.accept, pass, url });
       if (d.action === 'skip') return next();
       if (d.action === 'allow') {
         req.tokenlock = d.info;
         return next();
       }
+      await logGuardRefusal(opts, d, pass, req);
       if (d.clearCookie) addCookie(res, signOutCookie(opts, url));
       if (d.action === 'json') { for (const [k, v] of Object.entries(d.headers || {})) res.setHeader(k, v); return send(res, d.status, d.body); }
       return redirect(res, 302, d.location.pathname + d.location.search);

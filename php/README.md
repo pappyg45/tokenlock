@@ -25,7 +25,8 @@ your own `config.php` (no change to it is needed). The page now loads `signin.js
 ## Local sign-in log (0.6.8)
 
 The drop-in keeps a log of sign-in activity **on your own server**. TOKENLOCK never receives it. It is on by default
-and needs no setting when your host has a folder above the web root that PHP can write to.
+and needs no setting when your host has a folder above the web root that PHP can write to. Step-by-step setup for site
+owners (PHP and npm): [docs/signin-log-setup.md](../docs/signin-log-setup.md).
 
 **Where it goes.** `<parent of DOCUMENT_ROOT>/tokenlock-data/signin-log/signins-YYYY-MM.jsonl` (for example
 `/home/you/tokenlock-data/signin-log/` when the site is `/home/you/public_html`). The folder is created `0700` and the

@@ -57,7 +57,8 @@ test('C3 sources: Node and PHP pick the first line the same way; PHP copy (not_r
   // copyfix (0.6.7). Was: TOKENLOCK_PHP 0.6.6
   assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.7'\);/);
   // r31i retarget (npm 0.6.6). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.5'); // 0.6.5 retarget (npm). Was: '0.6.4'
-  assert.equal(JSON.parse(read('package.json')).version, '0.6.6');
+  // r36 retarget (npm 0.6.8). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.6');
+  assert.equal(JSON.parse(read('package.json')).version, '0.6.8');
 });
 
 test('C4 undo pack: every modified file turns back into the exact published-main d38d99c bytes (was: 0.6.3 8b771757); new files listed apart', () => {

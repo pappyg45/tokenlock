@@ -1,4 +1,5 @@
 import { TokenlockClient, passCookie, clearPassCookie, wantsSecure, safeNext, DEFAULT_COOKIE, type ClientOptions, type PassInfo } from './core.js';
+import { emitSignin, isSigninLog, type SigninLogLike } from './signin-log/emit.js';
 
 export interface SessionOptions extends ClientOptions {
   /** Cookie name. Default tokenlock_pass */
@@ -9,10 +10,36 @@ export interface SessionOptions extends ClientOptions {
   maxAgeSeconds?: number;
   /** Where sign-out sends people. Default '/' */
   afterSignOut?: string;
+  /**
+   * 0.6.8: a sign-in log (createSigninLog() from '@tokenlock/sdk/signin-log', or your own function). Logs the pass
+   * exchange after a hosted sign-in (`signin`, via 'hosted'), sign-out and refused passes on protected paths. Optional;
+   * logging never changes an answer and is bounded in time.
+   */
+  signinLog?: SigninLogLike;
 }
 
 /** Shared pass → cookie exchange. Returns status, JSON body and Set-Cookie. */
-export async function exchangePass(client: TokenlockClient, o: SessionOptions, input: { pass: unknown; requestUrl: string; originHeader?: string | null }) {
+export async function exchangePass(client: TokenlockClient, o: SessionOptions, input: { pass: unknown; requestUrl: string; originHeader?: string | null; request?: unknown }) {
+  const r = await exchangePassCore(client, o, input);
+  if (o && o.signinLog !== undefined) {
+    const pass = typeof input.pass === 'string' && input.pass ? input.pass : undefined;
+    const b: any = r.body;
+    if (b.code === 'bad_origin') await emitSignin(o.signinLog, { event: 'bad_origin', via: 'hosted', result: 'fail', code: 'bad_origin' }, input.request);
+    else await emitSignin(o.signinLog, { event: 'signin', via: 'hosted', mode: 'token', result: b.ok ? 'pass' : 'fail', code: b.ok ? 'ok' : b.code, address: b.address, pass, tokens_held: b.assets_held, pass_expires: b.ok ? b.expires_at : undefined, holder_check: b.ok ? 'held' : undefined }, input.request);
+  }
+  return r;
+}
+/** 0.6.8: log a sign-out (the pass id only, never the pass). */
+export async function logSignOut(o: SessionOptions, pass: string | null | undefined, request?: unknown) {
+  if (o && o.signinLog !== undefined) await emitSignin(o.signinLog, { event: 'signout', via: 'hosted', result: null, code: pass ? 'cleared' : 'no_pass', pass: pass || undefined }, request);
+}
+/** 0.6.8: log a pass refused by the guard on a protected path (the decision itself is unchanged). */
+export async function logGuardRefusal(o: SessionOptions, d: GuardDecision, pass: string | null | undefined, request?: unknown) {
+  if (!o || o.signinLog === undefined || !pass || (d.action !== 'json' && d.action !== 'redirect')) return;
+  const code = d.action === 'json' && typeof (d.body as any)?.code === 'string' ? (d.body as any).code : 'signin_required';
+  await emitSignin(o.signinLog, { event: 'pass_rejected', via: 'hosted', result: 'fail', code, pass }, request);
+}
+async function exchangePassCore(client: TokenlockClient, o: SessionOptions, input: { pass: unknown; requestUrl: string; originHeader?: string | null }) {
   // Only accept the exchange from your own pages (stops other sites from planting a pass).
   const self = new URL(input.requestUrl).origin;
   if (input.originHeader && input.originHeader !== self) return { status: 403, body: { ok: false, code: 'bad_origin', error: 'Wrong site.' } };
@@ -73,7 +100,7 @@ export type GuardDecision =
  * PHP drop-in), so every adapter answers the same request the same way.
  */
 const GUARD_KEYS = ['protect', 'signInPage', 'publicPaths', 'environment', 'tokenOnly', 'caseSensitive', 'apiPaths', 'cookieName', 'cookiePath', 'maxAgeSeconds', 'afterSignOut',
-  'secretKey', 'siteKey', 'apiBase', 'fetch', 'timeoutMs', 'strict', 'cache'];
+  'secretKey', 'siteKey', 'apiBase', 'fetch', 'timeoutMs', 'strict', 'cache', 'signinLog']; // 0.6.8: signinLog
 // 0.4.3: a string pattern must be a path ('/api/:path*', '/members', or '*'); 'api/*' matched nothing and silently left paths unprotected.
 // 0.6.3: a RegExp with the g or y flag keeps lastIndex between tests and is refused below (statefulFlag).
 const statefulFlag = (m: unknown) => (m instanceof RegExp ? (m.flags.includes('g') ? 'g' : m.flags.includes('y') ? 'y' : null) : null);
@@ -112,6 +139,8 @@ export function validateGuardOptions(opts: Record<string, any>, adapter: string,
   for (const k of ['environment', 'cookieName', 'cookiePath', 'afterSignOut', ...extraKeys.filter((x) => x !== 'maxAgeSeconds')]) if (opts[k] !== undefined && typeof opts[k] !== 'string') throw badConfig(`${adapter}: ${k} must be a string.`);
   if (opts.environment !== undefined && !ENVIRONMENT_RE.test(opts.environment)) throw badConfig(`${adapter}: environment must be 1–30 letters, digits, '_', '.' or '-' (no spaces, not empty).`);
   if (opts.maxAgeSeconds !== undefined && !(typeof opts.maxAgeSeconds === 'number' && Number.isFinite(opts.maxAgeSeconds) && opts.maxAgeSeconds >= 0)) throw badConfig(`${adapter}: maxAgeSeconds must be a number of seconds.`);
+  // 0.6.8: a signinLog that is not a logger is ignored with one warning (logging must never stop the site from starting).
+  if (opts.signinLog !== undefined && !isSigninLog(opts.signinLog)) { try { console.warn(`[TOKENLOCK] ${adapter}: signinLog is not a sign-in log (createSigninLog() or a function); nothing is logged.`); } catch { /* no console */ } }
   const sk = opts.secretKey ?? (typeof process !== 'undefined' && process.env ? process.env.TOKENLOCK_SECRET_KEY : undefined);
   if (typeof sk !== 'string' || !SECRET_KEY_RE.test(sk)) throw badConfig(`${adapter}: a secret key is required (sk_… from your dashboard): set TOKENLOCK_SECRET_KEY or pass { secretKey }.`);
 }
