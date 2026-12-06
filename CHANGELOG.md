@@ -34,7 +34,9 @@
   request to `challenge(req)` / `verify(body, req)` for the visitor's IP and browser; `onSignin(event, request)` now also
   gets the request; `toSigninLogEvent(event)` converts an event yourself. Bounded and never changes the answer.
 - Docs: `docs/token-check-setup.md` (every balance server option), and a "Token only sites: log failed sign-ins too"
-  section in `docs/signin-log-setup.md` (the settings file and the automatic pass key).
+  section in `docs/signin-log-setup.md` (the settings file and the automatic pass key). README and `php/README.md` lead
+  with a "Do your own check" section: every access mode can run the sign-in and the Token check on your own server;
+  the hosted check stays available.
 
 ### Sign-in log for self-verify (npm; matches the PHP drop-in log)
 

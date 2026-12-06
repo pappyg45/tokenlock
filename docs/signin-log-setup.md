@@ -32,8 +32,8 @@ server's error log (with no wallet addresses or IPs in it).
 
 ## Token only sites: log failed sign-ins too (PHP drop-in, settings file)
 
-On a Token only site the sign-in normally runs on TOKENLOCK, so a wallet that does not hold the Token is turned away
-there and your server never sees it: your log only shows the sign-ins that passed. To log every attempt, let your own
+On a Token only site the default is the hosted check, so a wallet that does not hold the Token is turned away
+by the hosted check and your server never sees it: your log only shows the sign-ins that passed. To log every attempt, let your own
 server check the Token. No `config.php` change is needed:
 
 1. **Create the settings file** `<parent of your web root>/tokenlock-data/token-check.<install>.json`, next to the

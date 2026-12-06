@@ -12,7 +12,13 @@ You choose the access rule in the dashboard, not in code:
 - **Approved Wallets + TOKEN** — require an Approved Wallet to also hold a Token you accept for that wallet.
 - **Token only** — let anyone whose wallet holds an accepted Token sign in. There's no wallet list to maintain.
 
-Enterprise or pilot teams can [self-verify](https://tokenlock.ai/docs/self-verify) on their own server instead. [Try access demo](https://tokenlock.ai/). Questions: [hello@tokenlock.ai](mailto:hello@tokenlock.ai).
+## Do your own check
+
+Every access mode can run the sign-in and the Token check on your own server. You pick the balance servers: the TOKENLOCK preset, public servers, or your own node. Passes and failures land in your own sign-in log. The hosted check stays available if you'd rather not run it yourself.
+
+How to turn it on: [Token checks on your own server](docs/token-check-setup.md) and [the sign-in log setup guide](docs/signin-log-setup.md).
+
+[Try access demo](https://tokenlock.ai/). Questions: [hello@tokenlock.ai](mailto:hello@tokenlock.ai).
 
 - Next.js middleware + route handlers, Express middleware, a React button, and a Cloudflare Worker template
 - TypeScript, ESM + CommonJS, zero dependencies
