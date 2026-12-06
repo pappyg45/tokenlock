@@ -1,9 +1,39 @@
 # Changelog
 
-## 0.6.8 (npm: sign-in log for self-verify; npm and PHP drop-in now both 0.6.8)
+## 0.6.9 (npm and PHP drop-in): Token checks and a sign-in log on your own server
 
-- npm `@tokenlock/sdk` 0.6.8. The npm package and the PHP drop-in are aligned at 0.6.8 again (npm skipped 0.6.7, which
-  was a PHP-only copy release).
+- npm `@tokenlock/sdk` 0.6.9 and PHP drop-in 0.6.9 (`TOKENLOCK_PHP`, `signin.js?v=0.6.9`). npm 0.6.7 and 0.6.8 were
+  never published to npm; their changes (the 0.6.8 sign-in log below, and the PHP-only 0.6.7 copy) ship in 0.6.9.
+  Without the new options nothing changes: the default is still the hosted check.
+- Versions 0.6.9: `package.json`, `package-lock.json`, `src/core.ts` `VERSION`, `examples/cloudflare-worker/worker.js`,
+  PHP `TOKENLOCK_PHP`, `signin.js` and the PHP banners.
+
+### Token checks on your own server (Token only and Approved Wallets + TOKEN)
+
+- Settings without editing `config.php`: `<tokenlock-data>/token-check.<install>.json` (one copy) or `token-check.json`
+  (all copies), outside the web root, `0600`; `config.php` wins. Refused/invalid files and PHP without GMP or curl keep
+  the hosted sign-in (`token_check_file_refused`, `token_check_file_invalid`, `self_verify_unavailable` in the error log).
+- No pass secret needed: the server makes `<tokenlock-data>/.pass-key-<install>` (32 random bytes, `0600`) on first use
+  and refuses sign-in if it cannot.
+- New optional `token_check` block (PHP) / `tokenCheck` option (npm): `'source' => 'self'` runs Token only sign-in on the
+  site's own server (local challenge, local signature check, balance read from the owner's balance servers, local pass)
+  and moves the Token check of Approved Wallets + TOKEN onto the same servers. Default unchanged without the block.
+- Balance servers: presets `tokenlock` (default), `counterparty`, `xcp.io`, `tokenscan`; types `counterparty-v2`,
+  `counterparty-v1`, `template`, `tokenlock`, `tokenscan`; ordered `fallback` or `agree` N; per-server timeout; auth
+  header from an env var (never logged); HTTPS only, no redirects, 1 MiB cap; positive-only cache (default 60 s).
+- Fail closed: any server error is "no answer"; too few answers or disagreement → `balance_unavailable`.
+- With `token_check` on, refusals are `no_token`, `not_approved`, `balance_unavailable` (JSON and log); log rows add
+  `extra.balance_servers` (host only), `balance_failed`, `balance_result`. Sites without the block keep the 0.6.8 codes.
+- PHP: new `tokenlock/token-check.php` (blocked by `.htaccess`); mode `token_self` (logged as "Token only", via
+  self-verify); `secret_key` not required for a `token_check` self site with no `self_verify` block. `signin.js` 0.6.9.
+- npm: `src/self-verify/token-check.ts` (fetch only, also the new entry `@tokenlock/sdk/token-check`),
+  `src/self-verify/token-signin.ts` (`tokenSelfVerify` with `onSignin` events in the PHP log field names).
+- npm: `tokenSelfVerify({ ..., onSignin })` events go straight into a sign-in log with
+  `onSignin: log.tokenSelfVerifyHandler()` (or the standalone `signinLogFromTokenEvent(log, event)`), so a Token only
+  self-verify attempt lands in the same `fileLog` / `kvLog` / `webhookLog` sinks as the other self-verify events.
+
+### Sign-in log for self-verify (npm; matches the PHP drop-in log)
+
 - **New entry `@tokenlock/sdk/signin-log`** (no `node:` imports: Node, Vercel Node and Edge, Cloudflare Workers):
   `createSigninLog({ sink, ip, retentionDays, maxBytes, trustedProxies, proxy, hosted, admins, site, timeoutMs, ipKey })`,
   sinks `kvLog(store)` (Vercel KV / Upstash / Redis-like `get`/`set`/`rpush`/`lrange`/`del`/`expire`; one list per month,
@@ -27,14 +57,17 @@
   sink that fails turns into one console warning (no addresses, IPs or passes in it); a `signinLog` that is not a logger
   is ignored with a warning, not a configuration error.
 - Still zero runtime dependencies (`@noble/hashes` is bundled into the sign-in log entries, as in `self-verify`).
-- Versions 0.6.8: `package.json`, `package-lock.json`, `src/core.ts` `VERSION`, `examples/cloudflare-worker/worker.js`.
 - Docs: `docs/signin-log-setup.md` (setup guide for site owners, PHP and npm), README, `php/README.md`, example READMEs.
-- Test: `node --test test/signin-log-068.test.mjs`. Version pins moved 0.6.6 -> 0.6.8 (and the PHP pin 0.6.7 -> 0.6.8)
-  in `default-origin-051`, `sdk-063-review-fixes`, `sdk-064-copy`, `sdk-copyfix-067` and `sdk-r31i`.
+
+### Tests
+
+- `php php/test/token-check-069.php`, `node --test test/token-check-r37.test.mjs`, `node --test test/signin-log-068.test.mjs`,
+  `node --test test/token-signin-log-r38.test.mjs`. Version pins moved to 0.6.9 (each marked `r38 retarget (0.6.9)`)
+  in `default-origin-051`, `sdk-063-review-fixes`, `sdk-064-copy`, `sdk-copyfix-067`, `sdk-r31i` and the PHP pins.
 
 ## PHP drop-in 0.6.8 (local sign-in log on your server)
 
-- The PHP part of 0.6.8 (npm 0.6.8 is the section above; this section was first written when npm was to stay 0.6.6).
+- The PHP part of 0.6.8 (uploaded to the test site only, never tagged; it ships in 0.6.9 above together with the npm sign-in log).
 - **Local sign-in log** (`tokenlock/signin-log.php`): one JSON line per event (schema 1) in
   `<parent of DOCUMENT_ROOT>/tokenlock-data/signin-log/signins-YYYY-MM.jsonl`, on by default with no setting; refused
   (one error_log notice) inside the web root or when not writable. Folder 0700, files 0600, flock appends, SHA-256 chain

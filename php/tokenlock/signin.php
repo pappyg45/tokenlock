@@ -1,6 +1,6 @@
 <?php
 /**
- * TOKENLOCK PHP drop-in 0.6.8: the sign-in page for every access mode. The mode is decided on the server
+ * TOKENLOCK PHP drop-in 0.6.9: the sign-in page for every access mode. The mode is decided on the server
  * (tokenlock_ui_mode() in signin-ui.php); the card copy follows it. The wallet modal is the local signin.js:
  * this page never loads gate.js from another site.
  */
@@ -26,13 +26,11 @@ if ($mode === TOKENLOCK_UI_MODE_TOKEN && $siteKey !== '' && !empty($cfg['secret_
     } catch (TokenlockException $e) {
         // API down: still show the sign-in page rather than a locked page.
     }
-} elseif ($mode === TOKENLOCK_UI_MODE_WALLETS || $mode === TOKENLOCK_UI_MODE_WALLETS_TOKEN) {
+} elseif (tokenlock_ui_is_local($mode)) {
     $pass = tokenlock_read_pass();
     if (is_string($pass) && $pass !== '') {
-        $sv = tokenlock_ui_self_verify_cfg();
-        $source = tokenlock_ui_policy_source();
         try {
-            $v = tokenlock_sv_verify_local_pass($pass, array('pass_secret' => $sv['pass_secret'], 'policy' => $source, 'identity_only' => true, 'site' => tokenlock_self_origin()));
+            $v = tokenlock_sv_verify_local_pass($pass, tokenlock_ui_local_pass_opts($m) + array('identity_only' => true));
         } catch (Throwable $e) {
             $v = null;
         }

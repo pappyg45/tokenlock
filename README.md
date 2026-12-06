@@ -29,10 +29,12 @@ NEXT_PUBLIC_TOKENLOCK_SITE_KEY=pk_…
 TOKENLOCK_SECRET_KEY=sk_…
 ```
 
-## 0.6.8: sign-in log on your own server (npm and PHP drop-in)
+## 0.6.9: Token checks and a sign-in log on your own server (npm and PHP drop-in)
 
-npm `@tokenlock/sdk` and the PHP drop-in are both **0.6.8**. Sign-ins your server checks itself never reach TOKENLOCK, so your server now keeps its own log of them (TOKENLOCK never sees it; it stores IP addresses unless you choose hashed IPs only). No access decision changes.
+npm `@tokenlock/sdk` and the PHP drop-in are both **0.6.9** (npm 0.6.7 and 0.6.8 were never published; their changes ship here). Default behaviour is unchanged: nothing below turns on unless you set it.
 
+- **Token checks on your own server (new, opt-in):** Token only and Approved Wallets + TOKEN sites can check the Token on their own server against balance servers they choose (TOKENLOCK's lookup by default, public Counterparty API servers, their own node, or any JSON URL), with ordered fallback or N-of-M agreement, failing closed. PHP: a `token_check` block or a settings file outside the web root. npm: `tokenSelfVerify` / `tokenCheckProvider` in `@tokenlock/sdk/self-verify`, plus the edge-safe `@tokenlock/sdk/token-check`. See [docs/token-only-self-verify.md](docs/token-only-self-verify.md).
+- **Sign-in log on your own server:** sign-ins your server checks itself never reach TOKENLOCK, so your server keeps its own log of them (TOKENLOCK never sees it; it stores IP addresses unless you choose hashed IPs only). No access decision changes.
 - **PHP drop-in:** on by default when a folder above the web root is writable, with an owner-only viewer at `tokenlock/log.php`. See `php/README.md`, "Local sign-in log".
 - **npm (new, opt-in):** `@tokenlock/sdk/signin-log` (`createSigninLog`, `kvLog` for Vercel KV / Upstash / Redis, `webhookLog`, the admin-only `signinLogViewer`) and `@tokenlock/sdk/signin-log/node` (`fileLog`, `selfVerifyIdentity`). Pass `signinLog: log` (and `request`) to `createChallenge`, `verifySignIn` and `verifyLocalPass`, or to the Next.js and Express adapters. Same records as the PHP drop-in (schema 1, SHA-256 chain per month, same CSV). Logging never blocks or fails a sign-in.
 - Setup guide for site owners (PHP and npm): [docs/signin-log-setup.md](docs/signin-log-setup.md).
@@ -43,7 +45,7 @@ npm `@tokenlock/sdk` stays **0.6.6**. The PHP drop-in is **0.6.7**: the Approved
 
 ## 0.6.6: sign-in errors that name the cause; Token only settings fix
 
-Current release: npm `@tokenlock/sdk` **0.6.8**, PHP drop-in **0.6.8**. No access decision changes:
+Current release: npm `@tokenlock/sdk` **0.6.9**, PHP drop-in **0.6.9**. No access decision changes:
 
 - **Self-verify reasons (Node and PHP, the same text):** `not_registered` reads "This wallet is not an Approved Wallet
   for this site." (Node used older wording), and the Approved Wallets sign-in with no policy configured reads "This
@@ -501,7 +503,7 @@ async function requireAccess(req, res, next) {
 | `caseSensitive` | `false` | `/ADMIN` is the same as `/admin` unless set |
 | `cache` | `true` | Token only answers are reused for at most the API's `cache_max_s`; an answer without one is not cached. `false` asks the API on every request (set it on every instance when a revoked pass must stop on the very next request). Approved Wallets answers are never cached |
 | `cache` | `true` | `false` asks the API on every request |
-| `signinLog` | none | 0.6.8. A sign-in log from `createSigninLog()` (`@tokenlock/sdk/signin-log`): logs the pass exchange after a hosted sign-in, sign-out and refused passes on protected paths. Never changes an answer. See [docs/signin-log-setup.md](docs/signin-log-setup.md) |
+| `signinLog` | none | 0.6.9. A sign-in log from `createSigninLog()` (`@tokenlock/sdk/signin-log`): logs the pass exchange after a hosted sign-in, sign-out and refused passes on protected paths. Never changes an answer. See [docs/signin-log-setup.md](docs/signin-log-setup.md) |
 | `tokenOnly` | `false` | 0.4.0. Token-only site: any holder may open every protected path (identity + token check). Without it, a site with no route policy answers `403 policy_required`. On a site with Approved Wallets, routes are still enforced. Must be a boolean |
 
 Removed in 0.4.2 (passing them throws `bad_config`): `failOpen`, `checkResource`, `strict: false`. Unknown middleware options are
@@ -625,7 +627,7 @@ const v = await verifyLocalPass(cookie, { passSecret: process.env.MY_PASS_SECRET
 
 `site` (0.5.0, optional) refuses a pass issued for another site (`wrong_site`). Use one `passSecret` per site.
 
-**Sign-in log (0.6.8, optional).** Add `signinLog: log, request: req` to the options of `createChallenge`, the `cfg` of
+**Sign-in log (0.6.9, optional).** Add `signinLog: log, request: req` to the options of `createChallenge`, the `cfg` of
 `verifySignIn` and the options of `verifyLocalPass` (refused passes only) to keep a log of every attempt on your server:
 `const log = createSigninLog({ sink: fileLog({ dir: '/var/lib/myapp/tokenlock-data/signin-log' }) })` from
 `@tokenlock/sdk/signin-log/node`, or `kvLog(redis)` / `webhookLog({ url, secret })` from `@tokenlock/sdk/signin-log`.
@@ -753,7 +755,7 @@ This is what the hosted TOKENLOCK service records when a check reaches our API (
 | Successful hosted resource check | Yes. Written as `kind: "pass_check"`, `outcome: "authorized"`, `reason: "ok"`, with the resource (`path`, `method`, `environment` when sent), key, owner, wallet, `correlation_id` (the sign-in nonce when the pass has one), and timestamps. These rows count toward the plan's monthly decision cap. |
 | Denied hosted resource check | Yes. Same `pass_check` shape: `outcome: "denied"`, the reason code (`route_not_allowed`, `key_revoked`, …), `reason_text`, resource, key, and `correlation_id` when present. Sign-in denials are a separate `kind: "signin"` row with the same correlation id. |
 | Locally cached SDK or PHP decision | No hosted event. A cache hit never reaches our API, so it cannot appear in the hosted log. In strict mode, registered-key checks reach the hosted API on every protected request. The service attempts to log each decision, and a logging failure does not block access. If you need a log of cache hits, record them on your server. |
-| Self-verify decision | Not written to the hosted log. The PHP drop-in 0.6.8 writes a local sign-in log on your server (never sent to TOKENLOCK; it includes IP addresses). Since 0.6.8 the npm SDK does the same when you pass `signinLog` (see [docs/signin-log-setup.md](docs/signin-log-setup.md)). |
+| Self-verify decision | Not written to the hosted log. The PHP drop-in 0.6.8 writes a local sign-in log on your server (never sent to TOKENLOCK; it includes IP addresses). Since 0.6.9 the npm SDK does the same when you pass `signinLog` (see [docs/signin-log-setup.md](docs/signin-log-setup.md)). |
 | Logging failure | Access still proceeds. `recordDecision` catches Redis errors and does not fail the verify or sign-in. The decision webhook (Business and Enterprise, opt-in) is one POST, 3 second timeout, no retries; delivery is best-effort, not at-least-once. A failed webhook leaves the row in the Redis export until retention or the cap drops it. |
 
 Full fields, retention, caps and export: https://tokenlock.ai/docs/enterprise#logging

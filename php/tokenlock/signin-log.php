@@ -403,7 +403,8 @@ function tokenlock_log_pass_id($pass)
 /** The mode name in log lines. */
 function tokenlock_log_mode_name($mode)
 {
-    $names = array('wallets' => 'Approved Wallets', 'wallets_token' => 'Approved Wallets + TOKEN', 'token' => 'Token only');
+    // 0.6.9: token_self (Token only checked on this server) logs as 'Token only'; its 'via' is 'self-verify'.
+    $names = array('wallets' => 'Approved Wallets', 'wallets_token' => 'Approved Wallets + TOKEN', 'token' => 'Token only', 'token_self' => 'Token only');
     return is_string($mode) && isset($names[$mode]) ? $names[$mode] : null;
 }
 

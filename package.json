@@ -1,6 +1,6 @@
 {
   "name": "@tokenlock/sdk",
-  "version": "0.6.8",
+  "version": "0.6.9",
   "description": "Zero-trust access for the token era. An extra layer in front of your login, admin, or API. Middleware for Next.js and Express, a React sign-in button, and a tiny client for the TOKENLOCK API.",
   "license": "MIT",
   "author": "Prove It Onchain <gotproof@oplanbtc.com>",
@@ -96,6 +96,16 @@
         "types": "./dist/signin-log/node.d.cts",
         "default": "./dist/signin-log/node.cjs"
       }
+    },
+    "./token-check": {
+      "import": {
+        "types": "./dist/token-check.d.ts",
+        "default": "./dist/token-check.js"
+      },
+      "require": {
+        "types": "./dist/token-check.d.cts",
+        "default": "./dist/token-check.cjs"
+      }
     }
   },
   "files": [
@@ -159,6 +169,9 @@
       ],
       "signin-log/node": [
         "./dist/signin-log/node.d.ts"
+      ],
+      "token-check": [
+        "./dist/token-check.d.ts"
       ]
     }
   },

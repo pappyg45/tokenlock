@@ -114,6 +114,17 @@ error, and a throw is always read as "deny" (`lookup_failed`).
 - `httpJsonProvider({ url, quantity, owner?, notFound? })`: your node, your indexer or another explorer.
 - `staticProvider(map)`, `firstAvailable([…])` (the first source that answers wins), and `requireAgreement([…])` (every source must answer and agree).
 
+### 4a. Balance servers (r37: PHP 0.6.9 `token_check`, npm `token-check`)
+
+`tokenCheckProvider(options)` / PHP `tokenlock_tc_provider()` is a provider built from a list of balance servers:
+presets (`tokenlock`, `counterparty`, `xcp.io`, `tokenscan`), the site's own Counterparty node (API v2, or legacy v1
+JSON-RPC), or any JSON URL (`template`). Strategy `fallback` (first answer wins) or `agree` (N answers that agree).
+Exact quantities (units of 1e-8, divisible and indivisible), `min`, unconfirmed rows skipped, subassets by long name,
+HTTPS only (http only for a local node with `allowHttp`), no redirects, 1 MiB answer cap, per-server timeout, optional
+auth header from an environment variable (never logged), positive-only cache. Errors are `lookup_failed` /
+`lookup_disagreement` to the verifier (deny). Used by Token only and Approved Wallets + TOKEN; see
+`docs/token-only-self-verify.md`.
+
 ## 5. Policy bundles (Approved Wallets)
 
 You need this only if you use Approved Wallets (Approved Wallets + TOKEN or Approved Wallets): per-wallet permissions,

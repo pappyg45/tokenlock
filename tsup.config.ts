@@ -9,4 +9,6 @@ export default defineConfig([
   // for SHA-256 / HMAC; the file sink and selfVerifyIdentity are Node only (node:fs, node:crypto).
   { ...shared, entry: { 'signin-log': 'src/signin-log/index.ts' }, noExternal: [/^@noble\//], platform: 'neutral' },
   { ...shared, entry: { 'signin-log/node': 'src/signin-log/node.ts' }, noExternal: [/^@noble\//], platform: 'node' },
+  // r37: the Token balance check alone (fetch only, no node: imports) for Cloudflare Workers and other edge runtimes.
+  { ...shared, entry: { 'token-check': 'src/self-verify/token-check.ts' }, noExternal: [/^@noble\//], platform: 'neutral' },
 ]);
