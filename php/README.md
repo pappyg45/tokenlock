@@ -64,10 +64,11 @@ lines cut off the end of a file are not detectable from the file alone, so copy 
 90). Each monthly file stops at `max_bytes` (default 20 MiB) with one `log_full` line.
 
 **Viewer.** `tokenlock/log.php` shows the newest entries (up to 500; the CSV has all of them), a pass/fail filter, the
-chain status of each file and a CSV download. It is closed (503) until at least one admin wallet is set, either one
-address a line in `admins.txt` in the log folder, or `'admins'` below. Then it needs this drop-in's own sign-in, and
-the signed-in wallet must be on the admin list (403 otherwise). GET only, `no-store`, `noindex`, all output escaped,
-and CSV cells that start with `=`, `+`, `-`, `@`, a tab or a carriage return get a leading apostrophe.
+chain status of each file and a CSV download. Wallets and browsers are shortened on the page (the full value is in the
+`title` attribute); the CSV still has every field in full. It is closed (503) until at least one admin wallet is set,
+either one address a line in `admins.txt` in the log folder, or `'admins'` below. Then it needs this drop-in's own
+sign-in, and the signed-in wallet must be on the admin list (403 otherwise). GET only, `no-store`, `noindex`, all output
+escaped, and CSV cells that start with `=`, `+`, `-`, `@`, a tab or a carriage return get a leading apostrophe.
 
 **Settings (all optional, in config.php).**
 

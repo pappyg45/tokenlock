@@ -410,6 +410,12 @@ section('L5 pruning, retention and size cap', function () use ($TMP) {
 });
 
 section('L6 viewer', function () use ($TMP) {
+    same(tokenlock_log_viewer_format_time('2026-12-06T16:05:22Z'), '2026-12-06 16:05:22 UTC', 'time format YYYY-MM-DD HH:MM:SS UTC');
+    same(tokenlock_log_viewer_short_wallet('bc1qtke38j72qv4d8eljn7pccaykypw8luytfwdn7q'), 'bc1qtke3' . "\u{2026}" . 'fwdn7q', 'wallet shortens to first 8 + last 6');
+    same(tokenlock_log_viewer_short_wallet('bc1qshort'), 'bc1qshort', 'short wallet is left in full');
+    same(tokenlock_log_viewer_browser('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.86 Safari/537.36'), 'Chrome 131 · macOS', 'Chrome on macOS');
+    same(tokenlock_log_viewer_browser('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Edg/120.0.0.0'), 'Edge 120 · Windows', 'Edge is detected before Chrome');
+    same(tokenlock_log_viewer_browser('<script>alert(1)</script>'), 'Other', 'unknown UA is Other');
     $d = $TMP . '/viewer-log';
     $admin = 'bc1qadminwallet0000000000000000000000000';
     $other = 'bc1qotherwallet0000000000000000000000000';
@@ -440,7 +446,7 @@ section('L6 viewer', function () use ($TMP) {
     ok(strpos($r['body'], '<script>alert') === false && strpos($r['body'], '&lt;script&gt;alert') !== false, 'admin page escapes logged text');
     ok(strpos($r['body'], 'chain OK') !== false, 'admin page shows chain OK');
     $r = tokenlock_log_viewer_response(array('result' => 'fail'), 'GET', $vis($admin));
-    ok(strpos($r['body'], $other) !== false && substr_count($r['body'], '<td>pass</td>') === 0, 'filter result=fail');
+    ok(strpos($r['body'], $other) !== false && strpos($r['body'], $admin) === false, 'filter result=fail');
     $r = tokenlock_log_viewer_response(array('result' => '"><script>'), 'GET', $vis($admin));
     ok(strpos($r['body'], '"><script>') === false, 'a hostile filter value is ignored');
     $r = tokenlock_log_viewer_response(array('format' => 'csv'), 'GET', $vis($admin));

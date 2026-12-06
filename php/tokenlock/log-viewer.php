@@ -25,7 +25,7 @@ function tokenlock_log_viewer_headers()
         'X-Content-Type-Options' => 'nosniff',
         'X-Frame-Options' => 'DENY',
         'Referrer-Policy' => 'no-referrer',
-        'Content-Security-Policy' => "default-src 'none'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+        'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     );
 }
 
@@ -63,12 +63,203 @@ function tokenlock_log_viewer_visitor()
     return array(null, 401, 'bad_pass');
 }
 
+/** UTC log timestamp as "YYYY-MM-DD HH:MM:SS UTC". Unknown values are returned unchanged. */
+function tokenlock_log_viewer_format_time($t)
+{
+    if (!is_string($t) || $t === '') {
+        return '';
+    }
+    if (preg_match('/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})Z$/', $t, $m)) {
+        return $m[1] . ' ' . $m[2] . ' UTC';
+    }
+    $ts = strtotime($t);
+    return $ts === false ? $t : gmdate('Y-m-d H:i:s', $ts) . ' UTC';
+}
+
+/** First 8 and last 6 characters, or the full value when it is short enough. */
+function tokenlock_log_viewer_short_wallet($addr)
+{
+    if (!is_string($addr) || $addr === '') {
+        return '';
+    }
+    if (strlen($addr) <= 14) {
+        return $addr;
+    }
+    return substr($addr, 0, 8) . "\xE2\x80\xA6" . substr($addr, -6);
+}
+
+/** Short browser label from a User-Agent (full string stays in the title attribute). */
+function tokenlock_log_viewer_browser($ua)
+{
+    if (!is_string($ua) || $ua === '') {
+        return '';
+    }
+    $name = null;
+    $ver = '';
+    $try = function ($needle, $label) use ($ua, &$name, &$ver) {
+        if ($name !== null) {
+            return;
+        }
+        $i = strpos($ua, $needle);
+        if ($i === false) {
+            return;
+        }
+        $name = $label;
+        if (preg_match('/^(\d+)/', substr($ua, $i + strlen($needle)), $m)) {
+            $ver = $m[1];
+        }
+    };
+    $try('Edg/', 'Edge');
+    $try('EdgA/', 'Edge');
+    $try('EdgiOS/', 'Edge');
+    $try('OPR/', 'Opera');
+    $try('SamsungBrowser/', 'Samsung');
+    $try('Firefox/', 'Firefox');
+    $try('FxiOS/', 'Firefox');
+    $try('CriOS/', 'Chrome');
+    $try('Chrome/', 'Chrome');
+    if ($name === null && strpos($ua, 'Safari/') !== false) {
+        $try('Version/', 'Safari');
+        if ($name === null) {
+            $name = 'Safari';
+        }
+    }
+    if ($name === null) {
+        return 'Other';
+    }
+    $os = '';
+    if (strpos($ua, 'iPhone') !== false || strpos($ua, 'iPod') !== false || strpos($ua, 'iPad') !== false) {
+        $os = 'iOS';
+    } elseif (strpos($ua, 'Android') !== false) {
+        $os = 'Android';
+    } elseif (strpos($ua, 'CrOS') !== false) {
+        $os = 'Chrome OS';
+    } elseif (strpos($ua, 'Windows') !== false) {
+        $os = 'Windows';
+    } elseif (strpos($ua, 'Macintosh') !== false || strpos($ua, 'Mac OS X') !== false) {
+        $os = 'macOS';
+    } elseif (strpos($ua, 'Linux') !== false) {
+        $os = 'Linux';
+    }
+    $label = $name . ($ver !== '' ? ' ' . $ver : '');
+    return $os !== '' ? $label . ' · ' . $os : $label;
+}
+
+/** Inline CSS for the viewer (no external stylesheets). */
+function tokenlock_log_viewer_css()
+{
+    return <<<'CSS'
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  background: #f4f4f4;
+  color: #111;
+  line-height: 1.45;
+  min-height: 100vh;
+}
+main {
+  display: block;
+  width: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 28px 24px 48px;
+}
+header { margin: 0 0 18px; }
+h1 {
+  font-size: 1.5rem;
+  letter-spacing: -.02em;
+  font-weight: 700;
+  margin: 0 0 6px;
+}
+.note { margin: 0; color: #555; font-size: .92rem; }
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin: 0 0 12px;
+}
+.filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.pill {
+  display: inline-block;
+  padding: 6px 12px;
+  border: 1px solid #d0d0d0;
+  border-radius: 999px;
+  background: #fff;
+  color: #111;
+  text-decoration: none;
+  font-size: .85rem;
+}
+.pill:hover { border-color: #111; }
+.pill.is-active { background: #111; color: #fff; border-color: #111; }
+.btn {
+  display: inline-block;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: #F7931A;
+  color: #111;
+  font-weight: 650;
+  font-size: .85rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.btn:hover { filter: brightness(1.05); }
+.chain { margin: 0 0 14px; color: #555; font-size: .85rem; }
+.chain-broken { color: #9b2c2c; font-weight: 650; }
+.tablewrap {
+  width: 100%;
+  overflow: auto;
+  max-height: calc(100vh - 230px);
+  border: 1px solid #d6d6d6;
+  border-radius: 8px;
+  background: #fff;
+  -webkit-overflow-scrolling: touch;
+}
+table { width: 100%; border-collapse: collapse; font-size: .8rem; }
+th, td { padding: 8px 10px; text-align: left; vertical-align: middle; white-space: nowrap; }
+thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #111;
+  color: #fff;
+  font-weight: 600;
+  letter-spacing: .01em;
+}
+tbody tr:nth-child(even) { background: #f7f7f7; }
+tbody tr:hover { background: #ececec; }
+td.path { max-width: 11rem; overflow: hidden; text-overflow: ellipsis; }
+.mono, td.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .8rem; }
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .02em;
+  line-height: 1.4;
+}
+.badge-pass { background: #22c55e; color: #111; }
+.badge-fail { background: #9b2c2c; color: #fff; }
+.empty { margin: 8px 0 0; color: #555; }
+a { color: #111; }
+a:hover { color: #F7931A; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .9em; }
+@media (max-width: 640px) {
+  main { padding: 20px 14px 36px; }
+  h1 { font-size: 1.35rem; }
+}
+CSS;
+}
+
 /** A small HTML page. $bodyHtml is already escaped. */
 function tokenlock_log_viewer_page($title, $bodyHtml)
 {
     return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
         . '<meta name="robots" content="noindex,nofollow,noarchive"><title>' . tokenlock_h($title) . '</title>'
-        . '<link rel="stylesheet" href="/tokenlock/page.css"></head><body><main class="wide">' . $bodyHtml . '</main></body></html>';
+        . '<style>' . tokenlock_log_viewer_css() . '</style></head><body><main>' . $bodyHtml . '</main></body></html>';
 }
 
 /**
@@ -101,7 +292,7 @@ function tokenlock_log_viewer_response($get, $method, $visitorFn = 'tokenlock_lo
         $cfg = tokenlock_config();
         $self = strtok(isset($_SERVER['REQUEST_URI']) ? (string) $_SERVER['REQUEST_URI'] : '/tokenlock/log.php', '?');
         $to = $cfg['sign_in_page'] . '?next=' . rawurlencode(tokenlock_safe_next($self, '/'));
-        return $html(401, 'Sign in', '<h1>Sign-in log</h1><p>Sign in with an admin wallet first. <a href="' . tokenlock_h($to) . '">Sign in</a></p>');
+        return $html(401, 'Sign in', '<h1>Sign-in log</h1><p>Sign in with an admin wallet first. <a class="btn" href="' . tokenlock_h($to) . '">Sign in</a></p>');
     }
     $ok = false;
     foreach ($admins as $a) {
@@ -128,28 +319,46 @@ function tokenlock_log_viewer_response($get, $method, $visitorFn = 'tokenlock_lo
     $h = 'tokenlock_h';
     $chain = '';
     foreach ($data['chains'] as $f => $c) {
-        $chain .= '<li>' . $h($f) . ': ' . $h($c['lines']) . ' lines, ' . ($c['ok'] ? '<b>chain OK</b>' : '<b>chain broken</b> at line ' . $h($c['broken_at'])) . '</li>';
+        $chain .= ($chain !== '' ? ' · ' : '') . $h($f) . ': ' . $h($c['lines']) . ' lines, '
+            . ($c['ok'] ? 'chain OK' : '<span class="chain-broken">chain broken</span> at line ' . $h($c['broken_at']));
     }
     $q = function ($o) use ($result, $event) {
         $p = array_filter(array_merge(array('result' => $result, 'event' => $event), $o), 'strlen');
         return '?' . http_build_query($p);
     };
-    $filters = '<p>Show: <a href="' . $h($q(array('result' => ''))) . '">all</a> · <a href="' . $h($q(array('result' => 'pass'))) . '">pass</a> · <a href="'
-        . $h($q(array('result' => 'fail'))) . '">fail</a> · <a href="' . $h($q(array('event' => 'signin'))) . '">sign-ins only</a> · <a href="'
-        . $h($q(array('event' => ''))) . '">every event</a> · <a href="' . $h($q(array('format' => 'csv'))) . '">Download CSV</a></p>';
+    $pill = function ($label, $href, $active) use ($h) {
+        return '<a class="pill' . ($active ? ' is-active' : '') . '" href="' . $h($href) . '">' . $h($label) . '</a>';
+    };
+    $filters = '<div class="toolbar"><nav class="filters" aria-label="Filters">'
+        . $pill('all', $q(array('result' => '')), $result === '')
+        . $pill('pass', $q(array('result' => 'pass')), $result === 'pass')
+        . $pill('fail', $q(array('result' => 'fail')), $result === 'fail')
+        . $pill('sign-ins only', $q(array('event' => 'signin')), $event === 'signin')
+        . $pill('every event', $q(array('event' => '')), $event === '')
+        . '</nav><a class="btn" href="' . $h($q(array('format' => 'csv'))) . '">Download CSV</a></div>';
     $tr = '';
     foreach (array_slice($rows, 0, 500) as $r) {
         $g = function ($k) use ($r) {
             return isset($r[$k]) && is_scalar($r[$k]) ? (string) $r[$k] : '';
         };
-        $tr .= '<tr><td>' . $h($g('t')) . '</td><td>' . $h($g('event')) . '</td><td>' . $h($g('result')) . '</td><td>' . $h($g('code')) . '</td><td>'
-            . $h($g('mode') !== '' ? $g('mode') : $g('via')) . '</td><td class="mono">' . $h($g('address')) . '</td><td class="mono">' . $h($g('ip') !== '' ? $g('ip') : $g('ip_hash'))
-            . '</td><td>' . $h($g('path')) . '</td><td>' . $h(substr($g('ua'), 0, 80)) . '</td></tr>';
+        $res = $g('result');
+        $resHtml = ($res === 'pass' || $res === 'fail')
+            ? '<span class="badge badge-' . $res . '">' . $h($res) . '</span>'
+            : $h($res);
+        $wallet = $g('address');
+        $walletHtml = $wallet === '' ? '' : '<span class="mono" title="' . $h($wallet) . '">' . $h(tokenlock_log_viewer_short_wallet($wallet)) . '</span>';
+        $ua = $g('ua');
+        $browserHtml = $ua === '' ? '' : '<span title="' . $h($ua) . '">' . $h(tokenlock_log_viewer_browser($ua)) . '</span>';
+        $path = $g('path');
+        $ip = $g('ip') !== '' ? $g('ip') : $g('ip_hash');
+        $tr .= '<tr><td>' . $h(tokenlock_log_viewer_format_time($g('t'))) . '</td><td>' . $h($g('event')) . '</td><td>' . $resHtml . '</td><td class="mono">' . $h($g('code')) . '</td><td>'
+            . $h($g('mode') !== '' ? $g('mode') : $g('via')) . '</td><td>' . $walletHtml . '</td><td class="mono">' . $h($ip)
+            . '</td><td class="path" title="' . $h($path) . '">' . $h($path) . '</td><td>' . $browserHtml . '</td></tr>';
     }
-    $body = '<h1>Sign-in log</h1><p>Kept on this server only; TOKENLOCK never sees it. Newest first, last ' . $h($s['retention_days']) . ' days, '
-        . $h(count($rows)) . ' matching (showing up to 500; the CSV has all of them). Times are UTC.</p>' . $filters
-        . '<ul>' . ($chain !== '' ? $chain : '<li>No log files yet.</li>') . '</ul>'
-        . ($tr !== '' ? '<div class="tablewrap"><table><thead><tr><th>Time (UTC)</th><th>Event</th><th>Result</th><th>Code</th><th>Mode</th><th>Wallet</th><th>IP</th><th>Path</th><th>Browser</th></tr></thead><tbody>' . $tr . '</tbody></table></div>' : '<p>No entries.</p>');
+    $body = '<header><h1>Sign-in log</h1><p class="note">Kept on this server only; TOKENLOCK never sees it. Newest first, last ' . $h($s['retention_days']) . ' days, '
+        . $h(count($rows)) . ' matching (up to 500; the CSV has all). Times are UTC.</p></header>' . $filters
+        . '<p class="chain">' . ($chain !== '' ? $chain : 'No log files yet.') . '</p>'
+        . ($tr !== '' ? '<div class="tablewrap"><table><thead><tr><th>Time (UTC)</th><th>Event</th><th>Result</th><th>Code</th><th>Mode</th><th>Wallet</th><th>IP</th><th>Path</th><th>Browser</th></tr></thead><tbody>' . $tr . '</tbody></table></div>' : '<p class="empty">No entries.</p>');
     return $html(200, 'Sign-in log', $body);
 }
 

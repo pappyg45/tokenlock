@@ -13,6 +13,11 @@
 - **Viewer** `tokenlock/log.php` (+ `log-viewer.php`): admin wallets only (`admins.txt` in the log folder or
   `'signin_log' => array('admins' => …)`), closed until one is set; GET only, no-store, noindex, escaped output, CSV with
   formula cells neutralised.
+- **Viewer UI:** stacked layout with self-contained inline CSS (it no longer loads `page.css`, whose flex `main` put the
+  heading, filters and table in one row). Filter pills, a Download CSV button, short wallet (first 8 + last 6) and
+  browser labels (full value in `title`), pass/fail badges, sticky full-width table that scrolls sideways on a narrow
+  screen. CSP `style-src` is `'unsafe-inline'` because styles are inline; no external assets. Security rules are
+  unchanged.
 - New config key `signin_log` (optional). A bad value only turns logging off; it is never a configuration error.
 - Logging is best effort and never changes an answer or a decision (warnings are swallowed while it runs).
 - `.htaccess` blocks `signin-log.php` and `log-viewer.php`. Versions 0.6.8: `TOKENLOCK_PHP`, `signin.js` (`?v=0.6.8`),
