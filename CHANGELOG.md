@@ -2,6 +2,12 @@
 
 ## PHP drop-in 0.6.9 + SDK (unreleased): Token checks on your own server
 
+- Settings without editing `config.php`: `<tokenlock-data>/token-check.<install>.json` (one copy) or `token-check.json`
+  (all copies), outside the web root, `0600`; `config.php` wins. Refused/invalid files and PHP without GMP or curl keep
+  the hosted sign-in (`token_check_file_refused`, `token_check_file_invalid`, `self_verify_unavailable` in the error log).
+- No pass secret needed: the server makes `<tokenlock-data>/.pass-key-<install>` (32 random bytes, `0600`) on first use
+  and refuses sign-in if it cannot.
+
 - New optional `token_check` block (PHP) / `tokenCheck` option (npm): `'source' => 'self'` runs Token only sign-in on the
   site's own server (local challenge, local signature check, balance read from the owner's balance servers, local pass)
   and moves the Token check of Approved Wallets + TOKEN onto the same servers. Default unchanged without the block.

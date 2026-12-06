@@ -176,6 +176,20 @@ function tokenlock_config()
         }
     }
     $cfg = array_merge(tokenlock_defaults(), $fromFile);
+    if (empty($fromFile['token_check'])) {
+        // 0.6.9: 'token_check' may live in a settings file outside the web root (config.php's own 'token_check' wins).
+        require_once dirname(__FILE__) . '/token-check.php';
+        list($tcFile, $tcWhy) = tokenlock_tc_settings_file();
+        if ($tcFile !== null) {
+            $cfg['token_check'] = $tcFile;
+        } elseif ($tcWhy !== null) {
+            static $tcWarned = false;
+            if (!$tcWarned) {
+                $tcWarned = true;
+                error_log('[TOKENLOCK] ' . $tcWhy . ': the token_check settings file was not used; sign-in stays on the hosted check.');
+            }
+        }
+    }
     $map = array(
         'TOKENLOCK_API' => 'api_base',
         'TOKENLOCK_SITE_KEY' => 'site_key',
@@ -1068,9 +1082,7 @@ function tokenlock_config_problem($cfg = null)
         if ($selfToken && empty($cfg['token_check']['assets'])) {
             return "'token_check' => 'assets' must name the Token(s) that unlock this site (e.g. array('TOKENLOCK')).";
         }
-        if ($selfToken && !isset($cfg['token_check']['pass_secret']) && !isset($cfg['token_check']['pass_secret_env'])) {
-            return "'token_check' => 'pass_secret' (or 'pass_secret_env') is needed: this server issues its own passes.";
-        }
+        // 0.6.9: no 'pass_secret' / 'pass_secret_env' = this server makes its own key (<tokenlock-data>/.pass-key-<install>).
     }
     if (!empty($cfg['http_handler']) && !is_callable($cfg['http_handler'])) {
         return "'http_handler' must be callable.";

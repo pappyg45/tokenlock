@@ -57,10 +57,12 @@ return array(
     // every refusal ("This address does not hold ...") reaches your sign-in log. Approved Wallets + TOKEN: the Token is
     // read from these servers instead of 'self_verify' => 'holdings'. Leave it out to keep the current behavior.
     // Presets: 'tokenlock' (default), 'counterparty', 'xcp.io', 'tokenscan'. See docs/token-only-self-verify.md.
+    // Or leave config.php alone: the same keys as JSON in <parent of web root>/tokenlock-data/token-check.<install>.json
+    // (chmod 600; <install> = 'tokenlock' for /tokenlock). A 'token_check' here wins over the file.
     // 'token_check' => array(
     //     'source' => 'self',
     //     'assets' => array('TOKENLOCK'),               // Token only: the Token(s) that unlock this site
-    //     'pass_secret_env' => 'TOKENLOCK_PASS_SECRET', // or 'pass_secret' => '32+ random characters' (Token only)
+    //     // 'pass_secret_env' => 'TOKENLOCK_PASS_SECRET', // optional; left out = this server makes its own key
     //     'servers' => array(
     //         array('type' => 'counterparty-v2', 'url' => 'https://node.example.com:4000',
     //               'auth' => array('header' => 'Authorization', 'env' => 'CP_NODE_AUTH')),

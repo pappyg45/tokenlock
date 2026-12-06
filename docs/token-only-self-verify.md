@@ -75,11 +75,41 @@ Token only on your own server, `tokenlock/config.php` (no `self_verify` block):
 'token_check' => array(
     'source' => 'self',
     'assets' => array('TOKENLOCK'),                 // the Token(s) that unlock the site
-    'pass_secret_env' => 'TOKENLOCK_PASS_SECRET',   // or 'pass_secret' => '32+ random characters, this site only'
+    // 'pass_secret_env' => 'TOKENLOCK_PASS_SECRET', // optional; or 'pass_secret' => '32+ random characters'.
+    //                                              // Left out: this server makes its own key (see below).
     // 'servers' => 'tokenlock',                    // the default
     // 'pass_ttl_seconds' => 900,                   // 60-86400
 ),
 ```
+
+### Without touching config.php: a settings file
+
+The same settings can live in a JSON file in the data folder outside the web root (the sign-in log's folder,
+`<parent of DOCUMENT_ROOT>/tokenlock-data/`):
+
+- `tokenlock-data/token-check.<install>.json` applies to one copy of the drop-in. `<install>` is the copy's folder under
+  the web root with `/` turned into `-`: `/tokenlock` is `tokenlock`, `/wallets/tokenlock` is `wallets-tokenlock`.
+- `tokenlock-data/token-check.json` applies to every copy without its own file.
+
+```json
+{ "source": "self", "assets": ["TOKENLOCK"], "servers": ["tokenlock", "xcp.io"] }
+```
+
+Rules: `chmod 600` (a file readable or writable by group or others is ignored), not a symlink, not inside the web root,
+64 KiB at most, the same keys as `token_check` (no `http`). A `token_check` in `config.php` wins over any file. A file
+that is refused or invalid is ignored with one `error_log` line (`token_check_file_refused` / `token_check_file_invalid`)
+and sign-in stays on the hosted check. When this PHP has no GMP or no curl, the file is ignored too
+(`self_verify_unavailable`), so the hosted sign-in keeps working instead of breaking.
+
+### The pass key
+
+With no `pass_secret` / `pass_secret_env`, the first sign-in makes `tokenlock-data/.pass-key-<install>`: 32 random bytes
+as hex, `0600`, written to a temp file and linked into place. One key per copy, so a pass from one copy does not open
+another. It is never logged or shown. If it cannot be read or made (folder not writable, inside the web root, file
+damaged), sign-in is refused rather than weakened; the damaged file is left for you to delete. Deleting the key signs
+everyone out of that copy.
+
+### Servers
 
 Your own node first, then a public server if it is down:
 

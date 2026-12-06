@@ -838,7 +838,10 @@ function tokenlock_tc_token_self_site($cfg)
     return is_array($cfg) && isset($cfg['token_check']['source']) && $cfg['token_check']['source'] === 'self' && empty($cfg['self_verify']);
 }
 
-/** The local pass secret from 'token_check' ('pass_secret', or the env var named by 'pass_secret_env'); null if missing or short. */
+/**
+ * The local pass secret: 'pass_secret', or the env var named by 'pass_secret_env'; with neither, the key this server made
+ * for itself (tokenlock_tc_auto_pass_key). null if missing, short, or the key file cannot be made (sign-in is refused).
+ */
 function tokenlock_tc_pass_secret($tc)
 {
     if (!is_array($tc)) {
@@ -851,7 +854,143 @@ function tokenlock_tc_pass_secret($tc)
         $v = function_exists('tokenlock_env') ? tokenlock_env($tc['pass_secret_env']) : (getenv($tc['pass_secret_env']) ?: null);
         return (is_string($v) && strlen($v) >= 32) ? $v : null;
     }
-    return null;
+    return tokenlock_tc_auto_pass_key();
+}
+
+/** <parent of DOCUMENT_ROOT>/tokenlock-data (the sign-in log's data folder), or null when DOCUMENT_ROOT is unknown. */
+function tokenlock_tc_data_dir($docroot = null)
+{
+    $docroot = $docroot !== null ? $docroot : (function_exists('tokenlock_log_docroot') ? tokenlock_log_docroot() : null);
+    return $docroot === null ? null : dirname($docroot) . '/tokenlock-data';
+}
+
+/**
+ * This copy of the drop-in, named by its folder under the web root: /tokenlock -> 'tokenlock',
+ * /wallets/tokenlock -> 'wallets-tokenlock'. null when the folder is not under DOCUMENT_ROOT.
+ */
+function tokenlock_tc_install_key($installDir = null, $docroot = null)
+{
+    $docroot = $docroot !== null ? $docroot : (function_exists('tokenlock_log_docroot') ? tokenlock_log_docroot() : null);
+    $dir = @realpath($installDir !== null ? $installDir : dirname(__FILE__));
+    if ($docroot === null || $dir === false || strpos($dir . '/', rtrim($docroot, '/') . '/') !== 0 || $dir === rtrim($docroot, '/')) {
+        return null;
+    }
+    $rel = trim(substr($dir, strlen(rtrim($docroot, '/'))), '/');
+    $key = str_replace('/', '-', $rel);
+    return preg_match('/^[A-Za-z0-9._-]{1,120}$/D', $key) && $key[0] !== '.' ? $key : null;
+}
+
+/**
+ * 0.6.9: the pass key this server makes for itself when 'token_check' names no pass secret:
+ * <tokenlock-data>/.pass-key-<install> (one per drop-in copy, so a pass from one copy does not open another),
+ * 32 random bytes as hex, created once (0600, written to a temp file and linked into place so no request ever reads a
+ * half-written key). Never logged or shown. null when it cannot be read or made: sign-in is then refused (fails closed).
+ */
+function tokenlock_tc_auto_pass_key($dataDir = null, $installKey = null, $docroot = null)
+{
+    static $memo = array();
+    $docroot = $docroot !== null ? $docroot : (function_exists('tokenlock_log_docroot') ? tokenlock_log_docroot() : null);
+    $dataDir = $dataDir !== null ? $dataDir : tokenlock_tc_data_dir($docroot);
+    $installKey = $installKey !== null ? $installKey : tokenlock_tc_install_key(null, $docroot);
+    if ($dataDir === null || $installKey === null || !function_exists('tokenlock_log_prepare_dir')) {
+        return null;
+    }
+    $f = $dataDir . '/.pass-key-' . $installKey;
+    if (isset($memo[$f])) {
+        return $memo[$f];
+    }
+    if (tokenlock_log_prepare_dir($dataDir, $docroot) !== true) {
+        return null;
+    }
+    $read = function () use ($f) {
+        if (is_link($f) || !is_file($f)) {
+            return null;
+        }
+        $perm = @fileperms($f);
+        if ($perm !== false && ($perm & 0077) !== 0) {
+            @chmod($f, 0600);
+            clearstatcache(true, $f);
+            $perm = @fileperms($f);
+            if ($perm !== false && ($perm & 0077) !== 0) {
+                return null; // readable by others and cannot be fixed: refuse
+            }
+        }
+        $k = @file_get_contents($f, false, null, 0, 200);
+        return (is_string($k) && preg_match('/^[0-9a-f]{64}$/D', trim($k))) ? trim($k) : null;
+    };
+    $k = $read();
+    if ($k === null && !file_exists($f)) {
+        $old = umask(0077);
+        $tmp = $dataDir . '/.pass-key-' . $installKey . '.' . bin2hex(random_bytes(6)) . '.tmp';
+        $h = @fopen($tmp, 'x');
+        if ($h) {
+            $ok = @fwrite($h, bin2hex(random_bytes(32))) === 64;
+            @fclose($h);
+            @chmod($tmp, 0600);
+            if ($ok) {
+                @link($tmp, $f); // fails if another request made it first; that key is then the one used
+            }
+            @unlink($tmp);
+        }
+        umask($old);
+        clearstatcache(true, $f);
+        $k = $read();
+    }
+    if ($k !== null) {
+        $memo[$f] = $k;
+    }
+    return $k;
+}
+
+/**
+ * 0.6.9: 'token_check' settings from a file, so config.php never has to change. Looked up in the data folder outside the
+ * web root: <tokenlock-data>/token-check.<install>.json (this copy only), else <tokenlock-data>/token-check.json (every copy).
+ * JSON object with the 'token_check' keys (not 'http'). Refused (ignored, one error_log line, hosted sign-in stays) when the
+ * file is a symlink, inside the web root, readable or writable by group/others, over 64 KiB, not JSON, or not valid settings;
+ * and when source is 'self' but this PHP lacks GMP or curl ('self_verify_unavailable').
+ * Returns array(settings|null, problem code|null, file|null).
+ */
+function tokenlock_tc_settings_file($dataDir = null, $installKey = null, $docroot = null, $hasExt = null)
+{
+    $hasExt = $hasExt !== null ? $hasExt : function ($e) {
+        return $e === 'curl' ? function_exists('curl_init') : extension_loaded($e);
+    };
+    $docroot = $docroot !== null ? $docroot : (function_exists('tokenlock_log_docroot') ? tokenlock_log_docroot() : null);
+    $dataDir = $dataDir !== null ? $dataDir : tokenlock_tc_data_dir($docroot);
+    $installKey = $installKey !== null ? $installKey : tokenlock_tc_install_key(null, $docroot);
+    if ($dataDir === null) {
+        return array(null, null, null);
+    }
+    $file = null;
+    foreach (array($installKey !== null ? $dataDir . '/token-check.' . $installKey . '.json' : null, $dataDir . '/token-check.json') as $c) {
+        if ($c !== null && (is_link($c) || file_exists($c))) {
+            $file = $c;
+            break;
+        }
+    }
+    if ($file === null) {
+        return array(null, null, null);
+    }
+    $real = @realpath($file);
+    if (is_link($file) || $real === false || !is_file($real)) {
+        return array(null, 'token_check_file_refused', $file);
+    }
+    if ($docroot !== null && strpos($real . '/', rtrim($docroot, '/') . '/') === 0) {
+        return array(null, 'token_check_file_refused', $file);
+    }
+    $perm = @fileperms($real);
+    if ($perm === false || ($perm & 0077) !== 0 || @filesize($real) > 65536) {
+        return array(null, 'token_check_file_refused', $file);
+    }
+    $raw = @file_get_contents($real, false, null, 0, 65537);
+    $tc = is_string($raw) ? json_decode($raw, true) : null;
+    if (!is_array($tc) || $tc === array() || array_key_exists('http', $tc) || tokenlock_tc_problem($tc) !== null) {
+        return array(null, 'token_check_file_invalid', $file);
+    }
+    if (isset($tc['source']) && $tc['source'] === 'self' && (!$hasExt('gmp') || !$hasExt('curl'))) {
+        return array(null, 'self_verify_unavailable', $file);
+    }
+    return array($tc, null, $file);
 }
 
 /**

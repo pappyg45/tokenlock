@@ -14,6 +14,9 @@
  *      with log rows naming the balance server host; auth header sent but never logged.
  *   B7 end to end Approved Wallets + TOKEN with token_check: pass, no_token, not_approved, balance_unavailable; and the
  *      0.6.8 default (no token_check) keeps its codes.
+ *   B8 token_self pass check (granted pages, tokenlock_check_request).
+ *   B9 settings file outside the web root (per install / shared, refusals, config.php wins), auto pass key, no GMP/curl
+ *      = hosted sign-in stays (self_verify_unavailable); whole-copy subprocess: mode + local challenge from the file alone.
  * Run: php php/test/token-check-069.php
  */
 error_reporting(E_ALL & ~E_DEPRECATED);
@@ -316,7 +319,7 @@ section('B4 settings', function () {
     $cfg['token_check'] = array('source' => 'self', 'pass_secret' => str_repeat('s', 40));
     ok(tokenlock_config_problem($cfg) !== null, 'token_check self without assets: configuration error');
     $cfg['token_check'] = array('source' => 'self', 'assets' => array('TOKENLOCK'));
-    ok(tokenlock_config_problem($cfg) !== null, 'token_check self without a pass secret: configuration error');
+    same(tokenlock_config_problem($cfg), null, 'token_check self without a pass secret: allowed (0.6.9: this server makes its own key)');
     $cfg['token_check'] = array('source' => 'self', 'assets' => array('TOKENLOCK'), 'servers' => 'bogus', 'pass_secret' => str_repeat('s', 40));
     ok(tokenlock_config_problem($cfg) !== null, 'token_check with an unknown preset: configuration error (fails closed)');
 });
@@ -615,6 +618,138 @@ section('B8 token_self pass check (granted pages, signin.php, log viewer)', func
     same(array($info['valid'], $info['address'], $info['assets_held'], $info['via']), array(true, 'bc1qholder', array('TOKENLOCK'), 'self-verify'), 'tokenlock_check_request: the local pass, no TOKENLOCK API call');
     same(tokenlock_check_request($forged)['valid'], false, 'tokenlock_check_request: a forged pass is refused');
     same(tokenlock_check_request('pp1.hosted-looking-pass')['code'], 'bad_pass', 'tokenlock_check_request: a hosted pass is not accepted on a token_self site');
+});
+
+section('B9 settings file, auto pass key, no GMP', function () use ($ROOT, $TMP) {
+    $W = $TMP . '/b9/www';
+    $D = $TMP . '/b9/tokenlock-data';
+    @mkdir($W . '/tokenlock', 0755, true);
+    @mkdir($W . '/wallets/tokenlock', 0755, true);
+    @mkdir($TMP . '/b9/elsewhere', 0755, true);
+    @mkdir($D, 0700, true);
+    $docroot = realpath($W);
+    same(tokenlock_tc_install_key($W . '/tokenlock', $docroot), 'tokenlock', 'install key: /tokenlock');
+    same(tokenlock_tc_install_key($W . '/wallets/tokenlock', $docroot), 'wallets-tokenlock', 'install key: /wallets/tokenlock');
+    same(tokenlock_tc_install_key($TMP . '/b9/elsewhere', $docroot), null, 'install key: outside the web root = none');
+    same(tokenlock_tc_install_key($W, $docroot), null, 'install key: the web root itself = none');
+    same(tokenlock_tc_data_dir($docroot), realpath($TMP . '/b9') . '/tokenlock-data', 'data folder: <parent of DOCUMENT_ROOT>/tokenlock-data');
+
+    $set = array('source' => 'self', 'assets' => array('TOKENLOCK'), 'servers' => array('tokenlock', 'xcp.io'), 'cache_seconds' => 60);
+    $put = function ($f, $v, $mode = 0600) {
+        file_put_contents($f, is_string($v) ? $v : json_encode($v));
+        chmod($f, $mode);
+    };
+    same(tokenlock_tc_settings_file($D, 'tokenlock', $docroot), array(null, null, null), 'no settings file: nothing changes (hosted)');
+    $put($D . '/token-check.tokenlock.json', $set);
+    list($tc, $why, $f) = tokenlock_tc_settings_file($D, 'tokenlock', $docroot);
+    same(array($tc, $why, basename($f)), array($set, null, 'token-check.tokenlock.json'), 'per-install file (0600) is used');
+    same(tokenlock_tc_settings_file($D, 'wallets-tokenlock', $docroot)[0], null, 'another copy does not pick up the per-install file');
+    $put($D . '/token-check.json', array('source' => 'self', 'assets' => array('PEPECASH')));
+    same(tokenlock_tc_settings_file($D, 'tokenlock', $docroot)[0]['assets'], array('TOKENLOCK'), 'per-install file wins over the shared one');
+    same(tokenlock_tc_settings_file($D, 'wallets-tokenlock', $docroot)[0]['assets'], array('PEPECASH'), 'shared token-check.json applies to other copies');
+    unlink($D . '/token-check.json');
+    chmod($D . '/token-check.tokenlock.json', 0644);
+    clearstatcache();
+    same(tokenlock_tc_settings_file($D, 'tokenlock', $docroot), array(null, 'token_check_file_refused', $D . '/token-check.tokenlock.json'), 'world-readable file is refused');
+    chmod($D . '/token-check.tokenlock.json', 0640);
+    clearstatcache();
+    same(tokenlock_tc_settings_file($D, 'tokenlock', $docroot)[1], 'token_check_file_refused', 'group-readable file is refused');
+    chmod($D . '/token-check.tokenlock.json', 0600);
+    clearstatcache();
+    rename($D . '/token-check.tokenlock.json', $D . '/real.json');
+    symlink($D . '/real.json', $D . '/token-check.tokenlock.json');
+    same(tokenlock_tc_settings_file($D, 'tokenlock', $docroot)[1], 'token_check_file_refused', 'a symlinked settings file is refused');
+    unlink($D . '/token-check.tokenlock.json');
+    rename($D . '/real.json', $D . '/token-check.tokenlock.json');
+    @mkdir($W . '/tokenlock-data', 0700);
+    $put($W . '/tokenlock-data/token-check.tokenlock.json', $set);
+    same(tokenlock_tc_settings_file($W . '/tokenlock-data', 'tokenlock', $docroot)[1], 'token_check_file_refused', 'a settings file inside the web root is refused');
+    foreach (array(
+        array('not json {', 'not JSON'),
+        array(array('source' => 'self', 'assets' => array('TOKENLOCK'), 'http' => 'system'), "'http' key"),
+        array(array('source' => 'self', 'assets' => array('TOKENLOCK'), 'servers' => array(array('type' => 'counterparty-v2', 'url' => 'http://evil.example'))), 'plain http server'),
+        array(array('source' => 'self', 'servers' => 'nope'), 'unknown preset'),
+        array(array('source' => 'self', 'assets' => array('TOKENLOCK'), 'surprise' => 1), 'unknown key'),
+    ) as $bad) {
+        $put($D . '/token-check.tokenlock.json', $bad[0]);
+        same(tokenlock_tc_settings_file($D, 'tokenlock', $docroot)[1], 'token_check_file_invalid', 'invalid settings file refused: ' . $bad[1]);
+    }
+    $put($D . '/token-check.tokenlock.json', $set);
+    $noGmp = function ($e) {
+        return $e !== 'gmp';
+    };
+    $noCurl = function ($e) {
+        return $e !== 'curl';
+    };
+    same(tokenlock_tc_settings_file($D, 'tokenlock', $docroot, $noGmp)[0] === null && tokenlock_tc_settings_file($D, 'tokenlock', $docroot, $noGmp)[1] === 'self_verify_unavailable', true,
+        'no GMP: the file is not used (self_verify_unavailable), hosted sign-in stays');
+    same(tokenlock_tc_settings_file($D, 'tokenlock', $docroot, $noCurl)[1], 'self_verify_unavailable', 'no curl: same');
+
+    // auto pass key
+    $k1 = tokenlock_tc_auto_pass_key($D, 'tokenlock', $docroot);
+    ok(is_string($k1) && preg_match('/^[0-9a-f]{64}$/D', $k1), 'auto pass key: 32 random bytes as hex');
+    same(substr(sprintf('%o', fileperms($D . '/.pass-key-tokenlock')), -3), '600', 'auto pass key file is 0600');
+    same(trim(file_get_contents($D . '/.pass-key-tokenlock')), $k1, 'auto pass key is stored in <tokenlock-data>/.pass-key-<install>');
+    same(count(glob($D . '/*.tmp') ?: array()) + count(glob($D . '/.*.tmp') ?: array()), 0, 'no temp files left behind');
+    $k2 = tokenlock_tc_auto_pass_key($D, 'wallets-tokenlock', $docroot);
+    ok(is_string($k2) && $k2 !== $k1, 'another copy gets its own key (a pass from one copy does not open another)');
+    $D2 = $TMP . '/b9b/tokenlock-data';
+    @mkdir($D2, 0700, true);
+    file_put_contents($D2 . '/.pass-key-x', str_repeat('ab', 32));
+    chmod($D2 . '/.pass-key-x', 0644);
+    same(tokenlock_tc_auto_pass_key($D2, 'x', $docroot), str_repeat('ab', 32), 'an existing key is reused');
+    clearstatcache();
+    same(substr(sprintf('%o', fileperms($D2 . '/.pass-key-x')), -3), '600', 'a key readable by others is tightened to 0600');
+    file_put_contents($D2 . '/.pass-key-y', 'garbage');
+    chmod($D2 . '/.pass-key-y', 0600);
+    same(tokenlock_tc_auto_pass_key($D2, 'y', $docroot), null, 'an unreadable key file is not replaced: null (sign-in refused)');
+    same(trim(file_get_contents($D2 . '/.pass-key-y')), 'garbage', '... and it is left as it was');
+    same(tokenlock_tc_auto_pass_key($W . '/tokenlock-data', 'z', $docroot), null, 'data folder inside the web root: no key (fails closed)');
+    ok(!file_exists($W . '/tokenlock-data/.pass-key-z'), '... and nothing is written there');
+    $ro = $TMP . '/b9c';
+    @mkdir($ro, 0700, true);
+    @mkdir($ro . '/tokenlock-data', 0500);
+    chmod($ro . '/tokenlock-data', 0500);
+    same(tokenlock_tc_auto_pass_key($ro . '/tokenlock-data', 'tokenlock', $docroot), null, 'data folder not writable: no key (fails closed)');
+    chmod($ro . '/tokenlock-data', 0700);
+    same(tokenlock_tc_pass_secret(array('source' => 'self', 'pass_secret' => str_repeat('q', 40))), str_repeat('q', 40), "an explicit 'pass_secret' still wins over the auto key");
+    same(tokenlock_config_problem() === null || strpos((string) tokenlock_config_problem(), 'pass_secret') === false, true, 'config check no longer demands a pass secret');
+
+    // a whole copy of the drop-in in a web root, no config.php token_check: settings come from the file alone
+    $S = $TMP . '/b9s';
+    @mkdir($S . '/www/tokenlock', 0755, true);
+    @mkdir($S . '/tokenlock-data', 0700, true);
+    foreach (glob($ROOT . '/tokenlock/*') as $src) {
+        if (is_file($src) && basename($src) !== 'config.php') {
+            copy($src, $S . '/www/tokenlock/' . basename($src));
+        }
+    }
+    file_put_contents($S . '/www/tokenlock/config.php', "<?php return array('site_key' => 'pk_test_b9', 'secret_key' => 'sk_test_b9_" . str_repeat('x', 24) . "', 'public_origin' => 'https://pepe.example', 'signin_log' => false);\n");
+    $put($S . '/tokenlock-data/token-check.tokenlock.json', $set);
+    $probe = $S . '/probe.php';
+    file_put_contents($probe, '<?php $_SERVER["DOCUMENT_ROOT"] = $argv[1]; $_SERVER["REQUEST_METHOD"] = "GET"; $_SERVER["REQUEST_URI"] = "/tokenlock/challenge.php"; $_SERVER["HTTP_ACCEPT"] = "application/json"; $_SERVER["REMOTE_ADDR"] = "203.0.113.9";
+require $argv[1] . "/tokenlock/signin-ui.php";
+$c = tokenlock_config(); $m = tokenlock_ui_mode();
+echo json_encode(array("tc" => $c["token_check"], "problem" => tokenlock_config_problem(), "mode" => $m["mode"], "error" => $m["error"])), "\n";
+if (!empty($argv[2])) { tokenlock_ui_handle_challenge(); }');
+    $run = function ($challenge = false) use ($S, $probe) {
+        $out = shell_exec(escapeshellarg(PHP_BINARY) . ' -d error_log=' . escapeshellarg($S . '/err.log') . ' ' . escapeshellarg($probe) . ' ' . escapeshellarg($S . '/www') . ($challenge ? ' 1' : '') . ' 2>&1');
+        return array_map(function ($l) { return json_decode($l, true); }, array_values(array_filter(explode("\n", (string) $out), 'strlen')));
+    };
+    $r = $run(true);
+    same(array($r[0]['tc'], $r[0]['problem'], $r[0]['mode']), array($set, null, 'token_self'), 'whole copy: settings file alone turns on Token only on this server');
+    ok(isset($r[1]['ok']) && $r[1]['ok'] === true && $r[1]['assets'] === array('TOKENLOCK') && strpos($r[1]['message'], 'Requires: TOKENLOCK') !== false, 'whole copy: challenge.php issues a local challenge', json_encode($r[1] ?? null));
+    ok(is_file($S . '/tokenlock-data/.pass-key-tokenlock') && substr(sprintf('%o', fileperms($S . '/tokenlock-data/.pass-key-tokenlock')), -3) === '600', 'whole copy: the pass key was made on first use (0600)');
+    $errs = (string) @file_get_contents($S . '/err.log');
+    ok(strpos($errs, trim(file_get_contents($S . '/tokenlock-data/.pass-key-tokenlock'))) === false, 'the pass key never appears in the error log');
+    file_put_contents($S . '/www/tokenlock/config.php', "<?php return array('site_key' => 'pk_test_b9', 'secret_key' => 'sk_test_b9_" . str_repeat('x', 24) . "', 'public_origin' => 'https://pepe.example', 'signin_log' => false, 'token_check' => array('source' => 'hosted'));\n");
+    $r = $run();
+    same(array($r[0]['tc'], $r[0]['mode']), array(array('source' => 'hosted'), 'token'), "config.php 'token_check' wins over the file");
+    file_put_contents($S . '/www/tokenlock/config.php', "<?php return array('site_key' => 'pk_test_b9', 'secret_key' => 'sk_test_b9_" . str_repeat('x', 24) . "', 'public_origin' => 'https://pepe.example', 'signin_log' => false);\n");
+    chmod($S . '/tokenlock-data/token-check.tokenlock.json', 0644);
+    $r = $run();
+    same(array($r[0]['tc'], $r[0]['mode']), array(array(), 'token'), 'a world-readable file is ignored: hosted Token only stays');
+    ok(strpos((string) @file_get_contents($S . '/err.log'), 'token_check_file_refused') !== false, '... with one error_log line naming token_check_file_refused');
 });
 
 rmrf($TMP);

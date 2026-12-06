@@ -27,6 +27,11 @@ PHP drop-in **0.6.9** (npm SDK unchanged at 0.6.6 for now). Upload the `tokenloc
 
 ## Token checks on your own server (0.6.9)
 
+Quickest setup, no `config.php` change: put `{"source":"self","assets":["TOKENLOCK"],"servers":["tokenlock","xcp.io"]}`
+in `<parent of the web root>/tokenlock-data/token-check.tokenlock.json` (`chmod 600`; `tokenlock` = the drop-in's folder
+under the web root, `/wallets/tokenlock` = `wallets-tokenlock`). The pass key is made on first sign-in. Details:
+[docs/token-only-self-verify.md](../docs/token-only-self-verify.md).
+
 ```php
 'token_check' => array(
     'source' => 'self',
