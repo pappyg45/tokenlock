@@ -5,4 +5,6 @@ export default defineConfig([
   { ...shared, entry: { react: 'src/react.tsx' }, banner: { js: '"use client";' } },
   // Self-verify bundles its two audited crypto libraries (@noble/curves, @noble/hashes), so the package keeps zero runtime dependencies.
   { ...shared, entry: { 'self-verify': 'src/self-verify/index.ts' }, noExternal: [/^@noble\//], platform: 'node' },
+  // r37: the Token balance check alone (fetch only, no node: imports) for Cloudflare Workers and other edge runtimes.
+  { ...shared, entry: { 'token-check': 'src/self-verify/token-check.ts' }, noExternal: [/^@noble\//], platform: 'neutral' },
 ]);

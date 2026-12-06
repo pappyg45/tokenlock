@@ -1,0 +1,139 @@
+// TOKENLOCK: Token only (and Approved Wallets + TOKEN) sign-in on your own server, with your own Token balance servers.
+// Same flow and codes as the PHP drop-in 0.6.9 ('token_check' source 'self'): a local one-time challenge, a local
+// signature check, the Token balance read from the servers you chose (token-check.ts), then a local pass.
+// onSignin(event) receives every attempt (challenge and sign-in, pass and fail) in the PHP sign-in log's field names, so
+// any log sink (file, database, KV, webhook) can store it. The hook never changes the answer.
+import { sha256 } from '@noble/hashes/sha2.js';
+import { createChallenge, verifySignIn, type NonceStore, type PolicySource, type SignInResult, type ChallengeRecord } from './index.js';
+import { tokenCheckSettings, tokenCheckProvider, type TokenCheckOptions, type CheckMeta } from './token-check.js';
+
+export type TokenSelfVerifyMode = 'token' | 'wallets_token';
+export interface SigninEvent {
+  t: string;
+  event: 'challenge' | 'signin';
+  via: 'self-verify';
+  mode: 'Token only' | 'Approved Wallets + TOKEN';
+  result: 'pass' | 'fail';
+  code: string;
+  address: string | null;
+  tokens_required: string[];
+  tokens_held: string[] | null;
+  holder_check: 'held' | 'not_held' | 'lookup_failed' | 'not_checked' | null;
+  nonce: string | null;
+  nonce_issued: string | null;
+  nonce_expires: string | null;
+  /** First 16 hex of SHA-256(pass), as in the PHP log. The pass itself is never in an event. */
+  pass_id: string | null;
+  pass_expires: string | null;
+  extra: { balance_servers?: string | null; balance_failed?: string; balance_cached?: true; balance_result?: string; signature_format?: string | null; key_id?: string | null };
+}
+export interface TokenSelfVerifyOptions {
+  /** Your origin, e.g. https://shop.example */
+  site: string;
+  store: NonceStore;
+  /** 32+ characters, used only by this site. */
+  passSecret: string;
+  /** The Token(s) that unlock the site (any one is enough). Approved Wallets + TOKEN may take them from the policy. */
+  assets?: string[];
+  mode?: TokenSelfVerifyMode;
+  /** Approved Wallets + TOKEN: the signed (or local) policy listing the Approved Wallets. Optional for Token only. */
+  policy?: PolicySource;
+  tokenCheck?: TokenCheckOptions;
+  passTtlSeconds?: number;
+  onSignin?: (event: SigninEvent) => void | Promise<void>;
+  /** Longest wait for onSignin before answering anyway (default 2000 ms). */
+  hookTimeoutMs?: number;
+}
+export interface TokenSignInAnswer { ok: boolean; status: number; code: string; error?: string; address?: string; assets_held?: string[]; pass?: string; expires_at?: string; key_id?: string | null }
+
+const MODE_NAME = { token: 'Token only', wallets_token: 'Approved Wallets + TOKEN' } as const;
+const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+const passId = (p: string) => hex(sha256(new TextEncoder().encode(p))).slice(0, 16);
+
+/** Plain codes and reasons (same as PHP 0.6.9): not_approved, no_token, balance_unavailable. */
+export function tokenCheckCodes(r: SignInResult, assets: string[]): SignInResult {
+  if (r.valid) return r;
+  const list = assets.length ? assets.join(' or ') : 'the Token';
+  if (r.code === 'not_registered') return { ...r, code: 'not_approved', reason: 'This wallet is not an Approved Wallet for this site.' };
+  if (r.code === 'not_holder') return { ...r, code: 'no_token', reason: `This address does not hold ${list}.` };
+  if (r.code === 'lookup_failed' || r.code === 'lookup_disagreement') return { ...r, code: 'balance_unavailable', reason: 'Could not check Token balances right now, so sign-in was refused. Try again in a minute.' };
+  return r;
+}
+function balanceExtra(meta: CheckMeta | null): SigninEvent['extra'] {
+  if (!meta) return {};
+  const x: SigninEvent['extra'] = { balance_servers: meta.servers.length ? meta.servers.slice(0, 8).join(',') : null };
+  if (meta.cached) x.balance_cached = true;
+  const f = Object.entries(meta.failed).slice(0, 8).map(([h, w]) => `${h}=${String(w).replace(/[^a-z0-9_]/g, '')}`);
+  if (f.length) x.balance_failed = f.join(',');
+  if (meta.code) x.balance_result = meta.code;
+  return x;
+}
+
+export function tokenSelfVerify(o: TokenSelfVerifyOptions) {
+  const mode: TokenSelfVerifyMode = o.mode ?? 'token';
+  if (mode !== 'token' && mode !== 'wallets_token') throw new Error("mode must be 'token' or 'wallets_token'.");
+  if (mode === 'wallets_token' && !o.policy) throw new Error('Approved Wallets + TOKEN needs `policy` (the list of Approved Wallets).');
+  if (typeof o.passSecret !== 'string' || o.passSecret.length < 32) throw new Error('passSecret must be at least 32 characters.');
+  const settings = tokenCheckSettings(o.tokenCheck ?? {});
+  const hookWait = o.hookTimeoutMs ?? 2000;
+  const emit = async (e: Omit<SigninEvent, 't' | 'via' | 'mode'>) => {
+    if (!o.onSignin) return;
+    const ev: SigninEvent = { t: new Date().toISOString(), via: 'self-verify', mode: MODE_NAME[mode], ...e };
+    let timer: any;
+    try {
+      await Promise.race([Promise.resolve().then(() => o.onSignin!(ev)), new Promise((res) => { timer = setTimeout(res, hookWait); })]);
+    } catch { /* the log never changes the answer */ } finally { clearTimeout(timer); }
+  };
+  const assetsFor = async (): Promise<string[]> => {
+    if (o.assets && o.assets.length) return o.assets;
+    if (o.policy) { try { const p: any = await o.policy.get(); if (Array.isArray(p?.assets) && p.assets.length) return p.assets; } catch { /* below */ } }
+    return [];
+  };
+
+  async function challenge(): Promise<TokenSignInAnswer & { challenge_id?: string; message?: string; assets?: string[]; any_name?: boolean }> {
+    const assets = await assetsFor();
+    if (!assets.length) {
+      await emit({ event: 'challenge', result: 'fail', code: 'asset_required', address: null, tokens_required: [], tokens_held: null, holder_check: null, nonce: null, nonce_issued: null, nonce_expires: null, pass_id: null, pass_expires: null, extra: {} });
+      return { ok: false, status: 503, code: 'asset_required', error: 'No Token is named for this site, so sign-in is refused.' };
+    }
+    try {
+      const c = await createChallenge({ site: o.site, assets, store: o.store, passTtlSeconds: o.passTtlSeconds });
+      await emit({ event: 'challenge', result: 'pass', code: 'issued', address: null, tokens_required: c.assets, tokens_held: null, holder_check: null, nonce: c.challenge_id, nonce_issued: c.issued_at, nonce_expires: c.expires_at, pass_id: null, pass_expires: null, extra: {} });
+      return { ok: true, status: 200, code: 'issued', challenge_id: c.challenge_id, message: c.message, assets: c.assets, any_name: c.any_name, expires_at: c.expires_at };
+    } catch (e: any) {
+      const code = typeof e?.code === 'string' ? e.code : 'store_unavailable';
+      await emit({ event: 'challenge', result: 'fail', code, address: null, tokens_required: assets, tokens_held: null, holder_check: null, nonce: null, nonce_issued: null, nonce_expires: null, pass_id: null, pass_expires: null, extra: {} });
+      return { ok: false, status: 503, code, error: 'This server could not start a sign-in right now. Try again in a minute.' };
+    }
+  }
+
+  async function verify(input: { challenge_id: string; address: string; signature: string }): Promise<TokenSignInAnswer> {
+    let taken: ChallengeRecord | null = null;
+    const store: NonceStore = { ...o.store, take: async (id: string) => { const r = await o.store.take(id); taken = r; return r; } };
+    let meta: CheckMeta | null = null;
+    const holdings = tokenCheckProvider(settings, (m) => { meta = m; });
+    let r: SignInResult;
+    try {
+      r = await verifySignIn({ challenge_id: String(input?.challenge_id ?? ''), address: String(input?.address ?? ''), signature: String(input?.signature ?? '') },
+        { store, passSecret: o.passSecret, holdings: holdings as any, policy: o.policy });
+    } catch {
+      await emit({ event: 'signin', result: 'fail', code: 'unavailable', address: input?.address ?? null, tokens_required: [], tokens_held: null, holder_check: null, nonce: input?.challenge_id ?? null, nonce_issued: null, nonce_expires: null, pass_id: null, pass_expires: null, extra: balanceExtra(meta) });
+      return { ok: false, status: 503, code: 'unavailable', error: 'Could not check the signature right now. Try again.' };
+    }
+    const rec = taken as ChallengeRecord | null;
+    const required = rec?.assets ?? [];
+    r = tokenCheckCodes(r, required);
+    const pass = r.valid && typeof r.pass === 'string';
+    const hc: SigninEvent['holder_check'] = r.code === 'balance_unavailable' ? 'lookup_failed' : r.code === 'no_token' ? 'not_held' : r.assets_held && r.assets_held.length ? 'held' : 'not_checked';
+    await emit({
+      event: 'signin', result: pass ? 'pass' : 'fail', code: pass ? 'ok' : r.code, address: r.address ?? (input?.address || null),
+      tokens_required: required, tokens_held: r.assets_held ?? null, holder_check: hc, nonce: input?.challenge_id ?? null,
+      nonce_issued: rec?.issued_at ?? null, nonce_expires: rec?.expires_at ?? null, pass_id: pass ? passId(r.pass!) : null, pass_expires: pass ? r.expires_at ?? null : null,
+      extra: { ...balanceExtra(meta), signature_format: r.signature_format ?? null, key_id: r.key_id ?? null },
+    });
+    if (!pass) return { ok: false, status: 403, code: r.code, error: r.reason, address: r.address };
+    return { ok: true, status: 200, code: 'ok', address: r.address, assets_held: r.assets_held, pass: r.pass, expires_at: r.expires_at, key_id: r.key_id ?? null };
+  }
+
+  return { mode, challenge, verify, settings };
+}

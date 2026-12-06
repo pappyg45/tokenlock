@@ -19,7 +19,7 @@
 if (defined('TOKENLOCK_PHP')) {
     return;
 }
-define('TOKENLOCK_PHP', '0.6.8');
+define('TOKENLOCK_PHP', '0.6.9');
 require_once dirname(__FILE__) . '/signin-log.php'; // 0.6.8: local sign-in log (best effort, never changes a decision)
 
 class TokenlockException extends Exception
@@ -101,6 +101,10 @@ function tokenlock_defaults()
         // signin-log when it is outside the web root and writable; false = off; a folder path; or an array of options.
         // Never a configuration error: a bad value only turns logging off (with an error_log notice).
         'signin_log' => null,
+        // 0.6.9: this server checks Token balances itself ('source' => 'self'), for Token only and Approved Wallets + TOKEN.
+        // Empty = unchanged (Token only: the hosted check; Approved Wallets + TOKEN: 'self_verify' => 'holdings').
+        // See token-check.php and php/README.md "Token checks on your own server".
+        'token_check' => array(),
     );
 }
 
@@ -1005,7 +1009,10 @@ function tokenlock_config_problem($cfg = null)
             return "unknown option '" . (is_string($k) ? $k : 'index ' . $k) . "'. Check the spelling: unknown options are refused so a typo can't weaken protection.";
         }
     }
-    if (!isset($cfg['secret_key']) || !is_string($cfg['secret_key']) || !preg_match('/^sk_[A-Za-z0-9_-]{20,200}$/', $cfg['secret_key'])) {
+    // 0.6.9: a Token only site that checks Token balances itself (token_check source 'self', no self_verify block) signs
+    // in without the TOKENLOCK API, so it needs no secret key. A key that IS set must still be well formed.
+    $selfToken = isset($cfg['token_check']['source']) && $cfg['token_check']['source'] === 'self' && empty($cfg['self_verify']);
+    if (!($selfToken && (!isset($cfg['secret_key']) || $cfg['secret_key'] === '')) && (!isset($cfg['secret_key']) || !is_string($cfg['secret_key']) || !preg_match('/^sk_[A-Za-z0-9_-]{20,200}$/', $cfg['secret_key']))) {
         return "'secret_key' must be your sk_… secret key (config.php or TOKENLOCK_SECRET_KEY).";
     }
     $st = isset($cfg['strict']) ? tokenlock_boolish($cfg['strict']) : null;
@@ -1051,6 +1058,19 @@ function tokenlock_config_problem($cfg = null)
     $svp = tokenlock_self_verify_problem(isset($cfg['self_verify']) ? $cfg['self_verify'] : array());
     if ($svp !== null) {
         return $svp;
+    }
+    if (isset($cfg['token_check']) && $cfg['token_check'] !== array()) {
+        require_once dirname(__FILE__) . '/token-check.php';
+        $tcp = tokenlock_tc_problem($cfg['token_check']);
+        if ($tcp !== null) {
+            return $tcp;
+        }
+        if ($selfToken && empty($cfg['token_check']['assets'])) {
+            return "'token_check' => 'assets' must name the Token(s) that unlock this site (e.g. array('TOKENLOCK')).";
+        }
+        if ($selfToken && !isset($cfg['token_check']['pass_secret']) && !isset($cfg['token_check']['pass_secret_env'])) {
+            return "'token_check' => 'pass_secret' (or 'pass_secret_env') is needed: this server issues its own passes.";
+        }
     }
     if (!empty($cfg['http_handler']) && !is_callable($cfg['http_handler'])) {
         return "'http_handler' must be callable.";
@@ -1278,6 +1298,12 @@ function tokenlock_check_request($pass, $opts = array())
 {
     static $warned = false;
     $cfg = tokenlock_config();
+    if (isset($cfg['token_check']['source']) && $cfg['token_check']['source'] === 'self' && empty($cfg['self_verify'])) {
+        // 0.6.9: Token only checked on this server: the pass is this site's own (local), never sent to the TOKENLOCK API.
+        tokenlock_assert_config();
+        require_once dirname(__FILE__) . '/token-check.php';
+        return tokenlock_tc_check_local_pass($pass, $cfg);
+    }
     $res = tokenlock_current_resource();
     tokenlock_assert_config();
     if (tokenlock_boolish(isset($cfg['token_only']) ? $cfg['token_only'] : false) === true) {
@@ -1494,6 +1520,11 @@ function tokenlock_handle_session()
 {
     if (isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] !== 'POST') {
         tokenlock_send_json(405, array('ok' => false, 'code' => 'method', 'error' => 'POST only.'));
+    }
+    $sc = tokenlock_config();
+    if (isset($sc['token_check']['source']) && $sc['token_check']['source'] === 'self' && empty($sc['self_verify'])) {
+        // 0.6.9: this site signs in on its own server (verify.php); a hosted pass is not accepted here.
+        tokenlock_send_json(409, array('ok' => false, 'code' => 'local_sign_in', 'error' => 'This site checks the Token on its own server. Sign in on this site.'));
     }
     $origin = isset($_SERVER['HTTP_ORIGIN']) ? $_SERVER['HTTP_ORIGIN'] : null;
     $self = tokenlock_self_origin();

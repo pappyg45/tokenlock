@@ -12,6 +12,44 @@ You choose the access rule in the [TOKENLOCK dashboard](https://tokenlock.ai/das
 
 This drop-in works on PHP 7.4 or newer (shared hosting and cPanel are fine). It needs no Composer packages. It uses `curl` when it is available, and falls back to `file_get_contents` if it is not. Enterprise or pilot teams can [self-verify](https://tokenlock.ai/docs/self-verify) on their own server instead. [Try access demo](https://tokenlock.ai/). Questions: [hello@tokenlock.ai](mailto:hello@tokenlock.ai).
 
+## Upgrading to 0.6.9 (built, not released)
+
+PHP drop-in **0.6.9** (npm SDK unchanged at 0.6.6 for now). Upload the `tokenlock/` files listed below, keeping your own
+`config.php`. Without a new `token_check` block nothing changes.
+
+- **Token checks on your own server** (optional): `'token_check' => array('source' => 'self', ...)` lets a Token only
+  site run the whole sign-in on its own server (local challenge, local signature check, Token balance read from balance
+  servers you choose, local pass). Every pass and every refusal, including "This address does not hold TOKENLOCK.", is
+  in your local sign-in log. The same block moves the Token check of Approved Wallets + TOKEN onto your balance servers.
+  See [Token checks on your own server](#token-checks-on-your-own-server-069).
+- Files: `token-check.php` (new, blocked by `.htaccess`), `tokenlock.php`, `signin-ui.php`, `signin.php`, `signin.js`
+  (`?v=0.6.9`), `challenge.php`, `verify.php`, `log-viewer.php`, `signin-log.php`, `.htaccess`.
+
+## Token checks on your own server (0.6.9)
+
+```php
+'token_check' => array(
+    'source' => 'self',
+    'assets' => array('TOKENLOCK'),
+    'pass_secret_env' => 'TOKENLOCK_PASS_SECRET', // or 'pass_secret' => '32+ random characters'
+    'servers' => array(                           // default: 'tokenlock'
+        array('type' => 'counterparty-v2', 'url' => 'https://node.example.com:4000',
+              'auth' => array('header' => 'Authorization', 'env' => 'CP_NODE_AUTH')),
+        'xcp.io',
+    ),
+    // 'strategy' => 'agree', 'agree' => 2,       // N servers must answer and agree
+    // 'min' => '1',                              // smallest qualifying amount (default: any amount above 0)
+    // 'timeout_ms' => 3000, 'cache_seconds' => 60,
+),
+```
+
+Presets: `tokenlock` (TOKENLOCK's holdings lookup, the default), `counterparty` (api.counterparty.io), `xcp.io`
+(api.xcp.io), `tokenscan`. Server types: `counterparty-v2`, `counterparty-v1` (legacy JSON-RPC, off by default on
+Counterparty Core 11.3.0+), `template` (any JSON URL with `{address}`/`{asset}` and `quantity_path`), `tokenlock`,
+`tokenscan`. Any timeout, error, redirect or unreadable answer counts as no answer; when not enough servers answer,
+sign-in is refused (`balance_unavailable`). Log codes: `no_token`, `not_approved`, `balance_unavailable`. The full guide,
+with every option: `docs/token-only-self-verify.md`.
+
 ## Upgrading to 0.6.8 (current)
 
 Current release: **0.6.8** (PHP drop-in 0.6.8; npm SDK 0.6.6, unchanged). Upload the whole `tokenlock/` folder, keeping

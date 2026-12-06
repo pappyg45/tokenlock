@@ -1,12 +1,16 @@
 <?php
 /**
- * TOKENLOCK PHP drop-in 0.6.8: sign-in UI for every access mode (Token only, Approved Wallets, Approved Wallets + TOKEN).
+ * TOKENLOCK PHP drop-in 0.6.9: sign-in UI for every access mode (Token only, Approved Wallets, Approved Wallets + TOKEN).
  *
  * The access mode is decided here, on the server, and never from anything the browser sends:
  *   - no 'self_verify' block in config.php, or a signed policy in token mode → Token only (the hosted sign-in, unchanged);
  *   - a signed policy v 2 (mode registered_keys, token_required false)      → Approved wallets (local self-verify);
  *   - a signed policy v 1 in mode registered_keys                          → Approved wallets + TOKEN (local self-verify,
  *     the wallet must be on the list and hold the Token).
+ *   - 0.6.9: 'token_check' => array('source' => 'self', ...) and no 'self_verify' block → Token only on THIS server
+ *     (token_self: local challenge, local signature check, Token balances read from the servers the owner chose,
+ *     local pass; the TOKENLOCK API is not used unless the owner picks the 'tokenlock' balance server preset).
+ *     The same 'token_check' block also moves the Token check of Approved Wallets + TOKEN onto those servers.
  * Anything else (no GMP, policy missing, expired or invalid) fails closed: no sign-in, no pass, no granted content.
  *
  * This file is a library (blocked from the web by .htaccess). The endpoints are signin.php, challenge.php, verify.php
@@ -18,6 +22,7 @@ require_once dirname(__FILE__) . '/tokenlock.php';
 define('TOKENLOCK_UI_MODE_TOKEN', 'token');
 define('TOKENLOCK_UI_MODE_WALLETS', 'wallets');
 define('TOKENLOCK_UI_MODE_WALLETS_TOKEN', 'wallets_token');
+define('TOKENLOCK_UI_MODE_TOKEN_SELF', 'token_self'); // 0.6.9: Token only, checked on this server ('token_check' source 'self')
 
 /** The exact copy for each mode (cards, modal, granted page). HTML-escape on output. */
 function tokenlock_ui_copy($mode)
@@ -50,7 +55,7 @@ function tokenlock_ui_copy($mode)
             'held_line' => true,
         );
     }
-    // Token only: the wording of the 0.5.3 / 0.6.0 drop-in; 0.6.5 shortened the lead and the granted-page line.
+    // Token only (hosted or token_self): the wording of the 0.5.3 / 0.6.0 drop-in; 0.6.5 shortened the lead and the granted-page line.
     return array(
         'title' => 'Sign in with your Token',
         'heading' => 'Holders only',
@@ -77,6 +82,51 @@ function tokenlock_ui_self_verify_cfg()
 function tokenlock_ui_load_self_verify()
 {
     require_once dirname(__FILE__) . '/self-verify.php';
+}
+
+/**
+ * 0.6.9: the normalized 'token_check' settings when this server checks Token balances itself ('source' => 'self'),
+ * else null. A broken block is caught earlier by tokenlock_config_problem() (bad_config); here it is null + error_log.
+ */
+function tokenlock_ui_token_check()
+{
+    $cfg = tokenlock_config();
+    $tc = isset($cfg['token_check']) ? $cfg['token_check'] : array();
+    if (!is_array($tc) || !$tc) {
+        return null;
+    }
+    require_once dirname(__FILE__) . '/token-check.php';
+    try {
+        return tokenlock_tc_settings($tc, $cfg['cache_dir']);
+    } catch (Throwable $e) {
+        error_log('[TOKENLOCK] token_check: ' . $e->getMessage());
+        return null;
+    }
+}
+
+/** 0.6.9: the pass secret for local passes: self_verify's, else token_check's ('pass_secret' or the env var 'pass_secret_env'). */
+function tokenlock_ui_pass_secret()
+{
+    $sv = tokenlock_ui_self_verify_cfg();
+    if ($sv !== null) {
+        return isset($sv['pass_secret']) ? $sv['pass_secret'] : null;
+    }
+    require_once dirname(__FILE__) . '/token-check.php';
+    $cfg = tokenlock_config();
+    return tokenlock_tc_pass_secret(isset($cfg['token_check']) ? $cfg['token_check'] : null);
+}
+
+/**
+ * 0.6.9: options for tokenlock_sv_verify_local_pass() in this mode. token_self without a signed policy checks the pass for
+ * identity only (a Token only site has no route rules, like hosted 'token_only' => true).
+ */
+function tokenlock_ui_local_pass_opts($m)
+{
+    $o = array('pass_secret' => tokenlock_ui_pass_secret(), 'site' => tokenlock_self_origin());
+    if ($m['policy'] !== null || $m['mode'] !== TOKENLOCK_UI_MODE_TOKEN_SELF) {
+        $o['policy'] = tokenlock_ui_policy_source();
+    }
+    return $o;
 }
 
 /** Signed policy source for this request (memoized). */
@@ -143,8 +193,24 @@ function tokenlock_ui_mode()
 function tokenlock_ui_mode_inner()
 {
     $memo = null;
+    $cfgAll = tokenlock_config();
+    $selfToken = isset($cfgAll['token_check']['source']) && $cfgAll['token_check']['source'] === 'self';
     if (tokenlock_ui_self_verify_cfg() === null) {
-        return $memo = array('mode' => TOKENLOCK_UI_MODE_TOKEN, 'policy' => null, 'error' => null);
+        if (!$selfToken) {
+            return $memo = array('mode' => TOKENLOCK_UI_MODE_TOKEN, 'policy' => null, 'error' => null);
+        }
+        // 0.6.9 token_self: no signed policy, nothing fetched from TOKENLOCK. Settings and GMP first; any problem denies.
+        $bad = tokenlock_config_problem();
+        if ($bad !== null || tokenlock_ui_token_check() === null || tokenlock_ui_pass_secret() === null) {
+            error_log('[TOKENLOCK] configuration error, sign-in refused: ' . ($bad !== null ? $bad : "'token_check' pass secret is missing or shorter than 32 characters."));
+            return $memo = array('mode' => null, 'policy' => null, 'error' => 'bad_config');
+        }
+        if (!extension_loaded('gmp')) {
+            error_log('[TOKENLOCK] self-verify needs the PHP GMP extension; sign-in refused.');
+            return $memo = array('mode' => null, 'policy' => null, 'error' => 'gmp_missing');
+        }
+        tokenlock_ui_load_self_verify();
+        return $memo = array('mode' => TOKENLOCK_UI_MODE_TOKEN_SELF, 'policy' => null, 'error' => null);
     }
     $bad = tokenlock_config_problem();
     if ($bad !== null) {
@@ -165,7 +231,8 @@ function tokenlock_ui_mode_inner()
     $v = isset($p['v']) ? $p['v'] : null;
     $mode = isset($p['mode']) ? $p['mode'] : null;
     if ($mode === 'token' && !array_key_exists('token_required', $p)) {
-        return $memo = array('mode' => TOKENLOCK_UI_MODE_TOKEN, 'policy' => $p, 'error' => null);
+        // 0.6.9: a signed Token only policy + token_check 'self': the Token check runs here (the policy still names the Token).
+        return $memo = array('mode' => $selfToken ? TOKENLOCK_UI_MODE_TOKEN_SELF : TOKENLOCK_UI_MODE_TOKEN, 'policy' => $p, 'error' => null);
     }
     if ($v === 2 && $mode === 'registered_keys' && array_key_exists('token_required', $p) && $p['token_required'] === false) {
         return $memo = array('mode' => TOKENLOCK_UI_MODE_WALLETS, 'policy' => $p, 'error' => null);
@@ -242,12 +309,24 @@ function tokenlock_ui_token_requirement($policy)
     if (!$assets && !$any && isset($sv['assets']) && is_array($sv['assets'])) {
         $assets = array_values($sv['assets']);
     }
+    if (!$assets && !$any) {
+        // 0.6.9: 'token_check' => 'assets' (a token_self site with no signed policy names its Token here).
+        $tc = tokenlock_ui_token_check();
+        if ($tc !== null && $tc['assets']) {
+            $assets = $tc['assets'];
+        }
+    }
     return array($assets, $any);
 }
 
 /** Holdings provider for Approved Wallets + TOKEN ('holdings' => 'tokenlock' (default) or 'tokenscan'). */
-function tokenlock_ui_holdings()
+function tokenlock_ui_holdings(&$meta = null)
 {
+    // 0.6.9: 'token_check' source 'self' → the owner's balance servers (token-check.php), for both Token modes.
+    $tc = tokenlock_ui_token_check();
+    if ($tc !== null) {
+        return tokenlock_tc_provider($tc, $meta);
+    }
     $cfg = tokenlock_config();
     $sv = tokenlock_ui_self_verify_cfg();
     $which = isset($sv['holdings']) ? $sv['holdings'] : 'tokenlock';
@@ -306,13 +385,18 @@ function tokenlock_ui_handle_challenge()
     }
     tokenlock_ui_check_origin();
     $m = tokenlock_ui_mode();
-    if ($m['mode'] !== TOKENLOCK_UI_MODE_WALLETS && $m['mode'] !== TOKENLOCK_UI_MODE_WALLETS_TOKEN) {
+    if (!tokenlock_ui_is_local($m['mode'])) {
         tokenlock_ui_refuse_mode($m);
     }
     $sv = tokenlock_ui_self_verify_cfg();
     $o = array('site' => tokenlock_self_origin(), 'store' => tokenlock_ui_store());
     if (isset($sv['pass_ttl_seconds'])) {
         $o['pass_ttl_seconds'] = (int) $sv['pass_ttl_seconds'];
+    } else {
+        $cfgAll = tokenlock_config();
+        if (isset($cfgAll['token_check']['pass_ttl_seconds']) && is_int($cfgAll['token_check']['pass_ttl_seconds'])) {
+            $o['pass_ttl_seconds'] = $cfgAll['token_check']['pass_ttl_seconds']; // 60-86400 (checked); the 24 h cap stays in self-verify
+        }
     }
     if ($m['mode'] === TOKENLOCK_UI_MODE_WALLETS) {
         $o['approved_wallets'] = true;
@@ -320,8 +404,11 @@ function tokenlock_ui_handle_challenge()
         // Approved Wallets + TOKEN: a Token challenge. approved_wallets is never combined with assets (bad_options).
         list($assets, $any) = tokenlock_ui_token_requirement($m['policy']);
         if (!$assets && !$any) {
-            error_log('[TOKENLOCK] Approved Wallets + TOKEN: the policy names no Token and config has no self_verify assets; sign-in refused.');
+            error_log('[TOKENLOCK] ' . ($m['mode'] === TOKENLOCK_UI_MODE_TOKEN_SELF ? 'Token only (self)' : 'Approved Wallets + TOKEN') . ': no Token is named in the policy or config; sign-in refused.');
             // 0.6.6: a settings gap, not an outage (was "Sign-in is not available right now. Try again in a minute.").
+            if ($m['mode'] === TOKENLOCK_UI_MODE_TOKEN_SELF) {
+                tokenlock_send_json(503, array('ok' => false, 'code' => 'asset_required', 'error' => "This site checks the Token on its own server, but no Token is named, so sign-in is refused. If you run this site, add the Token to 'token_check' => 'assets' in tokenlock/config.php."));
+            }
             tokenlock_send_json(503, array('ok' => false, 'code' => 'asset_required', 'error' => "This site uses Approved Wallets + TOKEN, but no Token is named in its access policy or in this server\xE2\x80\x99s config, so sign-in is refused. If you run this site, add the accepted Token in the TOKENLOCK dashboard or in the self_verify assets in config.php."));
         }
         $o['assets'] = $assets;
@@ -391,7 +478,7 @@ function tokenlock_ui_handle_verify()
         tokenlock_send_json(400, array('ok' => false, 'code' => 'bad_request', 'error' => 'Sign the message first: the address and signature are missing.'));
     }
     $m = tokenlock_ui_mode();
-    if ($m['mode'] !== TOKENLOCK_UI_MODE_WALLETS && $m['mode'] !== TOKENLOCK_UI_MODE_WALLETS_TOKEN) {
+    if (!tokenlock_ui_is_local($m['mode'])) {
         tokenlock_ui_refuse_mode($m);
     }
     $cfg = tokenlock_config();
@@ -406,9 +493,13 @@ function tokenlock_ui_handle_verify()
         $taken = $r;
         return $r;
     };
-    $vcfg = array('store' => $store, 'pass_secret' => $sv['pass_secret'], 'policy' => tokenlock_ui_policy_source());
-    if ($m['mode'] === TOKENLOCK_UI_MODE_WALLETS_TOKEN) {
-        $vcfg['holdings'] = tokenlock_ui_holdings();
+    $vcfg = array('store' => $store, 'pass_secret' => tokenlock_ui_pass_secret());
+    if ($m['mode'] !== TOKENLOCK_UI_MODE_TOKEN_SELF || $m['policy'] !== null) {
+        $vcfg['policy'] = tokenlock_ui_policy_source();
+    }
+    $tcMeta = null; // 0.6.9: which balance servers answered (token_check), for the log
+    if ($m['mode'] === TOKENLOCK_UI_MODE_WALLETS_TOKEN || $m['mode'] === TOKENLOCK_UI_MODE_TOKEN_SELF) {
+        $vcfg['holdings'] = tokenlock_ui_holdings($tcMeta);
     }
     $input = array('challenge_id' => $in['challenge_id'], 'address' => $in['address'], 'signature' => $in['signature']);
     if ($in['name'] !== '') {
@@ -417,10 +508,16 @@ function tokenlock_ui_handle_verify()
     try {
         $r = tokenlock_sv_verify_sign_in($input, $vcfg);
     } catch (Throwable $e) {
-        tokenlock_ui_log_signin($m, $in, null, $taken, 'unavailable');
+        tokenlock_ui_log_signin($m, $in, null, $taken, 'unavailable', $tcMeta);
         tokenlock_send_json(503, array('ok' => false, 'code' => 'unavailable', 'error' => 'Could not check the signature right now. Try again.'));
     }
-    tokenlock_ui_log_signin($m, $in, $r, $taken, null);
+    // 0.6.9: with 'token_check' source 'self', refusals get their own codes and plain reasons (log and JSON alike):
+    // not_approved (not an Approved Wallet), no_token (does not hold the Token), balance_unavailable (no balance server
+    // answered, or they disagreed). Sites without 'token_check' keep the 0.6.8 codes.
+    if ($tcMeta !== null || $m['mode'] === TOKENLOCK_UI_MODE_TOKEN_SELF) {
+        $r = tokenlock_ui_token_check_codes($r, $taken, $tcMeta);
+    }
+    tokenlock_ui_log_signin($m, $in, $r, $taken, null, $tcMeta);
     if (!is_array($r) || empty($r['valid']) || empty($r['pass']) || !is_string($r['pass'])) {
         $out = array(
             'ok' => false,
@@ -482,18 +579,17 @@ function tokenlock_ui_require()
     if ($path === null) {
         tokenlock_send_json(400, array('error' => 'Not a valid path.', 'code' => 'bad_path', 'reason' => 'Not a valid path.'));
     }
-    $sv = tokenlock_ui_self_verify_cfg();
     $pass = tokenlock_read_pass();
     $v = null;
     if (is_string($pass) && $pass !== '') {
-        $source = tokenlock_ui_policy_source();
+        $po = tokenlock_ui_local_pass_opts($m);
+        if ($m['mode'] === TOKENLOCK_UI_MODE_TOKEN_SELF) {
+            $po['identity_only'] = true; // 0.6.9: Token only has no route rules (as hosted 'token_only' => true)
+        } else {
+            $po['resource'] = tokenlock_current_resource();
+        }
         try {
-            $v = tokenlock_sv_verify_local_pass($pass, array(
-                'pass_secret' => $sv['pass_secret'],
-                'policy' => $source,
-                'resource' => tokenlock_current_resource(),
-                'site' => tokenlock_self_origin(),
-            ));
+            $v = tokenlock_sv_verify_local_pass($pass, $po);
         } catch (Throwable $e) {
             tokenlock_log_event(array('event' => 'pass_check', 'via' => 'self-verify', 'mode' => $m['mode'], 'result' => 'fail', 'code' => 'unavailable', 'pass' => $pass));
             tokenlock_ui_unavailable($api);
@@ -613,17 +709,76 @@ function tokenlock_ui_render_signin($o)
     return $out;
 }
 
+/**
+ * 0.6.9: what the sign-in log keeps about the balance check: which servers answered (host[:port] only, never a URL
+ * path, query or header), whether the answer came from the short cache, and why servers gave no answer.
+ */
+function tokenlock_ui_balance_log_extra($meta)
+{
+    if (!is_array($meta)) {
+        return array();
+    }
+    $x = array('balance_servers' => isset($meta['servers']) && $meta['servers'] ? implode(',', array_slice($meta['servers'], 0, 8)) : null);
+    if (!empty($meta['cached'])) {
+        $x['balance_cached'] = true;
+    }
+    if (!empty($meta['failed']) && is_array($meta['failed'])) {
+        $f = array();
+        foreach (array_slice($meta['failed'], 0, 8, true) as $host => $why) {
+            $f[] = $host . '=' . preg_replace('/[^a-z0-9_]/', '', (string) $why);
+        }
+        $x['balance_failed'] = implode(',', $f);
+    }
+    if (!empty($meta['code'])) {
+        $x['balance_result'] = (string) $meta['code'];
+    }
+    return $x;
+}
+
 /** Escape helper for templates. */
 function tokenlock_ui_h($s)
 {
     return tokenlock_h($s);
 }
 
+/** 0.6.9: the modes that sign in on this server (challenge.php / verify.php). */
+function tokenlock_ui_is_local($mode)
+{
+    return $mode === TOKENLOCK_UI_MODE_WALLETS || $mode === TOKENLOCK_UI_MODE_WALLETS_TOKEN || $mode === TOKENLOCK_UI_MODE_TOKEN_SELF;
+}
+
+/**
+ * 0.6.9 ('token_check' source 'self'): plain codes and reasons for the three refusals site owners asked to tell apart.
+ * Only 'code' and 'reason' change; a valid result is returned untouched.
+ */
+function tokenlock_ui_token_check_codes($r, $taken, $meta)
+{
+    if (!is_array($r) || !empty($r['valid'])) {
+        return $r;
+    }
+    $code = isset($r['code']) ? $r['code'] : '';
+    $assets = (is_array($taken) && isset($taken['assets']) && is_array($taken['assets']) && $taken['assets']) ? $taken['assets'] : array('the Token');
+    if ($code === 'not_registered') {
+        $r['code'] = 'not_approved';
+        $r['reason'] = 'This wallet is not an Approved Wallet for this site.';
+    } elseif ($code === 'not_holder') {
+        $r['code'] = 'no_token';
+        $r['reason'] = 'This address does not hold ' . implode(' or ', $assets) . '.';
+    } elseif ($code === 'lookup_failed' || $code === 'lookup_disagreement') {
+        $r['code'] = 'balance_unavailable';
+        $r['reason'] = 'Could not check Token balances right now, so sign-in was refused. Try again in a minute.';
+        if (is_array($meta) && isset($meta['code']) && $meta['code'] === 'balance_disagreement') {
+            $r['balance_detail'] = 'disagreement';
+        }
+    }
+    return $r;
+}
+
 /**
  * 0.6.8: one 'signin' line for a local (self-verify) sign-in. Reads copies of the inputs only; never changes $r or the
  * response. $forced: a code to log instead of $r (the verifier threw).
  */
-function tokenlock_ui_log_signin($m, $in, $r, $taken, $forced)
+function tokenlock_ui_log_signin($m, $in, $r, $taken, $forced, $tcMeta = null)
 {
     try {
         $pass = is_array($r) && !empty($r['valid']) && !empty($r['pass']) && is_string($r['pass']);
@@ -632,9 +787,9 @@ function tokenlock_ui_log_signin($m, $in, $r, $taken, $forced)
         $held = is_array($r) && isset($r['assets_held']) && is_array($r['assets_held']) ? $r['assets_held'] : null;
         if ($m['mode'] === TOKENLOCK_UI_MODE_WALLETS) {
             $hc = 'not_checked';
-        } elseif (in_array($code, array('lookup_failed', 'lookup_disagreement'), true)) {
+        } elseif (in_array($code, array('lookup_failed', 'lookup_disagreement', 'balance_unavailable'), true)) {
             $hc = 'lookup_failed';
-        } elseif ($code === 'not_holder') {
+        } elseif ($code === 'not_holder' || $code === 'no_token') {
             $hc = 'not_held';
         } elseif ($held) {
             $hc = 'held';
@@ -653,7 +808,8 @@ function tokenlock_ui_log_signin($m, $in, $r, $taken, $forced)
             'pass' => $pass ? $r['pass'] : null,
             'pass_expires' => $pass && isset($r['expires_at']) ? $r['expires_at'] : null,
             'extra' => array('key_id' => (is_array($r) && isset($r['key_id']) && is_string($r['key_id'])) ? $r['key_id'] : null,
-                'signature_format' => (is_array($r) && isset($r['signature_format']) && is_string($r['signature_format'])) ? $r['signature_format'] : null),
+                'signature_format' => (is_array($r) && isset($r['signature_format']) && is_string($r['signature_format'])) ? $r['signature_format'] : null)
+                + tokenlock_ui_balance_log_extra($tcMeta),
         ));
     } catch (Throwable $e) {
         // the log never changes the answer

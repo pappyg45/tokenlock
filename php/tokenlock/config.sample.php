@@ -53,6 +53,23 @@ return array(
     //     // 'pass_ttl_seconds' => 900,                   // 60-86400
     // ),
 
+    // 0.6.9: Token checks on THIS server (optional). Token only: the sign-in runs here instead of the hosted check, and
+    // every refusal ("This address does not hold ...") reaches your sign-in log. Approved Wallets + TOKEN: the Token is
+    // read from these servers instead of 'self_verify' => 'holdings'. Leave it out to keep the current behavior.
+    // Presets: 'tokenlock' (default), 'counterparty', 'xcp.io', 'tokenscan'. See docs/token-only-self-verify.md.
+    // 'token_check' => array(
+    //     'source' => 'self',
+    //     'assets' => array('TOKENLOCK'),               // Token only: the Token(s) that unlock this site
+    //     'pass_secret_env' => 'TOKENLOCK_PASS_SECRET', // or 'pass_secret' => '32+ random characters' (Token only)
+    //     'servers' => array(
+    //         array('type' => 'counterparty-v2', 'url' => 'https://node.example.com:4000',
+    //               'auth' => array('header' => 'Authorization', 'env' => 'CP_NODE_AUTH')),
+    //         'xcp.io',
+    //     ),
+    //     // 'strategy' => 'agree', 'agree' => 2,     // N servers must answer and agree
+    //     // 'min' => '1', 'timeout_ms' => 3000, 'cache_seconds' => 60, 'pass_ttl_seconds' => 900,
+    // ),
+
     // Enterprise access controls (sites with registered keys): the page path, method and environment are sent
     // with every check (always) so routes, methods and environments are enforced. Set your environment name.
     // 'environment' => 'production',

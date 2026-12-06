@@ -626,3 +626,8 @@ export async function verifyLocalPass(token: string, o: { passSecret: string; po
   }
   return { valid: true, allowed: true, code: 'ok', reason: 'Allowed.', ...base };
 }
+
+// r37: Token checks on your own server (balance-server presets, your own node, fallback / agree) and the Token only /
+// Approved Wallets + TOKEN sign-in helper with an onSignin hook. Kept in their own files to keep this one unchanged.
+export * from './token-check.js';
+export * from './token-signin.js';

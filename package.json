@@ -76,6 +76,16 @@
         "types": "./dist/self-verify.d.cts",
         "default": "./dist/self-verify.cjs"
       }
+    },
+    "./token-check": {
+      "import": {
+        "types": "./dist/token-check.d.ts",
+        "default": "./dist/token-check.js"
+      },
+      "require": {
+        "types": "./dist/token-check.d.cts",
+        "default": "./dist/token-check.cjs"
+      }
     }
   },
   "files": [
@@ -133,6 +143,9 @@
       ],
       "self-verify": [
         "./dist/self-verify.d.ts"
+      ],
+      "token-check": [
+        "./dist/token-check.d.ts"
       ]
     }
   },

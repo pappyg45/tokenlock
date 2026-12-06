@@ -1,5 +1,23 @@
 # Changelog
 
+## PHP drop-in 0.6.9 + SDK (unreleased): Token checks on your own server
+
+- New optional `token_check` block (PHP) / `tokenCheck` option (npm): `'source' => 'self'` runs Token only sign-in on the
+  site's own server (local challenge, local signature check, balance read from the owner's balance servers, local pass)
+  and moves the Token check of Approved Wallets + TOKEN onto the same servers. Default unchanged without the block.
+- Balance servers: presets `tokenlock` (default), `counterparty`, `xcp.io`, `tokenscan`; types `counterparty-v2`,
+  `counterparty-v1`, `template`, `tokenlock`, `tokenscan`; ordered `fallback` or `agree` N; per-server timeout; auth
+  header from an env var (never logged); HTTPS only, no redirects, 1 MiB cap; positive-only cache (default 60 s).
+- Fail closed: any server error is "no answer"; too few answers or disagreement → `balance_unavailable`.
+- With `token_check` on, refusals are `no_token`, `not_approved`, `balance_unavailable` (JSON and log); log rows add
+  `extra.balance_servers` (host only), `balance_failed`, `balance_result`. Sites without the block keep the 0.6.8 codes.
+- PHP: new `tokenlock/token-check.php` (blocked by `.htaccess`); mode `token_self` (logged as "Token only", via
+  self-verify); `secret_key` not required for a `token_check` self site with no `self_verify` block. `signin.js` 0.6.9.
+- npm: `src/self-verify/token-check.ts` (fetch only, also the new entry `@tokenlock/sdk/token-check`),
+  `src/self-verify/token-signin.ts` (`tokenSelfVerify` with `onSignin` events in the PHP log field names). Version not
+  bumped here (r36 plans 0.6.8).
+- Tests: `php php/test/token-check-069.php`, `node --test test/token-check-r37.test.mjs`.
+
 ## PHP drop-in 0.6.8 (local sign-in log on your server)
 
 - PHP drop-in only; npm `@tokenlock/sdk` stays 0.6.6 and is not republished.

@@ -1,4 +1,4 @@
-/*! TOKENLOCK PHP drop-in 0.6.8: sign-in UI (card button, wallet modal, one-click sign, auto-submit, paste fallback).
+/*! TOKENLOCK PHP drop-in 0.6.9: sign-in UI (card button, wallet modal, one-click sign, auto-submit, paste fallback).
  * Wallet detection follows gate.js 1.1.0, but XCP Wallet is labelled "XCP Wallet" (0.6.4; was "Bitcoin wallet") (window.xcpwallet, with the
  * xcp-wallet#discover / xcp-wallet#initialized wait), then Unisat, Xverse, Leather and Horizon Wallet.
  *
@@ -8,6 +8,8 @@
  *                  posted to this site's session.php, which checks it and sets the cookie.
  *   wallets        Approved Wallets: challenge.php and verify.php on this site (self-verify).
  *   wallets_token  Approved Wallets + TOKEN: the same local endpoints; the server also does the Token check.
+ *   token_self     Token only checked on this site (0.6.9, 'token_check' source 'self'): the same local endpoints; the
+ *                  server checks the signature and reads Token balances from the servers the site owner chose.
  * This file loads no other script except, only when the TOKENLOCK API asks for it after repeated failed sign-ins, the
  * Cloudflare Turnstile quick check (the same as the hosted sign-in).
  */
@@ -41,6 +43,7 @@
 
   var COPY = {
     token: { title: 'Sign in with your Token' },
+    token_self: { title: 'Sign in with your Token' },
     wallets: { title: 'Sign in with your wallet', body: 'This page is for Approved Wallets. Sign a one-time message with your Approved Wallet.' },
     wallets_token: { title: 'Sign in with your wallet', body: 'This page is for Approved Wallets that hold the Token. Sign a one-time message with your Approved Wallet.' }
   };
@@ -273,7 +276,7 @@
       if (!ch || !ch.message || !ch.challenge_id) { stop('Could not get a challenge.'); return; }
 
       var sub = bx.querySelector('.pig-sub');
-      if (mode === 'token') {
+      if (mode === 'token' || mode === 'token_self') {
         var need = (ch.assets || []).concat(ch.any_name ? ['any name on Bitcoin'] : []);
         sub.innerHTML = need.length ? 'This page is for holders of <b>' + need.map(esc).join('</b> or <b>') + '</b>. Sign a one-time message with the wallet that holds it.'
           : 'This page is for Approved Wallets only. Sign a one-time message with an Approved Wallet.';
@@ -335,6 +338,6 @@
     };
   }
 
-  window.TokenlockSignIn = { version: '0.6.8', mode: MODE, sign: sign, wallets: wallets, renderSigner: renderSigner, signIn: signIn };
+  window.TokenlockSignIn = { version: '0.6.9', mode: MODE, sign: sign, wallets: wallets, renderSigner: renderSigner, signIn: signIn };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
 })();

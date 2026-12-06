@@ -29,6 +29,14 @@ NEXT_PUBLIC_TOKENLOCK_SITE_KEY=pk_…
 TOKENLOCK_SECRET_KEY=sk_…
 ```
 
+## Next (built, not released): Token checks on your own server
+
+PHP drop-in 0.6.9 and `@tokenlock/sdk/self-verify` (`tokenSelfVerify`, `tokenCheckProvider`) plus an edge-safe
+`@tokenlock/sdk/token-check`: Token only and Approved Wallets + TOKEN sites can run the Token check on their own server
+against balance servers they choose (TOKENLOCK's lookup by default, public Counterparty API servers, their own node, or
+any JSON URL), with fallback or N-of-M agreement, failing closed. Every attempt reaches the site's own log
+(`onSignin` in npm). See `docs/token-only-self-verify.md`.
+
 ## 0.6.8: PHP drop-in local sign-in log
 
 npm `@tokenlock/sdk` stays **0.6.6**. The PHP drop-in is **0.6.8**: it keeps a local sign-in log on your server (on by default when a folder above the web root is writable; TOKENLOCK never sees it; it stores IP addresses), with an owner-only viewer at `tokenlock/log.php`. No access decision changes. See `php/README.md`, "Local sign-in log".

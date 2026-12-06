@@ -51,9 +51,8 @@ function tokenlock_log_viewer_visitor()
         }
         return array(null, 401, 'bad_pass');
     }
-    $sv = tokenlock_ui_self_verify_cfg();
     try {
-        $v = tokenlock_sv_verify_local_pass($pass, array('pass_secret' => $sv['pass_secret'], 'policy' => tokenlock_ui_policy_source(), 'identity_only' => true, 'site' => tokenlock_self_origin()));
+        $v = tokenlock_sv_verify_local_pass($pass, tokenlock_ui_local_pass_opts($m) + array('identity_only' => true)); // 0.6.9: token_self too
     } catch (Throwable $e) {
         return array(null, 503, 'unavailable');
     }
