@@ -124,8 +124,9 @@ function tokenlock_defaults()
         // '2026-12-08T12:00:00Z': signs everyone out without rotating the pass secret. '' = off.
         'revoked_before' => '',
         // 0.6.11: Approved Wallets / Approved Wallets + TOKEN with the list kept on this server (approved-wallets.php):
-        // 'mode', 'addresses' and/or a list file, and 'assets'. Empty = unchanged. Not combined with 'self_verify'.
-        'approved_wallets_local' => array(),
+        // 'mode', 'addresses' and/or a list file, and 'assets'. null (left out) = unchanged. A block that is present but
+        // empty (array()) is a configuration error, never "off". Not combined with 'self_verify'.
+        'approved_wallets_local' => null,
     );
 }
 
@@ -1334,6 +1335,11 @@ function tokenlock_config_problem($cfg = null)
         if (!in_array($k, $known, true)) {
             return "unknown option '" . (is_string($k) ? $k : 'index ' . $k) . "'. Check the spelling: unknown options are refused so a typo can't weaken protection.";
         }
+    }
+    // 0.6.11: 'approved_wallets_local' left out (null) is off; present, it must be a non-empty array of options. An
+    // empty block never falls back to the old mode (its options are checked in approved-wallets.php).
+    if (isset($cfg['approved_wallets_local']) && (!is_array($cfg['approved_wallets_local']) || $cfg['approved_wallets_local'] === array())) {
+        return "'approved_wallets_local' is present but empty (approved_wallets_empty_block): add its 'mode' and Approved Wallets, or leave the setting out.";
     }
     // 0.6.9: a Token only site that checks Token balances itself (token_check source 'self', no self_verify block) signs
     // in without the TOKENLOCK API, so it needs no secret key. A key that IS set must still be well formed.

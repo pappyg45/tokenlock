@@ -189,11 +189,14 @@ function tokenlock_ui_policy_source()
     return $src;
 }
 
-/** 0.6.11: true when config.php has an 'approved_wallets_local' block (the list of Approved Wallets is kept on this server). */
+/**
+ * 0.6.11: true when config.php sets 'approved_wallets_local' (anything but null / left out): the list of Approved Wallets is
+ * kept on this server. A present but empty block is on too, and refused (bad_config): it never falls back to the old mode.
+ */
 function tokenlock_ui_aw_on()
 {
     $cfg = tokenlock_config();
-    return isset($cfg['approved_wallets_local']) && $cfg['approved_wallets_local'] !== array();
+    return isset($cfg['approved_wallets_local']);
 }
 
 /**
@@ -209,9 +212,13 @@ function tokenlock_ui_local_aw()
     }
     $cfg = tokenlock_config();
     $fail = function ($code, $why, $detail = null) use (&$memo) {
-        error_log('[TOKENLOCK] approved_wallets_local: ' . $why . '; sign-in refused.');
+        error_log('[TOKENLOCK] approved_wallets_local' . ($detail !== null ? ' (' . $detail . ')' : '') . ': ' . $why . '; sign-in refused.');
         return $memo = array('mode' => null, 'policy' => null, 'error' => $code, 'detail' => $detail, 'source' => 'local');
     };
+    if (!is_array($cfg['approved_wallets_local']) || $cfg['approved_wallets_local'] === array()) {
+        // Present but empty (or not an array): a settings error, never "off" (the old mode is not used).
+        return $fail('bad_config', "the block is present but empty: add its 'mode' and Approved Wallets, or leave the setting out", 'approved_wallets_empty_block');
+    }
     if (tokenlock_ui_self_verify_cfg() !== null) {
         // A settings error (bad_config, 500); the log line names approved_wallets_conflict. The signed list is never fetched.
         return $fail('bad_config', "it cannot be combined with a 'self_verify' block (the signed list from tokenlock.ai): keep one of the two", 'approved_wallets_conflict');
@@ -243,6 +250,9 @@ function tokenlock_ui_local_aw()
         return $fail('bad_config', "no pass secret: set 'token_check' => 'pass_secret' (or 'pass_secret_env'), or make the private data folder usable so this server can make its own key");
     }
     $r = tokenlock_aw_check($block, array('network' => isset($cfg['network']) ? $cfg['network'] : 'mainnet', 'token_assets' => $tokenAssets));
+    if ($r['error'] === 'approved_wallets_assets_conflict') {
+        return $fail('bad_config', $r['why'], 'approved_wallets_assets_conflict'); // a settings error (500), not an outage
+    }
     if ($r['error'] !== null) {
         return $fail($r['error'], $r['why']);
     }

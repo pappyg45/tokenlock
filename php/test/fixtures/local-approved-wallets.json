@@ -388,6 +388,27 @@
       "error": "approved_wallets_invalid"
     },
     {
+      "name": "Approved Wallets + TOKEN with no Token",
+      "block": {
+        "mode": "wallets_token",
+        "addresses": [
+          "bc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8"
+        ]
+      },
+      "error": "approved_wallets_invalid"
+    },
+    {
+      "name": "Approved Wallets + TOKEN with an empty Token list",
+      "block": {
+        "mode": "wallets_token",
+        "addresses": [
+          "bc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8"
+        ],
+        "assets": []
+      },
+      "error": "approved_wallets_invalid"
+    },
+    {
       "name": "require signed, plain list",
       "block": {
         "mode": "wallets",

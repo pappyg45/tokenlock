@@ -30,10 +30,13 @@ function tokenlock_aw_known_keys()
     return array('mode', 'addresses', 'file', 'assets', 'require_signed');
 }
 
-/** True when config.php has a non-empty 'approved_wallets_local' block (the local list decides; nothing is fetched). */
+/**
+ * True when config.php sets 'approved_wallets_local' (anything but null / left out): the local list decides and nothing is
+ * fetched. A block that is present but empty is on, and refused as a configuration error (approved_wallets_empty_block).
+ */
 function tokenlock_aw_enabled($cfg)
 {
-    return is_array($cfg) && isset($cfg['approved_wallets_local']) && $cfg['approved_wallets_local'] !== array() && $cfg['approved_wallets_local'] !== null;
+    return is_array($cfg) && isset($cfg['approved_wallets_local']);
 }
 
 /**
@@ -175,7 +178,9 @@ function tokenlock_aw_policy($mode, $addresses, $assets)
  * Check the 'approved_wallets_local' block and build its policy. $o: network ('mainnet' | 'testnet'), token_assets (the
  * Token(s) 'token_check' names, or array()), data_dir, install_key, docroot (all optional; tests pass them).
  * Returns array('mode' => wallets|wallets_token|null, 'policy' => array|null, 'error' => code|null, 'why' => operator text|null,
- * 'count' => number of Approved Wallets). Codes: approved_wallets_invalid, approved_wallets_empty, approved_wallets_unsigned.
+ * 'count' => number of Approved Wallets). Codes: approved_wallets_invalid, approved_wallets_empty, approved_wallets_unsigned,
+ * and approved_wallets_assets_conflict when 'token_check' and the block both name Tokens and they differ (the caller
+ * turns it into a configuration error).
  */
 function tokenlock_aw_check($block, $o = array())
 {
@@ -272,8 +277,22 @@ function tokenlock_aw_check($block, $o = array())
         return $fail('approved_wallets_empty', $file === null && !$explicit ? 'no addresses and no list file' : 'the list is empty');
     }
     if ($mode === 'wallets_token') {
+        // The Token(s): 'token_check' => 'assets' and/or the block's 'assets'. Both set and different (compared as
+        // normalized names, in any order) is a conflict, never a silent choice. Neither set: no Token, refused.
         $tokenAssets = isset($o['token_assets']) && is_array($o['token_assets']) ? array_values($o['token_assets']) : array();
+        if ($tokenAssets && $assets) {
+            $a = array_values(array_unique($tokenAssets));
+            $b = array_values(array_unique($assets));
+            sort($a, SORT_STRING);
+            sort($b, SORT_STRING);
+            if ($a !== $b) {
+                return $fail('approved_wallets_assets_conflict', "'token_check' => 'assets' and 'approved_wallets_local' => 'assets' name different Tokens: name them in one place, or the same in both");
+            }
+        }
         $assets = $tokenAssets ? $tokenAssets : $assets;
+        if (!$assets) {
+            return $fail('approved_wallets_invalid', "Approved Wallets + TOKEN needs the Token: name it in 'token_check' => 'assets' or in 'approved_wallets_local' => 'assets'");
+        }
     }
     $policy = tokenlock_aw_policy($mode, $addresses, $assets);
     try {

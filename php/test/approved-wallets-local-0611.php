@@ -290,10 +290,25 @@ section('3/17. Approved Wallets + TOKEN: list here, Token from the token_check s
     same(array_map(function ($r) { return array($r['result'], $r['code'], $r['mode'], $r['extra']['policy_source']); }, $sign), array(
         array('pass', 'ok', 'Approved Wallets + TOKEN', 'local'), array('fail', 'no_token', 'Approved Wallets + TOKEN', 'local'),
         array('fail', 'not_approved', 'Approved Wallets + TOKEN', 'local'), array('fail', 'balance_unavailable', 'Approved Wallets + TOKEN', 'local')), 'local sign-in log: every pass and refusal');
-    // 'token_check' always names the Token (1 to 10 assets), and it wins over the block's 'assets'
+    // 'token_check' => 'assets' and the block's 'assets': the same Tokens (any order, normalized) work; different is a
+    // settings error (500 bad_config, approved_wallets_assets_conflict in the error log), never a silent choice.
+    @unlink($T . '/child-error.log');
     $cfg2 = aw_cfg($T, array('mode' => 'wallets_token', 'addresses' => array($A['address']), 'assets' => array('GOTPROOF')), array('token_check' => aw_token_check()));
-    list(, $c2) = aw_run($T, 'challenge', $cfg2);
-    ok(is_array($c2) && $c2['assets'] === array('TOKENLOCK'), "token_check's Token wins over the block's 'assets'", json_encode($c2));
+    foreach (array('challenge', 'verify', 'page') as $act) {
+        list($stc, $c2) = aw_run($T, $act, $cfg2, $act === 'verify' ? array('post' => array('challenge_id' => str_repeat('a', 32), 'address' => 'x', 'signature' => 'y')) : array());
+        ok($stc === 500 && (!is_array($c2) || !isset($c2['code']) || $c2['code'] === 'bad_config'), "different Tokens in token_check and the block: $act answers 500 bad_config", $stc . ' ' . json_encode($c2));
+    }
+    ok(strpos((string) @file_get_contents($T . '/child-error.log'), 'approved_wallets_assets_conflict') !== false, 'the error log names approved_wallets_assets_conflict');
+    $same = aw_cfg($T, array('mode' => 'wallets_token', 'addresses' => array($A['address']), 'assets' => array('gotproof', 'TOKENLOCK')),
+        array('token_check' => aw_token_check(array('TOKENLOCK', 'GOTPROOF'))));
+    list(, $cs) = aw_run($T, 'challenge', $same);
+    ok(is_array($cs) && !empty($cs['ok']) && $cs['assets'] === array('TOKENLOCK', 'GOTPROOF'), 'the same Tokens in both (other order, other case): works', json_encode($cs));
+    $only = tokenlock_aw_check(array('mode' => 'wallets_token', 'addresses' => array($A['address']), 'assets' => array('gotproof')), array('data_dir' => null, 'install_key' => null, 'docroot' => null));
+    ok($only['error'] === null && $only['policy']['assets'] === array('GOTPROOF'), 'only the block names the Token: used', json_encode($only['error']));
+    $onlyTc = tokenlock_aw_check(array('mode' => 'wallets_token', 'addresses' => array($A['address'])), array('token_assets' => array('TOKENLOCK'), 'data_dir' => null, 'install_key' => null, 'docroot' => null));
+    ok($onlyTc['error'] === null && $onlyTc['policy']['assets'] === array('TOKENLOCK'), 'only token_check names the Token: used', json_encode($onlyTc['error']));
+    $none = tokenlock_aw_check(array('mode' => 'wallets_token', 'addresses' => array($A['address'])), array('data_dir' => null, 'install_key' => null, 'docroot' => null));
+    same($none['error'], 'approved_wallets_invalid', 'no Token named anywhere: refused');
     $cfg3 = aw_cfg($T, array('mode' => 'wallets_token', 'addresses' => array($A['address'])), array('token_check' => aw_token_check(array())));
     list($st3, $c3) = aw_run($T, 'challenge', $cfg3);
     ok($st3 === 500 && is_array($c3) && $c3['code'] === 'bad_config', 'token_check naming no Token: settings error (bad_config)', $st3 . ' ' . json_encode($c3));
@@ -371,13 +386,53 @@ section('6-12/16. fail closed: empty, missing, invalid, unsafe file, conflict, n
 // ------------------------------------------------------------------ 20. unchanged without the block
 section('20. without approved_wallets_local nothing changes', function () {
     $d = tokenlock_defaults();
-    same($d['approved_wallets_local'], array(), "default 'approved_wallets_local' is empty");
+    same($d['approved_wallets_local'], null, "default 'approved_wallets_local' is null (left out = off)");
     $base = array('secret_key' => 'sk' . '_' . str_repeat('t', 30), 'site_key' => 'pk_test_x');
     same(tokenlock_config_problem(array_merge($d, $base)), null, 'hosted config without the block: still valid');
     $noKey = array_merge($d, array('secret_key' => ''));
     ok(tokenlock_config_problem($noKey) !== null, 'hosted config without a secret key: still a configuration error');
     same(tokenlock_config_problem(array_merge($d, array('secret_key' => '', 'approved_wallets_local' => array('mode' => 'wallets')))), null, 'local block without self_verify: no secret key needed');
     ok(tokenlock_config_problem(array_merge($d, array('secret_key' => 'nope', 'approved_wallets_local' => array('mode' => 'wallets')))) !== null, 'a secret key that is set must still be well formed');
+});
+
+// ------------------------------------------------------------------ 3a. omitted vs present but empty
+section('3a. the block left out (or null) keeps the old mode; present but empty is a settings error, never a fallback', function () {
+    $T = aw_site('empty-block');
+    $hosted = array('public_origin' => 'https://good.example', 'data_dir' => $T . '/tokenlock-data', 'cache_dir' => $T . '/cache', 'http_handler' => 'tl_record_http',
+        'secret_key' => 'sk' . '_' . str_repeat('t', 30), 'site_key' => 'pk_test_x');
+    list($st, $c) = aw_run($T, 'challenge', $hosted);
+    ok($st === 409 && is_array($c) && $c['code'] === 'hosted_sign_in', 'left out: hosted Token only, as before', $st . ' ' . json_encode($c));
+    list($st, $c) = aw_run($T, 'challenge', $hosted + array('approved_wallets_local' => null));
+    ok($st === 409 && is_array($c) && $c['code'] === 'hosted_sign_in', 'null: hosted Token only, as before', $st . ' ' . json_encode($c));
+    @unlink($T . '/child-error.log');
+    @unlink($T . '/outbound.jsonl');
+    $sv = array('site_id' => 'site_x', 'public_keys' => array('k1' => str_repeat('a', 64)), 'pass_secret' => str_repeat('p', 40));
+    foreach (array('hosted Token only' => $hosted, 'self_verify site' => $hosted + array('self_verify' => $sv)) as $name => $base) {
+        foreach (array('array()' => array(), "'' (not an array)" => '') as $label => $empty) {
+            $cfg = $base + array('approved_wallets_local' => $empty);
+            list($st1, $c1) = aw_run($T, 'challenge', $cfg);
+            ok($st1 === 500 && is_array($c1) && $c1['code'] === 'bad_config', "$name, block $label: challenge 500 bad_config", $st1 . ' ' . json_encode($c1));
+            list($st2) = aw_run($T, 'verify', $cfg, array('post' => array('challenge_id' => str_repeat('a', 32), 'address' => 'x', 'signature' => 'y')));
+            ok($st2 === 500, "$name, block $label: verify 500", (string) $st2);
+            list($st3) = aw_run($T, 'page', $cfg, array('cookie' => 'tokenlock_pass=tl3.x.' . str_repeat('A', 43)));
+            ok($st3 === 500, "$name, block $label: protected page 500", (string) $st3);
+            list($st4, , , $html) = aw_run($T, 'signin', $cfg, array('accept' => 'text/html'));
+            ok($st4 === 500 && strpos($html, 'tokenlock-go') === false, "$name, block $label: sign-in page 500, no sign-in button", (string) $st4);
+        }
+    }
+    ok(substr_count((string) @file_get_contents($T . '/child-error.log'), 'approved_wallets_empty_block') >= 4, 'the error log names approved_wallets_empty_block');
+    same(aw_outbound($T), array(), 'present but empty: nothing fetched (no hosted check, no signed list)');
+    $codes = array_values(array_unique(array_map(function ($r) { return $r['code']; }, array_filter(aw_log($T), function ($r) { return $r['event'] === 'policy_error'; }))));
+    ok(in_array('approved_wallets_empty_block', $codes, true), 'policy_error log line: approved_wallets_empty_block', json_encode($codes));
+    // tokenlock_configure() (tests, custom bootstraps) tells them apart too
+    $c0 = tokenlock_configure(array());
+    same($c0['approved_wallets_local'], null, 'tokenlock_configure without the key: null');
+    $c1 = tokenlock_configure(array('approved_wallets_local' => array()));
+    same($c1['approved_wallets_local'], array(), 'tokenlock_configure with array(): kept as array()');
+    ok(is_string(tokenlock_config_problem($c1)) && strpos(tokenlock_config_problem($c1), 'approved_wallets_empty_block') !== false, 'tokenlock_config_problem: approved_wallets_empty_block');
+    same(tokenlock_config_problem(array_merge(tokenlock_defaults(), array('secret_key' => 'sk' . '_' . str_repeat('t', 30)))), null, 'defaults + secret key: still valid');
+    tokenlock_configure(null);
+    rmrf($T);
 });
 
 done();
