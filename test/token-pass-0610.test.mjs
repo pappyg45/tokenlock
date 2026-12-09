@@ -1,19 +1,19 @@
 // 0.6.10: the Token only pass check (tokenRecheck, tokenSelfVerify().checkPass) requires the pass to
 // name a Token the site names now, caps its lifetime at 24 h, and re-reads the Token balance every
 // recheckHoldingsSeconds (default 300). Throwaway pass secret; the balance source is a fake fetch (no network).
-// Run: npx tsx --test test/token-pass-0610.test.ts (imports the TypeScript sources directly)
+// Run: node --test test/token-pass-0610.test.mjs (after npm run build; part of npm test)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { issuePass, tokenRecheck, tokenSelfVerify, memoryNonceStore } from '../src/self-verify/index.ts';
+import { issuePass, tokenRecheck, tokenSelfVerify, memoryNonceStore } from '../dist/self-verify.js';
 
 const SECRET = 'p'.repeat(40);
 const SITE = 'https://good.example';
 const ADDR = 'bc1qholder';
 const NODE = 'https://node.example';
-type Route = [number, unknown] | 'down';
-function fakeBalances(route: () => Route) {
-  const calls: string[] = [];
-  const fetch = async (url: string) => {
+// route() answers [status, body] or 'down'
+function fakeBalances(route) {
+  const calls = [];
+  const fetch = async (url) => {
     calls.push(url);
     const r = route();
     if (r === 'down') throw Object.assign(new Error('down'), { name: 'TypeError' });
@@ -21,13 +21,13 @@ function fakeBalances(route: () => Route) {
   };
   return { fetch, calls };
 }
-const rows = (held: boolean) => [200, { result: held ? [{ asset: 'TOKENLOCK', quantity_normalized: '1' }] : [], result_count: held ? 1 : 0 }] as Route;
+const rows = (held) => [200, { result: held ? [{ asset: 'TOKENLOCK', quantity_normalized: '1' }] : [], result_count: held ? 1 : 0 }];
 const T0 = Date.UTC(2026, 11, 8, 12, 0, 0);
-const mint = (o: { h?: string[]; i?: number; e?: number; s?: string; r?: number } = {}) =>
+const mint = (o = {}) =>
   issuePass({ sub: ADDR, h: o.h ?? ['TOKENLOCK'], k: 'token', n: 'b'.repeat(32), s: o.s ?? SITE, i: o.i ?? T0, e: o.e ?? T0 + 900_000, ...(o.r !== undefined ? { r: o.r } : {}) }, SECRET);
-const cfg = (held: () => Route, extra: Record<string, unknown> = {}) => {
+const cfg = (held, extra = {}) => {
   const b = fakeBalances(held);
-  return { b, c: { passSecret: SECRET, site: SITE, assets: ['TOKENLOCK'], tokenCheck: { servers: [{ type: 'counterparty-v2' as const, url: NODE, name: 'node' }], cacheSeconds: 0, fetch: b.fetch }, ...extra } };
+  return { b, c: { passSecret: SECRET, site: SITE, assets: ['TOKENLOCK'], tokenCheck: { servers: [{ type: 'counterparty-v2', url: NODE, name: 'node' }], cacheSeconds: 0, fetch: b.fetch }, ...extra } };
 };
 
 test('a pass that names no Token fails (h: [], same key)', async () => {
@@ -66,10 +66,10 @@ test('re-check at i + 301 s: balance 0 → refused and the cookie is cleared; ba
   r = await tokenRecheck(p, { ...c, now: T0 + 301_000 });
   assert.deepEqual([r.ok, r.status, r.code, r.clearCookie], [true, 200, 'ok', false]);
   assert.ok(typeof r.pass === 'string' && r.pass !== p, 'the pass is re-issued with the time of the re-check');
-  const body = JSON.parse(Buffer.from(r.pass!.split('.')[1], 'base64url').toString());
+  const body = JSON.parse(Buffer.from(r.pass.split('.')[1], 'base64url').toString());
   assert.deepEqual([body.i, body.e, body.r], [T0, T0 + 900_000, T0 + 301_000], 'same issue time and expiry, never longer');
   const calls = b.calls.length;
-  r = await tokenRecheck(r.pass!, { ...c, now: T0 + 500_000 });
+  r = await tokenRecheck(r.pass, { ...c, now: T0 + 500_000 });
   assert.deepEqual([r.ok, b.calls.length], [true, calls], 'the next 300 s count from the re-check');
 });
 
@@ -83,7 +83,7 @@ test('recheckHoldingsSeconds: 0 = off; bad values are configuration errors', asy
   const { c, b } = cfg(() => rows(false), { recheckHoldingsSeconds: 0 });
   assert.equal((await tokenRecheck(mint(), { ...c, now: T0 + 800_000 })).ok, true);
   assert.equal(b.calls.length, 0);
-  for (const bad of [30, 3601, 1.5, '300']) await assert.rejects(tokenRecheck(mint(), { ...c, recheckHoldingsSeconds: bad as any }), /recheckHoldingsSeconds/);
+  for (const bad of [30, 3601, 1.5, '300']) await assert.rejects(tokenRecheck(mint(), { ...c, recheckHoldingsSeconds: bad }), /recheckHoldingsSeconds/);
   assert.throws(() => tokenSelfVerify({ site: SITE, store: memoryNonceStore(), passSecret: SECRET, assets: ['TOKENLOCK'], recheckHoldingsSeconds: 59 }), /recheckHoldingsSeconds/);
 });
 
