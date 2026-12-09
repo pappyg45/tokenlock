@@ -292,7 +292,7 @@ section('3a. canonical text: the same bytes as npm (shared vectors), and the off
     same(array($rc, @file_get_contents($out)), array(0, $SV['text'][1]['text']), 'php/tools/approved-wallets-text.php --out writes the exact text');
     exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__) . '/tools/approved-wallets-text.php') . ' --site=https://a.example --mode=wallets --serial=0 bc1qx 2>&1', $o2, $rc2);
     same($rc2, 1, 'the helper refuses a bad serial');
-    foreach (array(array(0, 'serial'), array(9007199254740992, 'serial'), array(1, 'site', 'https://exämple.org'), array(1, 'site', 'https://0x7f.1'), array(1, 'site', 'https://127.0.0.1'), array(1, 'site', 'https://[::1]'), array(1, 'site', 'ftp://a.example'), array(1, 'mode', 'token')) as $bad) {
+    foreach (array(array(0, 'serial'), array(9007199254740992, 'serial'), array(1, 'site', 'https://exämple.org'), array(1, 'site', 'https://0x7f.1'), array(1, 'site', 'https://127.0.0.1'), array(1, 'site', 'https://[::1]'), array(1, 'site', 'https://shop.example:'), array(1, 'site', 'https://shop.example:/members'), array(1, 'site', 'ftp://a.example'), array(1, 'mode', 'token')) as $bad) {
         $args = array('serial' => $bad[0], 'site' => 'https://a.example', 'mode' => 'wallets');
         if (isset($bad[2])) {
             $args[$bad[1]] = $bad[2];
@@ -332,7 +332,7 @@ section('3c. require_signed: accepted, tampered, non-owner, unsigned, serials, o
     aw_write($sig, signed_file($O, 5, array($A['address'])));
     $r = aw_chk($T, $block);
     same(array($code($r), $r['count']), array('ok', 1), 'a list signed by the owner is accepted');
-    same(trim((string) file_get_contents($T . '/data/approved-wallets.serial')), '5', 'the serial is kept in the data folder');
+    same(explode("\n", (string) file_get_contents($T . '/data/approved-wallets.serial'))[0] /* follow-up retarget: line 1 is the serial. Was: trim(whole file) */, '5', 'the serial is kept in the data folder');
     same(decoct(fileperms($T . '/data/approved-wallets.serial') & 0777), '600', 'the serial file is private (0600)');
     same($code(aw_chk($T, array('addresses' => array($A['address'], $B['address'])) + $block)), 'approved_wallets_bad_signature', 'an address added without signing again: refused');
     same($code(aw_chk($T, array('addresses' => array($B['address'])) + $block)), 'approved_wallets_bad_signature', 'an address changed: refused');
@@ -363,13 +363,13 @@ section('3c. require_signed: accepted, tampered, non-owner, unsigned, serials, o
     same($code(aw_chk($T, $block)), 'ok', 'the same serial again: accepted');
     aw_write($sig, signed_file($O, 6, array($A['address'], $B['address'])));
     same($code(aw_chk($T, array('addresses' => array($A['address'], $B['address'])) + $block)), 'ok', 'a higher serial: accepted');
-    same(trim((string) file_get_contents($T . '/data/approved-wallets.serial')), '6', 'the higher serial is kept');
+    same(explode("\n", (string) file_get_contents($T . '/data/approved-wallets.serial'))[0] /* follow-up retarget: line 1 is the serial. Was: trim(whole file) */, '6', 'the higher serial is kept');
     aw_write($sig, signed_file($O, 5, array($A['address'])));
     same($code(aw_chk($T, $block)), 'approved_wallets_rollback', 'the old serial-5 list replayed after 6: approved_wallets_rollback');
     // a bad signature never moves the serial
     aw_write($sig, signed_file($N, 99, array($A['address'])));
     aw_chk($T, $block);
-    same(trim((string) file_get_contents($T . '/data/approved-wallets.serial')), '6', 'a refused signature does not change the kept serial');
+    same(explode("\n", (string) file_get_contents($T . '/data/approved-wallets.serial'))[0] /* follow-up retarget: line 1 is the serial. Was: trim(whole file) */, '6', 'a refused signature does not change the kept serial');
     // file rules and settings
     aw_write($sig, signed_file($O, 7, array($A['address'])), 0620);
     same($code(aw_chk($T, $block)), 'approved_wallets_invalid', 'a signature file writable by group: refused');
@@ -431,6 +431,121 @@ section('3d. drop-in end to end: a signed list signs in; an unsigned edit is ref
     list($st4, $pg4) = aw_run($T, 'page', $cfg, array('cookie' => $pass));
     ok($st4 === 401 && is_array($pg4) && $pg4['code'] === 'pass_policy_changed', 'the pass from before the list changed: pass_policy_changed', $st4 . ' ' . json_encode($pg4));
     same(aw_outbound($T), array(), 'nothing fetched from tokenlock.ai or anywhere else');
+    rmrf($T);
+});
+
+// ------------------------------------------------------------------ 4. 0.6.12 follow-up: the serial file
+section('4a. serial file: missing = first use; empty, garbage or symlink refused; temp + rename; stray temp files ignored', function () use ($code) {
+    $O = wallet();
+    $A = wallet();
+    $T = aw_dir('serial');
+    $ser = $T . '/data/approved-wallets.serial';
+    $block = array('mode' => 'wallets', 'addresses' => array($A['address']), 'require_signed' => true, 'owner_addresses' => array($O['address']));
+    aw_write($T . '/data/approved-wallets.sig', signed_file($O, 5, array($A['address'])));
+    same($code(aw_chk($T, $block)), 'ok', 'missing serial file: first use, accepted');
+    list($text) = tokenlock_aw_signed_text(5, 'https://good.example', 'mainnet', 'wallets', array(), array($A['address']));
+    same(file_get_contents($ser), "5\n" . hash('sha256', $text) . "\n", 'the file holds the serial and the SHA-256 of the signed text');
+    same(decoct(fileperms($ser) & 0777), '600', 'the serial file is 0600');
+    same(decoct(fileperms($ser . '.lock') & 0777), '600', 'the lock file is 0600');
+    // interrupted write: a temp file left behind (partial content) never counts, and the old file is whole
+    file_put_contents($T . '/data/.approved-wallets.serial.deadbeef0000.tmp', '9');
+    same($code(aw_chk($T, $block)), 'ok', 'a stray partial temp file is ignored: the old file still decides');
+    same(explode("\n", file_get_contents($ser))[0], '5', 'the old serial is kept');
+    $ino = fileinode($ser);
+    aw_write($T . '/data/approved-wallets.sig', signed_file($O, 6, array($A['address'])));
+    same($code(aw_chk($T, $block)), 'ok', 'a higher serial is accepted');
+    clearstatcache();
+    ok(fileinode($ser) !== $ino, 'the new content replaced the file by rename (a new inode), never truncated in place');
+    same(count(glob($T . '/data/.approved-wallets.serial.*.tmp')), 1, 'no temp file of its own is left behind (only the stray one)');
+    foreach (array('' => 'an empty serial file', "\n" => 'a serial file with only a newline', "7" => 'a serial without its newline', "x\n" => 'garbage', "6\nnothex\n" => 'a bad hash line') as $bad => $label) {
+        file_put_contents($ser, $bad);
+        same($code(aw_chk($T, $block)), 'approved_wallets_invalid', "$label: refused (fails closed, never serial 0)");
+    }
+    unlink($ser);
+    file_put_contents($T . '/elsewhere.serial', "1\n");
+    symlink($T . '/elsewhere.serial', $ser);
+    same($code(aw_chk($T, $block)), 'approved_wallets_invalid', 'a serial file that is a symlink: refused');
+    unlink($ser);
+    unlink($ser . '.lock');
+    symlink($T . '/elsewhere.serial', $ser . '.lock');
+    same($code(aw_chk($T, $block)), 'approved_wallets_invalid', 'a lock file that is a symlink: refused');
+    rmrf($T);
+});
+
+section('4b. serial and content: same serial same text accepted; same serial other text refused; old format upgraded; higher stored', function () use ($code) {
+    $O = wallet();
+    $A = wallet();
+    $B = wallet();
+    $T = aw_dir('hash');
+    $ser = $T . '/data/approved-wallets.serial';
+    $sig = $T . '/data/approved-wallets.sig';
+    $blk = function ($addrs) use ($O) {
+        return array('mode' => 'wallets', 'addresses' => $addrs, 'require_signed' => true, 'owner_addresses' => array($O['address']));
+    };
+    $h = function ($addrs, $serial) {
+        list($t) = tokenlock_aw_signed_text($serial, 'https://good.example', 'mainnet', 'wallets', array(), $addrs);
+        return hash('sha256', $t);
+    };
+    aw_write($sig, signed_file($O, 3, array($A['address'])));
+    same($code(aw_chk($T, $blk(array($A['address'])))), 'ok', 'serial 3 accepted');
+    aw_write($sig, signed_file($O, 3, array($A['address']))); // signed again (a new signature), same text
+    same($code(aw_chk($T, $blk(array($A['address'])))), 'ok', 'the same serial and the same text: accepted');
+    aw_write($sig, signed_file($O, 3, array($A['address'], $B['address'])));
+    same($code(aw_chk($T, $blk(array($A['address'], $B['address'])))), 'approved_wallets_rollback', 'the same serial with other content, validly signed: refused');
+    same(file_get_contents($ser), "3\n" . $h(array($A['address']), 3) . "\n", 'the kept serial and hash are unchanged');
+    // a serial file from 0.6.12 before this change (serial only): accepted once, then the hash is kept
+    file_put_contents($ser, "3\n");
+    same($code(aw_chk($T, $blk(array($A['address'], $B['address'])))), 'ok', 'a serial file without a hash: the same serial is accepted once');
+    same(file_get_contents($ser), "3\n" . $h(array($A['address'], $B['address']), 3) . "\n", 'and its hash is stored');
+    aw_write($sig, signed_file($O, 3, array($A['address'])));
+    same($code(aw_chk($T, $blk(array($A['address'])))), 'approved_wallets_rollback', 'after that, other content at serial 3 is refused');
+    aw_write($sig, signed_file($O, 4, array($A['address'])));
+    same($code(aw_chk($T, $blk(array($A['address'])))), 'ok', 'a higher serial: accepted');
+    same(file_get_contents($ser), "4\n" . $h(array($A['address']), 4) . "\n", 'stored with its hash');
+    rmrf($T);
+});
+
+section('4c. every request: a changed file is seen at once, a failure is never remembered, parallel checks end at the highest serial', function () use ($code) {
+    $O = wallet();
+    $A = wallet();
+    $B = wallet();
+    $T = aw_dir('par');
+    $sig = $T . '/data/approved-wallets.sig';
+    $block = array('mode' => 'wallets', 'addresses' => array($A['address']), 'require_signed' => true, 'owner_addresses' => array($O['address']));
+    aw_write($sig, signed_file($O, 1, array($A['address'])));
+    same($code(aw_chk($T, $block)), 'ok', 'signed list accepted');
+    aw_write($sig, signed_file($B, 2, array($A['address'])));
+    same($code(aw_chk($T, $block)), 'approved_wallets_bad_signature', 'the signature file changed to a bad one: seen on the next check');
+    aw_write($sig, signed_file($O, 2, array($A['address'])));
+    same($code(aw_chk($T, $block)), 'ok', 'fixed: the next check accepts it (the failure was not remembered)');
+    // parallel: 12 processes, each with its own signed serial (3..14), all at once
+    $files = array();
+    for ($n = 3; $n <= 14; $n++) {
+        $files[$n] = $T . "/sig-$n.sig";
+        aw_write($files[$n], signed_file($O, $n, array($A['address'])));
+    }
+    $root = dirname(__DIR__);
+    $script = $T . '/one.php';
+    file_put_contents($script, '<?php require ' . var_export($root . '/tokenlock/approved-wallets.php', true) . ';'
+        . '$b = json_decode($argv[1], true); $r = tokenlock_aw_check($b, array("network" => "mainnet", "site" => "https://good.example", "data_dir" => ' . var_export($T . '/data', true)
+        . ', "install_key" => null, "docroot" => null)); echo $r["error"] === null ? "ok" : $r["error"];');
+    $procs = array();
+    $order = array_keys($files);
+    shuffle($order);
+    foreach ($order as $n) {
+        $b = $block + array('signature_file' => $files[$n]);
+        $procs[$n] = proc_open(array(PHP_BINARY, $script, json_encode($b)), array(1 => array('pipe', 'w'), 2 => array('pipe', 'w')), $pipes);
+        $out[$n] = $pipes[1];
+    }
+    $answers = array();
+    foreach ($procs as $n => $p) {
+        $answers[$n] = trim(stream_get_contents($out[$n]));
+        proc_close($p);
+    }
+    ok(count(array_filter($answers, function ($a) { return in_array($a, array('ok', 'approved_wallets_rollback'), true); })) === 12, 'every parallel check answered ok or rollback', json_encode($answers));
+    same($answers[14], 'ok', 'the highest serial was accepted');
+    same(explode("\n", file_get_contents($T . '/data/approved-wallets.serial'))[0], '14', 'the file ends at the highest serial');
+    same(count(glob($T . '/data/.approved-wallets.serial.*.tmp')), 0, 'no temp files left behind');
     rmrf($T);
 });
 

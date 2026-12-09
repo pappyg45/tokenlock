@@ -13,6 +13,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import * as SV from '../dist/self-verify.js';
+import { selfVerifyIdentity } from '../dist/signin-log/node.js';
 
 const SIGNED = JSON.parse(readFileSync(new URL('./fixtures/approved-wallets-signed.json', import.meta.url), 'utf8'));
 const FPV = JSON.parse(readFileSync(new URL('./fixtures/pass-fingerprint.json', import.meta.url), 'utf8'));
@@ -142,7 +143,7 @@ test('2c. Token only (tokenRecheck): Token changed → pass_policy_changed; the 
 // ------------------------------------------------------------------ 3
 test('3a. canonical text: byte-identical to the PHP vectors; the PHP helper prints the same bytes when PHP is here', () => {
   for (const v of SIGNED.text) assert.equal(SV.approvedWalletsText(v.input), v.text, v.id);
-  for (const bad of [{ serial: 0 }, { serial: 9007199254740992 }, { serial: 1.5 }, { site: 'https://exämple.org' }, { site: 'https://0x7f.1' }, { site: 'https://127.0.0.1' }, { site: 'https://[::1]' }, { site: 'ftp://a.example' }, { mode: 'token' }, { addresses: [] }, { addresses: ['nope'] }]) {
+  for (const bad of [{ serial: 0 }, { serial: 9007199254740992 }, { serial: 1.5 }, { site: 'https://exämple.org' }, { site: 'https://0x7f.1' }, { site: 'https://127.0.0.1' }, { site: 'https://[::1]' }, { site: 'https://shop.example:' }, { site: 'https://shop.example:/members' }, { site: 'ftp://a.example' }, { mode: 'token' }, { addresses: [] }, { addresses: ['nope'] }]) {
     assert.throws(() => SV.approvedWalletsText({ serial: 1, site: 'https://a.example', mode: 'wallets', addresses: [wallet().address], ...bad }), (e) => e.code === 'approved_wallets_invalid', JSON.stringify(bad));
   }
   let php = null;
@@ -179,7 +180,7 @@ test('3c. requireSigned: accepted, tampered, non-owner, unsigned, serials, other
   write(S.sig, sigFile(O, 5, [A.address]));
   const src = S.make();
   assert.equal((await src.get()).keys.length, 1, 'a list signed by the owner is accepted');
-  assert.equal(readFileSync(S.serial, 'utf8').trim(), '5', 'the serial is kept');
+  assert.equal(readFileSync(S.serial, 'utf8').split('\n')[0] /* follow-up retarget: line 1 is the serial. Was: .trim() */, '5', 'the serial is kept');
   assert.equal(statSync(S.serial).mode & 0o777, 0o600, 'the serial file is private');
   // sign-in with the signed list
   const store = SV.memoryNonceStore();
@@ -211,12 +212,12 @@ test('3c. requireSigned: accepted, tampered, non-owner, unsigned, serials, other
   assert.equal(await errCode(() => src.get()), 'ok', 'the same serial again');
   write(S.sig, sigFile(O, 6, [A.address, B.address]));
   assert.equal(await errCode(() => S.make({ addresses: [A.address, B.address] }).get()), 'ok', 'a higher serial');
-  assert.equal(readFileSync(S.serial, 'utf8').trim(), '6');
+  assert.equal(readFileSync(S.serial, 'utf8').split('\n')[0] /* follow-up retarget: line 1 is the serial. Was: .trim() */, '6');
   write(S.sig, sigFile(O, 5, [A.address]));
   assert.equal(await errCode(() => src.get()), 'approved_wallets_rollback', 'the old serial-5 list replayed after 6');
   write(S.sig, sigFile(N, 99, [A.address]));
   await errCode(() => src.get());
-  assert.equal(readFileSync(S.serial, 'utf8').trim(), '6', 'a refused signature never moves the serial');
+  assert.equal(readFileSync(S.serial, 'utf8').split('\n')[0] /* follow-up retarget: line 1 is the serial. Was: .trim() */, '6', 'a refused signature never moves the serial');
   // file rules and settings
   write(S.sig, sigFile(O, 7, [A.address]), 0o620);
   assert.equal(await errCode(() => src.get()), 'approved_wallets_invalid', 'a signature file writable by group');
@@ -245,4 +246,81 @@ test('3d. parseApprovedWalletsSignature: the same rules as PHP', () => {
   for (const bad of ['serial: 1', 'signature: x', 'serial: 01\nsignature: x', 'serial: 1\nserial: 2\nsignature: x', 'serial: 1\nsignature: x\nsigner: y', 'serial: 9007199254740992\nsignature: x', 42, null]) {
     assert.equal(SV.parseApprovedWalletsSignature(bad), null, JSON.stringify(bad));
   }
+});
+
+// ------------------------------------------------------------------ 0.6.12 follow-up
+test('F2. a Token only pass from tokenSelfVerify: selfVerifyIdentity with the fingerprint allows it, without refuses it; checkPass allows it', async () => {
+  const H = wallet();
+  const fetch = async () => new Response(JSON.stringify({ result: [{ asset: 'TOKENLOCK', quantity_normalized: '1' }], result_count: 1 }), { status: 200 });
+  const tl = SV.tokenSelfVerify({ site: SITE, store: SV.memoryNonceStore(), passSecret: SECRET, assets: ['TOKENLOCK'], tokenCheck: { servers: [{ type: 'counterparty-v2', url: 'https://node.example', name: 'n' }], cacheSeconds: 0, fetch } });
+  const c = await tl.challenge();
+  const r = await tl.verify({ challenge_id: c.challenge_id, address: H.address, signature: signLegacy(H.priv, c.message) });
+  assert.equal(r.ok, true);
+  const fp = SV.passFingerprint(null, { mode: 'token', tokens: ['TOKENLOCK'] });
+  assert.equal(await selfVerifyIdentity({ passSecret: SECRET, site: SITE, fingerprint: fp })(r.pass), H.address, 'with the Token only fingerprint: allowed');
+  assert.equal(await selfVerifyIdentity({ passSecret: SECRET, site: SITE })(r.pass), null, 'without it: refused');
+  assert.equal((await SV.verifyLocalPass(r.pass, { passSecret: SECRET, site: SITE, identityOnly: true })).code, 'pass_policy_changed', 'plain verifyLocalPass: pass_policy_changed (fails closed)');
+  assert.equal((await tl.checkPass(r.pass)).ok, true, 'checkPass: allowed');
+  assert.equal((await SV.tokenRecheck(r.pass, { passSecret: SECRET, site: SITE, assets: ['TOKENLOCK'], recheckHoldingsSeconds: 0, tokenCheck: { servers: [{ type: 'counterparty-v2', url: 'https://node.example', name: 'n' }], cacheSeconds: 0, fetch } })).ok, true, 'tokenRecheck: allowed');
+});
+
+test('F6. a pass whose f is not 32 hex characters is refused with pass_policy_changed and never throws', async () => {
+  const i = Date.now();
+  const good = SV.passFingerprint(null);
+  for (const f of ['é'.repeat(32), 'é' + good.slice(1), good.toUpperCase(), good + '0', good.slice(1), 'g'.repeat(32), 42, null, ['x']]) {
+    const pass = SV.issuePass({ sub: 'bc1qholder', h: [], k: null, n: 'n'.repeat(32), s: SITE, i, e: i + 600e3, f }, SECRET);
+    let v;
+    await assert.doesNotReject(async () => { v = await SV.verifyLocalPass(pass, { passSecret: SECRET, identityOnly: true, site: SITE }); }, JSON.stringify(f));
+    assert.deepEqual([v.valid, v.code], [false, 'pass_policy_changed'], JSON.stringify(f));
+  }
+});
+
+test('F3. serial file: missing = first use; empty, garbage or symlink refused; temp + rename; a stray temp file ignored', async () => {
+  const O = wallet(), A = wallet();
+  const S = signedSource({ addresses: [A.address], ownerAddresses: [O.address] });
+  const hash = (serial, addrs) => createHash('sha256').update(SV.approvedWalletsText({ serial, site: SITE, mode: 'wallets', addresses: addrs })).digest('hex');
+  write(S.sig, sigFile(O, 5, [A.address]));
+  assert.equal(await errCode(() => S.make().get()), 'ok', 'missing serial file: first use');
+  assert.equal(readFileSync(S.serial, 'utf8'), `5\n${hash(5, [A.address])}\n`, 'serial and SHA-256 of the signed text');
+  assert.equal(statSync(S.serial).mode & 0o777, 0o600);
+  writeFileSync(path.join(S.dir, '.approved-wallets.serial.deadbeef0000.tmp'), '9');
+  assert.equal(await errCode(() => S.make().get()), 'ok', 'a stray partial temp file is ignored');
+  const ino = statSync(S.serial).ino;
+  write(S.sig, sigFile(O, 6, [A.address]));
+  assert.equal(await errCode(() => S.make().get()), 'ok', 'higher serial');
+  assert.notEqual(statSync(S.serial).ino, ino, 'replaced by rename (a new inode)');
+  for (const [bad, label] of [['', 'empty'], ['\n', 'only a newline'], ['7', 'no newline'], ['x\n', 'garbage'], ['6\nnothex\n', 'bad hash line']]) {
+    writeFileSync(S.serial, bad);
+    assert.equal(await errCode(() => S.make().get()), 'approved_wallets_invalid', `${label}: refused, never serial 0`);
+  }
+  unlinkSync(S.serial);
+  const other = path.join(S.dir, 'elsewhere'); writeFileSync(other, '1\n'); symlinkSync(other, S.serial);
+  assert.equal(await errCode(() => S.make().get()), 'approved_wallets_invalid', 'symlink refused');
+});
+
+test('F4. serial and content: same text accepted, other text at the same serial refused, old format upgraded once, higher stored; parallel ends at the highest', async () => {
+  const O = wallet(), A = wallet(), B = wallet();
+  const S = signedSource({ ownerAddresses: [O.address] });
+  const hash = (serial, addrs) => createHash('sha256').update(SV.approvedWalletsText({ serial, site: SITE, mode: 'wallets', addresses: addrs })).digest('hex');
+  const at = (addrs) => S.make({ addresses: addrs });
+  write(S.sig, sigFile(O, 3, [A.address]));
+  assert.equal(await errCode(() => at([A.address]).get()), 'ok');
+  write(S.sig, sigFile(O, 3, [A.address]));
+  assert.equal(await errCode(() => at([A.address]).get()), 'ok', 'same serial, same text (a new signature)');
+  write(S.sig, sigFile(O, 3, [A.address, B.address]));
+  assert.equal(await errCode(() => at([A.address, B.address]).get()), 'approved_wallets_rollback', 'same serial, other content, validly signed');
+  assert.equal(readFileSync(S.serial, 'utf8'), `3\n${hash(3, [A.address])}\n`, 'unchanged');
+  writeFileSync(S.serial, '3\n');
+  assert.equal(await errCode(() => at([A.address, B.address]).get()), 'ok', 'no hash kept: accepted once');
+  assert.equal(readFileSync(S.serial, 'utf8'), `3\n${hash(3, [A.address, B.address])}\n`, 'and the hash stored');
+  write(S.sig, sigFile(O, 3, [A.address]));
+  assert.equal(await errCode(() => at([A.address]).get()), 'approved_wallets_rollback', 'then other content at 3 is refused');
+  // parallel in one process: serials 4..15 at once end at 15
+  const files = [];
+  for (let n = 4; n <= 15; n++) { const f = path.join(S.dir, `s${n}.sig`); write(f, sigFile(O, n, [A.address])); files.push([n, f]); }
+  files.sort(() => Math.random() - 0.5);
+  const got = await Promise.all(files.map(([n, f]) => errCode(() => S.make({ addresses: [A.address], signatureFile: f }).get()).then((c) => [n, c])));
+  assert.ok(got.every(([, c]) => c === 'ok' || c === 'approved_wallets_rollback'), JSON.stringify(got));
+  assert.equal(readFileSync(S.serial, 'utf8').split('\n')[0], '15', 'ends at the highest serial');
+  assert.equal(readFileSync(S.serial, 'utf8'), `15\n${hash(15, [A.address])}\n`);
 });

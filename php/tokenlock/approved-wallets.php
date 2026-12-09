@@ -202,7 +202,9 @@ function tokenlock_aw_signed_text($serial, $site, $network, $mode, $tokens, $add
     if (!is_int($serial) || $serial < 1 || $serial > TOKENLOCK_AW_MAX_SERIAL) {
         return array(null, 'the serial must be a whole number from 1 to 9007199254740991');
     }
-    $origin = tokenlock_sv_site_origin($site);
+    // The site as typed: scheme, host and an optional port with digits (the same pattern as npm's canonicalSite()), so
+    // an empty port (https://shop.example:) is refused here as in npm, never silently dropped.
+    $origin = is_string($site) && preg_match('#^https?://(?:[^@/?\#]*@)?[A-Za-z0-9.-]+(?::[0-9]+)?(?:[/?\#]|$)#i', $site) ? tokenlock_sv_site_origin($site) : null;
     if ($origin !== null) {
         $origin = preg_replace(array('#^(https://[^/]+):443$#', '#^(http://[^/]+):80$#'), '$1', $origin);
     }
@@ -302,48 +304,125 @@ function tokenlock_aw_signature_path($block, $dataDir, $installKey)
 }
 
 /**
- * 0.6.12: replay protection. Keeps the highest accepted serial in <data>/approved-wallets.<install>.serial (or
- * approved-wallets.serial). A lower serial is refused, the same serial is accepted, a higher one is stored. Fails closed:
- * no data folder, or a serial file that cannot be read, locked or written, refuses the list. Returns null (accepted) or
- * array(code, why).
+ * 0.6.12: replay protection. The serial file <data>/approved-wallets.<install>.serial (or approved-wallets.serial) holds
+ * two lines: the highest accepted serial, and the SHA-256 (hex) of the signed text accepted with it:
+ *
+ *   12
+ *   9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+ *
+ * A lower serial is refused (approved_wallets_rollback). The same serial is accepted only with the same signed text; the
+ * same serial with other content is refused too (approved_wallets_rollback). A higher serial is stored with its hash.
+ * A file with only the serial line (0.6.12 before this change) has no hash kept: the same serial is accepted once and
+ * its hash stored. A missing file is first use (serial 0); a file that exists but is empty or unreadable refuses the
+ * list (approved_wallets_invalid), as does a symlink or no data folder.
+ *
+ * Locking: a separate lock file (<serial file>.lock, 0600) is opened and checked to be the regular file at that path (the
+ * same inode as lstat, so never a symlink). The read and compare run under a shared lock; only when something must be
+ * written is the lock dropped, an exclusive lock taken, the file read again and the decision made again. The new
+ * content is written to a temp file in the same folder (0600) and renamed over the serial file, so a crash, a kill or a
+ * full disk leaves the old file whole. Returns null (accepted) or array(code, why).
  */
-function tokenlock_aw_serial_accept($serial, $dataDir, $installKey)
+function tokenlock_aw_serial_accept($serial, $dataDir, $installKey, $signedText = null)
 {
     if ($dataDir === null || !is_dir($dataDir)) {
         return array('approved_wallets_invalid', 'no private data folder to keep the list serial in (needed with require_signed)');
     }
     $path = $dataDir . '/approved-wallets.' . ($installKey !== null ? $installKey . '.' : '') . 'serial';
-    if (is_link($path)) {
-        return array('approved_wallets_invalid', 'the serial file is a symlink');
+    $hash = $signedText === null ? null : hash('sha256', $signedText);
+    $lockPath = $path . '.lock';
+    clearstatcache(true, $lockPath);
+    if (is_link($lockPath)) {
+        return array('approved_wallets_invalid', 'the serial lock file is a symlink');
     }
-    $h = @fopen($path, 'c+');
-    if ($h === false) {
-        return array('approved_wallets_invalid', 'the serial file cannot be opened for writing');
+    $lock = @fopen($lockPath, 'c');
+    if ($lock === false) {
+        return array('approved_wallets_invalid', 'the serial lock file cannot be opened');
     }
-    @chmod($path, 0600);
     try {
-        if (!flock($h, LOCK_EX)) {
+        $fs = fstat($lock);
+        $ls = @lstat($lockPath);
+        if ($fs === false || $ls === false || $fs['ino'] !== $ls['ino'] || $fs['dev'] !== $ls['dev'] || ($ls['mode'] & 0170000) !== 0100000) {
+            return array('approved_wallets_invalid', 'the serial lock file is not a regular file');
+        }
+        if (($ls['mode'] & 0777) !== 0600) {
+            @chmod($lockPath, 0600); // the same inode as the open handle (checked above)
+        }
+        if (!flock($lock, LOCK_SH)) {
             return array('approved_wallets_invalid', 'the serial file cannot be locked');
         }
-        $raw = stream_get_contents($h, 64);
-        $raw = is_string($raw) ? trim($raw) : false;
-        if ($raw === false || ($raw !== '' && !preg_match('/^[1-9][0-9]{0,15}$/', $raw))) {
-            return array('approved_wallets_invalid', 'the serial file cannot be read (it should hold one whole number)');
+        $d = tokenlock_aw_serial_decide($path, $serial, $hash);
+        if ($d[0] !== 'write') {
+            return $d[0] === 'ok' ? null : $d;
         }
-        $kept = $raw === '' ? 0 : (int) $raw;
-        if ($serial < $kept) {
-            return array('approved_wallets_rollback', 'the signed list has serial ' . $serial . ', lower than serial ' . $kept . ' already accepted (an older list)');
+        flock($lock, LOCK_UN);
+        if (!flock($lock, LOCK_EX)) {
+            return array('approved_wallets_invalid', 'the serial file cannot be locked');
         }
-        if ($serial > $kept) {
-            if (!ftruncate($h, 0) || rewind($h) === false || fwrite($h, $serial . "\n") === false || !fflush($h)) {
-                return array('approved_wallets_invalid', 'the serial file cannot be written');
-            }
+        $d = tokenlock_aw_serial_decide($path, $serial, $hash); // again: another request may have written meanwhile
+        if ($d[0] !== 'write') {
+            return $d[0] === 'ok' ? null : $d;
         }
-        return null;
+        return tokenlock_aw_serial_write($path, $serial . "\n" . ($hash !== null ? $hash . "\n" : ''));
     } finally {
-        @flock($h, LOCK_UN);
-        fclose($h);
+        @flock($lock, LOCK_UN);
+        fclose($lock);
     }
+}
+
+/** 0.6.12: read the serial file and decide. Returns array('ok'), array('write') or array(code, why). */
+function tokenlock_aw_serial_decide($path, $serial, $hash)
+{
+    clearstatcache(true, $path);
+    $st = @lstat($path);
+    if ($st === false) {
+        return array('write'); // first use: serial 0, nothing kept
+    }
+    if (($st['mode'] & 0170000) === 0120000) {
+        return array('approved_wallets_invalid', 'the serial file is a symlink');
+    }
+    if (($st['mode'] & 0170000) !== 0100000 || $st['size'] > 128) {
+        return array('approved_wallets_invalid', 'the serial file cannot be read (it should hold a serial and a hash)');
+    }
+    $raw = @file_get_contents($path, false, null, 0, 129);
+    if (!is_string($raw) || !preg_match('/^([1-9][0-9]{0,15})\n(?:([0-9a-f]{64})\n)?$/', $raw, $m)) {
+        return array('approved_wallets_invalid', 'the serial file is empty or cannot be read (it should hold a serial and a hash): restore it, or raise the serial and sign again');
+    }
+    $kept = (int) $m[1];
+    $keptHash = isset($m[2]) && $m[2] !== '' ? $m[2] : null;
+    if ($serial < $kept) {
+        return array('approved_wallets_rollback', 'the signed list has serial ' . $serial . ', lower than serial ' . $kept . ' already accepted (an older list)');
+    }
+    if ($serial > $kept) {
+        return array('write');
+    }
+    if ($keptHash === null) {
+        return $hash === null ? array('ok') : array('write'); // a serial file without a hash: accept once, keep the hash
+    }
+    if ($hash === null || !hash_equals($keptHash, $hash)) {
+        return array('approved_wallets_rollback', 'the signed list has serial ' . $serial . ', already accepted with other content (the content changed): raise the serial and sign again');
+    }
+    return array('ok');
+}
+
+/** 0.6.12: write the serial file through a temp file in the same folder and rename(). Returns null or array(code, why). */
+function tokenlock_aw_serial_write($path, $content)
+{
+    $tmp = dirname($path) . '/.' . basename($path) . '.' . bin2hex(random_bytes(6)) . '.tmp';
+    $h = @fopen($tmp, 'x');
+    if ($h === false) {
+        return array('approved_wallets_invalid', 'the serial file cannot be written');
+    }
+    @chmod($tmp, 0600);
+    $ok = fwrite($h, $content) === strlen($content) && fflush($h);
+    if ($ok && function_exists('fsync')) {
+        $ok = fsync($h);
+    }
+    fclose($h);
+    if (!$ok || !@rename($tmp, $path)) {
+        @unlink($tmp);
+        return array('approved_wallets_invalid', 'the serial file cannot be written');
+    }
+    return null;
 }
 
 /**
@@ -396,7 +475,7 @@ function tokenlock_aw_check_signed($block, $mode, $addresses, $tokens, $network,
     if (!$ok) {
         return array('approved_wallets_bad_signature', 'the signature does not match this list, site, mode, Token(s) and serial from an owner address');
     }
-    return tokenlock_aw_serial_accept($parsed[0], $dataDir, $installKey);
+    return tokenlock_aw_serial_accept($parsed[0], $dataDir, $installKey, $signed);
 }
 
 /**

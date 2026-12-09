@@ -205,31 +205,60 @@ export function parseApprovedWalletsSignature(text: unknown): { serial: number; 
   return { serial: n, signature: got.signature };
 }
 
-// One serial check at a time in this process (the file write is atomic; see serialAccept).
-let serialChain: Promise<unknown> = Promise.resolve();
-/** 0.6.12: keep the highest accepted serial. Lower: approved_wallets_rollback; same: accepted; higher: stored. Fails closed. */
-async function serialAccept(file: string, serial: number): Promise<void> {
-  const run = async () => {
+/**
+ * 0.6.12: replay protection, the same rules and file format as PHP. The serial file holds two lines: the highest accepted
+ * serial and the SHA-256 (hex) of the signed text accepted with it. Lower serial: approved_wallets_rollback; the same
+ * serial with other content: approved_wallets_rollback; the same serial and text: accepted; higher: stored with its
+ * hash. A file with only the serial line (no hash kept) accepts its serial once and stores the hash. A missing file is
+ * first use; a file that exists but is empty, unreadable or a symlink is approved_wallets_invalid.
+ * The read and compare need no lock; a write goes through one queue per process, reads the file again, and replaces it
+ * with a temp file in the same folder (0600) and rename(), so a crash leaves the old file whole. Node has no file lock:
+ * give each process its own serialFile, or run one process per list (see the README).
+ */
+type SerialDecision = 'ok' | 'write';
+async function serialDecide(file: string, serial: number, hash: string): Promise<SerialDecision> {
+  const fs = await import('node:fs/promises');
+  let st: any = null;
+  try { st = await fs.lstat(file); } catch (e: any) { if (e?.code !== 'ENOENT') invalid('the serial file cannot be read'); }
+  if (!st) return 'write'; // first use
+  if (st.isSymbolicLink()) invalid('the serial file is a symlink');
+  if (!st.isFile() || st.size > 128) invalid('the serial file cannot be read (it should hold a serial and a hash)');
+  const raw = await fs.readFile(file, 'utf8').catch(() => invalid('the serial file cannot be read'));
+  const m = /^([1-9][0-9]{0,15})\n(?:([0-9a-f]{64})\n)?$/.exec(raw as string);
+  if (!m) invalid('the serial file is empty or cannot be read (it should hold a serial and a hash): restore it, or raise the serial and sign again');
+  const kept = Number((m as RegExpExecArray)[1]);
+  const keptHash = (m as RegExpExecArray)[2] ?? null;
+  if (serial < kept) throw new SelfVerifyError('approved_wallets_rollback', `Approved Wallets list: the signed list has serial ${serial}, lower than serial ${kept} already accepted (an older list).`, 503);
+  if (serial > kept) return 'write';
+  if (keptHash === null) return 'write'; // no hash kept yet: accept once, keep it
+  if (keptHash !== hash) throw new SelfVerifyError('approved_wallets_rollback', `Approved Wallets list: the signed list has serial ${serial}, already accepted with other content (the content changed): raise the serial and sign again.`, 503);
+  return 'ok';
+}
+let serialQueue: Promise<unknown> = Promise.resolve();
+async function serialAccept(file: string, serial: number, signedText: string): Promise<void> {
+  const hash = hex(sha256(new TextEncoder().encode(signedText)));
+  if ((await serialDecide(file, serial, hash)) === 'ok') return;
+  const write = async () => {
+    if ((await serialDecide(file, serial, hash)) === 'ok') return; // again: another check may have written meanwhile
     const fs = await import('node:fs/promises');
-    let kept = 0;
-    let st: any = null;
-    try { st = await fs.lstat(file); } catch (e: any) { if (e?.code !== 'ENOENT') invalid('the serial file cannot be read'); }
-    if (st) {
-      if (st.isSymbolicLink()) invalid('the serial file is a symlink');
-      if (!st.isFile() || st.size > 64) invalid('the serial file cannot be read (it should hold one whole number)');
-      const raw = (await fs.readFile(file, 'utf8').catch(() => invalid('the serial file cannot be read'))).replace(/^[ \t\n\r\0\x0B]+|[ \t\n\r\0\x0B]+$/g, '');
-      if (raw !== '' && !/^[1-9][0-9]{0,15}$/.test(raw)) invalid('the serial file cannot be read (it should hold one whole number)');
-      kept = raw === '' ? 0 : Number(raw);
-    }
-    if (serial < kept) throw new SelfVerifyError('approved_wallets_rollback', `Approved Wallets list: the signed list has serial ${serial}, lower than serial ${kept} already accepted (an older list).`, 503);
-    if (serial > kept) {
-      const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-      try { await fs.writeFile(tmp, serial + '\n', { mode: 0o600, flag: 'wx' }); await fs.rename(tmp, file); }
-      catch { await fs.unlink(tmp).catch(() => {}); invalid('the serial file cannot be written'); }
+    const nodePath = await import('node:path');
+    const { randomBytes } = await import('node:crypto');
+    const tmp = nodePath.join(nodePath.dirname(file), `.${nodePath.basename(file)}.${randomBytes(6).toString('hex')}.tmp`);
+    let fh: any = null;
+    try {
+      fh = await fs.open(tmp, 'wx', 0o600);
+      await fh.writeFile(`${serial}\n${hash}\n`);
+      await fh.sync();
+      await fh.close(); fh = null;
+      await fs.rename(tmp, file);
+    } catch {
+      if (fh) await fh.close().catch(() => {});
+      await fs.unlink(tmp).catch(() => {});
+      invalid('the serial file cannot be written');
     }
   };
-  const p = serialChain.then(run, run);
-  serialChain = p.catch(() => {});
+  const p = serialQueue.then(write, write);
+  serialQueue = p.catch(() => {});
   return p;
 }
 
@@ -246,7 +275,7 @@ async function checkSigned(sg: SignedSettings, mode: ApprovedWalletsMode, networ
   if (!sg.owners.some((o) => verifyMessageSignature(o, signed, parsed.signature))) {
     throw new SelfVerifyError('approved_wallets_bad_signature', 'Approved Wallets list: the signature does not match this list, site, mode, Token(s) and serial from an owner address.', 503);
   }
-  await serialAccept(sg.serialFile, parsed.serial);
+  await serialAccept(sg.serialFile, parsed.serial, signed);
 }
 
 /** The policy for a checked list (the same shape as the signed list). */
