@@ -47,7 +47,8 @@ ick($bad === array(), 'S1/S2 tokenlock_sv_evaluate denies every identity-flag va
 $T = (int) (microtime(true) * 1000); $SECRET = str_repeat('s', 40); $bad = array();
 foreach ($POL as $pn => $p0) {
     $p = array_merge($p0, array('issued_at' => tokenlock_sv_iso($T - 60000), 'expires_at' => tokenlock_sv_iso($T + 3600000)));
-    $pass = tokenlock_sv_issue_pass(array('v' => 1, 'sub' => $A, 'h' => array('GOODTOKEN'), 'k' => $p['mode'] === 'registered_keys' ? 'k1' : null, 'n' => 'n', 's' => 's', 'i' => $T - 1000, 'e' => $T + 3600000), $SECRET);
+    $pass = tokenlock_sv_issue_pass(array('v' => 1, 'sub' => $A, 'h' => array('GOODTOKEN'), 'k' => $p['mode'] === 'registered_keys' ? 'k1' : null, 'n' => 'n', 's' => 's', 'i' => $T - 1000, 'e' => $T + 3600000,
+        'f' => tokenlock_sv_pass_fingerprint($p)), $SECRET); // 0.6.12 retarget: f = fingerprint of the policy it is checked against. Was: no f.
     $src = tokenlock_sv_local_policy($p);
     $opts = array('resource' => array('identity_only' => true));
     foreach (array_merge(array('resource=nested identity_only' => array('resource' => array('identity_only' => true)), 'identity_only "true"' => array('identity_only' => 'true'), 'identity_only 1' => array('identity_only' => 1), 'identity_only + resource null' => array('identity_only' => true, 'resource' => null), 'resource null' => array('resource' => null), 'resource array()' => array('resource' => array()), 'camelCase identityOnly' => array('identityOnly' => true), 'no request' => array())) as $vn => $o) {

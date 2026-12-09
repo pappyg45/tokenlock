@@ -66,7 +66,7 @@ section('2 public_origin set, Host evil.example', function () use ($T, $base, $H
     // a pass minted under good.example
     $now = (int) floor(microtime(true) * 1000);
     $pass = tokenlock_sv_issue_pass(array('sub' => $H['address'], 'h' => array('TOKENLOCK'), 'k' => 'token', 'n' => str_repeat('b', 32), 's' => 'https://good.example',
-        'i' => $now, 'e' => $now + 600000), str_repeat('q', 40));
+        'i' => $now, 'e' => $now + 600000, 'f' => tokenlock_sv_pass_fingerprint(null, array('TOKENLOCK'), false, 'token')), str_repeat('q', 40)); // 0.6.12 retarget: f = the site's Token list fingerprint. Was: no f.
     $_SERVER['HTTP_HOST'] = 'evil.example';
     tokenlock_configure($cfg);
     $v = tokenlock_tc_check_local_pass($pass, tokenlock_config());

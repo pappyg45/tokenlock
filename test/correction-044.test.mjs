@@ -122,7 +122,8 @@ test('A5 a policy issued in the future (not yet valid) is refused on every path,
   assert.equal(SV.evaluate(policyBase(later), { address: A, held: ['GOTPROOF'], identityOnly: true }).allowed, false);
 });
 test('G2 a valid local policy still works (no regression)', async () => {
-  const ok = await SV.verifyLocalPass(pass({ k: 'k1' }), { passSecret: SECRET, policy: SV.localPolicy({ mode: 'registered_keys', keys: [KEY] }), resource: { path: '/private', method: 'GET' } });
+  // 0.6.12 retarget: the pass carries the policy's fingerprint (f), as sign-in sets it. Was: pass({ k: 'k1' }).
+  const ok = await SV.verifyLocalPass(pass({ k: 'k1', f: SV.passFingerprint({ mode: 'registered_keys', keys: [KEY] }) }), { passSecret: SECRET, policy: SV.localPolicy({ mode: 'registered_keys', keys: [KEY] }), resource: { path: '/private', method: 'GET' } });
   assert.deepEqual([ok.valid, ok.allowed, ok.code], [true, true, 'ok']);
 });
 
@@ -191,7 +192,8 @@ test('G4 README and error docs describe current behavior', async () => {
   assert.match(row, /400/, 'README errors table: status 400'); assert.match(row, /bad_resource/);
   assert.ok(!/current 0\.4\.2/.test(readme), 'README: PHP current version');
   for (const l of readme.split('\n').filter((x) => /drop the resource|drop `resource`/.test(x))) assert.match(l, /identityOnly/, 'README: identity-only guidance names identityOnly: true: ' + l);
-  const r = await SV.verifyLocalPass(pass(), { passSecret: SECRET, resource: { path: '/x', method: 'GET' } });
+  // 0.6.12 retarget: the pass carries the no-policy fingerprint (f), as sign-in sets it. Was: pass().
+  const r = await SV.verifyLocalPass(pass({ f: SV.passFingerprint(null) }), { passSecret: SECRET, resource: { path: '/x', method: 'GET' } });
   assert.doesNotMatch(r.reason, /drop `resource`/, 'policy_required reason names { identityOnly: true }');
   assert.match(r.reason, /identityOnly/);
 });

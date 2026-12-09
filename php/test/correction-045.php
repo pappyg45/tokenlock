@@ -36,7 +36,10 @@ $ev = function ($p, $res = null, $addr = null) use ($A, $RES) {
     try { return tokenlock_sv_evaluate($p, $addr ?: $A, array('GOTPROOF'), $res ?: $RES); } catch (Throwable $e) { return array('allowed' => false, 'reason' => 'threw:' . get_class($e) . ':' . $e->getMessage()); }
 };
 $pass = function ($k = 'k1') use ($A, $S, $now) {
-    return tokenlock_sv_issue_pass(array('sub' => $A, 'h' => array('GOTPROOF'), 'k' => $k, 'n' => 'n1', 's' => 'https://shop.example', 'i' => $now, 'e' => $now + 3600000), $S);
+    // 0.6.12 retarget: the pass carries the fingerprint (f) of the one-key policy (this address, active) it is checked
+    // against, as sign-in sets it. Was: no f.
+    return tokenlock_sv_issue_pass(array('sub' => $A, 'h' => array('GOTPROOF'), 'k' => $k, 'n' => 'n1', 's' => 'https://shop.example', 'i' => $now, 'e' => $now + 3600000,
+        'f' => tokenlock_sv_pass_fingerprint(array('mode' => 'registered_keys', 'keys' => array(array('address' => $A, 'status' => 'active'))))), $S);
 };
 $MISSING = array(
     'no permissions field' => array(),

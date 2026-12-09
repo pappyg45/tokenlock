@@ -4,7 +4,7 @@
 // Run: node --test test/token-pass-0610.test.mjs (after npm run build; part of npm test)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { issuePass, tokenRecheck, tokenSelfVerify, memoryNonceStore } from '../dist/self-verify.js';
+import { issuePass, tokenRecheck, tokenSelfVerify, memoryNonceStore, passFingerprint } from '../dist/self-verify.js';
 
 const SECRET = 'p'.repeat(40);
 const SITE = 'https://good.example';
@@ -23,8 +23,11 @@ function fakeBalances(route) {
 }
 const rows = (held) => [200, { result: held ? [{ asset: 'TOKENLOCK', quantity_normalized: '1' }] : [], result_count: held ? 1 : 0 }];
 const T0 = Date.UTC(2026, 11, 8, 12, 0, 0);
+// 0.6.12 retarget: the pass carries the fingerprint (f) of the site's Token list when it was issued (default: the
+// Tokens it names), as sign-in sets it. Was: no f.
 const mint = (o = {}) =>
-  issuePass({ sub: ADDR, h: o.h ?? ['TOKENLOCK'], k: 'token', n: 'b'.repeat(32), s: o.s ?? SITE, i: o.i ?? T0, e: o.e ?? T0 + 900_000, ...(o.r !== undefined ? { r: o.r } : {}) }, SECRET);
+  issuePass({ sub: ADDR, h: o.h ?? ['TOKENLOCK'], k: 'token', n: 'b'.repeat(32), s: o.s ?? SITE, i: o.i ?? T0, e: o.e ?? T0 + 900_000, ...(o.r !== undefined ? { r: o.r } : {}),
+    f: o.f ?? passFingerprint(null, { mode: 'token', tokens: o.h?.length ? o.h : ['TOKENLOCK'] }) }, SECRET);
 const cfg = (held, extra = {}) => {
   const b = fakeBalances(held);
   return { b, c: { passSecret: SECRET, site: SITE, assets: ['TOKENLOCK'], tokenCheck: { servers: [{ type: 'counterparty-v2', url: NODE, name: 'node' }], cacheSeconds: 0, fetch: b.fetch }, ...extra } };
@@ -41,9 +44,15 @@ test('a pass for OLDTOKEN fails once the site names NEWTOKEN', async () => {
   const { c } = cfg(() => rows(true));
   const p = mint({ h: ['OLDTOKEN'] });
   assert.equal((await tokenRecheck(p, { ...c, assets: ['OLDTOKEN'], now: T0 + 1000 })).ok, true, 'accepted while the site names OLDTOKEN');
-  const r = await tokenRecheck(p, { ...c, assets: ['NEWTOKEN'], now: T0 + 1000 });
-  assert.deepEqual([r.ok, r.code], [false, 'bad_pass']);
-  assert.equal((await tokenRecheck(p, { ...c, assets: ['newtoken', 'oldtoken'], now: T0 + 1000 })).ok, true, 'names are compared as Token names (any one is enough)');
+  let r = await tokenRecheck(p, { ...c, assets: ['NEWTOKEN'], now: T0 + 1000 });
+  // 0.6.12 retarget: a changed Token list changes the policy fingerprint, so the pass is refused before the Token
+  // names are compared, and adding a Token to the list refuses old passes too. Was: 'bad_pass', and the second check
+  // expected ok === true ('names are compared as Token names (any one is enough)').
+  assert.deepEqual([r.ok, r.code], [false, 'pass_policy_changed']);
+  r = await tokenRecheck(p, { ...c, assets: ['newtoken', 'oldtoken'], now: T0 + 1000 });
+  assert.deepEqual([r.ok, r.code], [false, 'pass_policy_changed'], 'a Token added to the list: signed in again');
+  const p2 = mint({ h: ['OLDTOKEN'], f: passFingerprint(null, { mode: 'token', tokens: ['NEWTOKEN', 'OLDTOKEN'] }) });
+  assert.equal((await tokenRecheck(p2, { ...c, assets: ['newtoken', 'oldtoken'], now: T0 + 1000 })).ok, true, 'names are compared as Token names (any one is enough)');
 });
 
 test('a pass that lives longer than 24 h fails (e - i = 90000 s)', async () => {

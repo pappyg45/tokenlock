@@ -1146,6 +1146,9 @@ function tokenlock_tc_check_local_pass($pass, $cfg, $now = null)
     if (!empty($cfg['revoked_before'])) {
         $po['revoked_before'] = $cfg['revoked_before']; // 0.6.10
     }
+    // 0.6.12: the pass must carry the fingerprint of this site's Token only rule (its Token(s) now), as sign-in set it.
+    $tcN = tokenlock_tc_settings($cfg['token_check'], isset($cfg['cache_dir']) ? $cfg['cache_dir'] : null);
+    $po['fingerprint'] = tokenlock_sv_pass_fingerprint(null, $tcN['assets'], false, 'token');
     $v = tokenlock_sv_verify_local_pass((string) $pass, $po);
     if (is_array($v) && !empty($v['valid']) && !empty($v['allowed'])) {
         $info = array('valid' => true, 'allowed' => true, 'address' => isset($v['address']) ? $v['address'] : '', 'assets_held' => isset($v['assets_held']) && is_array($v['assets_held']) ? $v['assets_held'] : array(),

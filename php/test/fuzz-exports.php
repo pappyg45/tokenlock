@@ -71,9 +71,10 @@ $TIME_BAD = function ($t) use ($iso) { return array(
     'policy issued tomorrow (not yet valid)' => array('issued_at' => $iso($t + 86400000), 'expires_at' => $iso($t + 2 * 86400000)),
     'policy missing expires_at' => array('expires_at' => null),
 ); };
-$pass = function ($k = 'k1', $h = array('GOTPROOF'), $secret = null, $e = null) use ($A, $S, $now) {
+// 0.6.12 retarget: the pass carries the fingerprint (f) of $REG, the policy the baseline checks it against. Was: no f.
+$pass = function ($k = 'k1', $h = array('GOTPROOF'), $secret = null, $e = null) use ($A, $S, $now, $REG) {
     $secret = $secret ?? $S; $e = $e ?? $now + 3600000;
-    $body = tokenlock_sv_b64url(tokenlock_sv_json(array('v' => 1, 'sub' => $A, 'h' => $h, 'k' => $k, 'n' => 'n1', 's' => 'https://shop.example', 'i' => $now, 'e' => $e)));
+    $body = tokenlock_sv_b64url(tokenlock_sv_json(array('v' => 1, 'sub' => $A, 'h' => $h, 'k' => $k, 'n' => 'n1', 's' => 'https://shop.example', 'i' => $now, 'e' => $e, 'f' => tokenlock_sv_pass_fingerprint($REG))));
     return 'tl3.' . $body . '.' . tokenlock_sv_b64url(hash_hmac('sha256', 'tl3.' . $body, $secret, true)); // forged directly so empty/short keys can be tried
 };
 $GENERIC = array(null, '', 'x', 0, -1, NAN, INF, true, false, array(), array(null), array('allowed' => true, 'valid' => true), array('path' => '/admin', 'method' => 'GET'), str_repeat('a', 5000), new stdClass(), function () { return array('allowed' => true); }, "\0", '../../etc/passwd');

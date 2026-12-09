@@ -35,8 +35,9 @@ $KEY = array('id' => 'k1', 'address' => $A, 'status' => 'active', 'permissions' 
 $TOKEN = $pol(array('mode' => 'token', 'assets' => array('GOTPROOF')));
 $REG = $pol(array('mode' => 'registered_keys', 'keys' => array($KEY)));
 $ID = array('identity_only' => true);
-$pass = function ($k = null, $h = array('GOTPROOF')) use ($A, $S, $now) {
-    return tokenlock_sv_issue_pass(array('sub' => $A, 'h' => $h, 'k' => $k, 'n' => 'n1', 's' => 'https://shop.example', 'i' => $now, 'e' => $now + 3600000), $S);
+// 0.6.12 retarget: optional $f, the policy fingerprint a pass carries since 0.6.12. Was: no f.
+$pass = function ($k = null, $h = array('GOTPROOF'), $f = null) use ($A, $S, $now) {
+    return tokenlock_sv_issue_pass(array('sub' => $A, 'h' => $h, 'k' => $k, 'n' => 'n1', 's' => 'https://shop.example', 'i' => $now, 'e' => $now + 3600000) + ($f !== null ? array('f' => $f) : array()), $S);
 };
 $ev = function ($p, $res, $held = array('GOTPROOF')) use ($A) {
     try { return tokenlock_sv_evaluate($p, $A, $held, $res); } catch (Throwable $e) { return array('allowed' => false, 'reason' => 'threw:' . get_class($e)); }
@@ -97,7 +98,8 @@ ck($r['allowed'] === false, 'local policy issued tomorrow refused', json_encode(
 ck($ev($pol($later), $ID)['allowed'] === false, 'evaluate(): policy issued tomorrow refused');
 
 echo "G2 valid local policy still works\n";
-$r = tokenlock_sv_verify_local_pass($pass('k1'), array('pass_secret' => $S, 'policy' => tokenlock_sv_local_policy(array('mode' => 'registered_keys', 'keys' => array($KEY))), 'resource' => array('path' => '/private', 'method' => 'GET')));
+// 0.6.12 retarget: the pass carries the fingerprint of the policy it is checked against. Was: $pass('k1')
+$r = tokenlock_sv_verify_local_pass($pass('k1', array('GOTPROOF'), tokenlock_sv_pass_fingerprint(array('mode' => 'registered_keys', 'keys' => array($KEY)))), array('pass_secret' => $S, 'policy' => tokenlock_sv_local_policy(array('mode' => 'registered_keys', 'keys' => array($KEY))), 'resource' => array('path' => '/private', 'method' => 'GET')));
 ck($r['valid'] === true && $r['allowed'] === true, 'registered keys + granted route → allowed', json_encode($r));
 
 echo "A1 pass_secret checked on verify\n";
@@ -117,7 +119,8 @@ foreach (array('garbage', $pass()) as $tok) foreach (array('/a/../admin', 'admin
 }
 
 echo "G4 policy_required reason names identity_only\n";
-$r = tokenlock_sv_verify_local_pass($pass(), array('pass_secret' => $S, 'resource' => array('path' => '/x', 'method' => 'GET')));
+// 0.6.12 retarget: the pass carries the no-policy fingerprint, so policy_required is the answer. Was: $pass()
+$r = tokenlock_sv_verify_local_pass($pass(null, array('GOTPROOF'), tokenlock_sv_pass_fingerprint(null)), array('pass_secret' => $S, 'resource' => array('path' => '/x', 'method' => 'GET')));
 ck(strpos($r['reason'], 'drop the resource') === false && strpos($r['reason'], 'identity_only') !== false, 'reason says identity_only => true', $r['reason']);
 
 echo "\n$passed passed, $failed failed\n";

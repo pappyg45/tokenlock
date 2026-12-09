@@ -1174,7 +1174,7 @@ function tokenlock_sv_evaluate($policy, $address, $held, $resource = null, $now 
 function tokenlock_sv_reasons()
 {
     return array(
-        'ok' => 'Signed in.', 'bad_pass' => 'Not a valid pass.', 'bad_name' => 'Names are 4–12 letters A–Z and do not start with A.', 'wrong_site' => 'This pass was issued for another site.', 'pass_revoked' => 'This pass was revoked. Sign in again.', 'bad_site' => '`site` must be your origin, e.g. https://shop.example.', 'route_not_allowed' => 'This key is not allowed on this route.', 'method_not_allowed' => 'This key is not allowed to use this method here.',
+        'ok' => 'Signed in.', 'bad_pass' => 'Not a valid pass.', 'bad_name' => 'Names are 4–12 letters A–Z and do not start with A.', 'wrong_site' => 'This pass was issued for another site.', 'pass_revoked' => 'This pass was revoked. Sign in again.', 'pass_policy_changed' => 'This site\'s access rules changed since you signed in. Sign in again.', 'bad_site' => '`site` must be your origin, e.g. https://shop.example.', 'route_not_allowed' => 'This key is not allowed on this route.', 'method_not_allowed' => 'This key is not allowed to use this method here.',
         'environment_not_allowed' => 'This key is not allowed in this environment.', 'bad_path' => 'Not a valid path.', 'unknown_challenge' => 'This sign-in request is unknown or was already used. Start again.',
         'expired' => 'This sign-in request expired. Start again.', 'bad_signature' => 'The signature does not match this address and message.', 'bad_address' => 'Not a Bitcoin address we support.',
         'not_holder' => 'This wallet does not hold the token.', 'lookup_failed' => 'Could not read holdings right now. Try again in a minute.', 'lookup_disagreement' => 'Holdings sources disagree. Try again in a minute.',
@@ -1295,7 +1295,8 @@ function tokenlock_sv_verify_sign_in($input, $cfg, $now = null)
             return $out('not_registered', array('address' => $address, 'assets_held' => array()));
         }
         $exp = $now + tokenlock_sv_pass_ttl((int) $rec['pass_ttl_s'], $ev['key'], $policy, $now) * 1000;
-        $pass = tokenlock_sv_issue_pass(array('sub' => $address, 'h' => array(), 'k' => $kid, 'n' => $cid, 's' => $rec['site'], 'i' => $now, 'e' => $exp), $cfg['pass_secret']);
+        $pass = tokenlock_sv_issue_pass(array('sub' => $address, 'h' => array(), 'k' => $kid, 'n' => $cid, 's' => $rec['site'], 'i' => $now, 'e' => $exp,
+            'f' => tokenlock_sv_sign_in_fingerprint($cfg, $policy)), $cfg['pass_secret']); // 0.6.12: bound to the policy in force
         return $out('ok', array('address' => $address, 'assets_held' => array(), 'pass' => $pass, 'expires_at' => tokenlock_sv_iso($exp), 'key_id' => $kid));
     }
     // An Approved Wallets challenge under a policy that requires a Token: there is no Token to check.
@@ -1355,8 +1356,21 @@ function tokenlock_sv_verify_sign_in($input, $cfg, $now = null)
         }
     }
     $exp = $now + $ttl * 1000;
-    $pass = tokenlock_sv_issue_pass(array('sub' => $address, 'h' => $held, 'k' => $keyId, 'n' => $cid, 's' => $rec['site'], 'i' => $now, 'e' => $exp), $cfg['pass_secret']);
+    $pass = tokenlock_sv_issue_pass(array('sub' => $address, 'h' => $held, 'k' => $keyId, 'n' => $cid, 's' => $rec['site'], 'i' => $now, 'e' => $exp,
+        'f' => tokenlock_sv_sign_in_fingerprint($cfg, $policy)), $cfg['pass_secret']); // 0.6.12: bound to the policy in force
     return $out('ok', array('address' => $address, 'assets_held' => $held, 'pass' => $pass, 'expires_at' => tokenlock_sv_iso($exp), 'key_id' => $keyId));
+}
+
+/** 0.6.12: the fingerprint for a pass issued now: $cfg['fingerprint'] (32 hex) when the caller gives one, else from the policy. */
+function tokenlock_sv_sign_in_fingerprint($cfg, $policy)
+{
+    if (isset($cfg['fingerprint'])) {
+        if (!is_string($cfg['fingerprint']) || !preg_match('/^[0-9a-f]{32}$/D', $cfg['fingerprint'])) {
+            tokenlock_sv_fail('bad_options', "'fingerprint' must be 32 lower-case hex characters (tokenlock_sv_pass_fingerprint()).", 500);
+        }
+        return $cfg['fingerprint'];
+    }
+    return tokenlock_sv_pass_fingerprint($policy);
 }
 
 /** Pass lifetime: the challenge's, capped by the key's (or the policy default for its owner type) and the key's expiry. */
@@ -1380,6 +1394,54 @@ function tokenlock_sv_revoked_ms($v)
     }
     $t = strtotime($v);
     return $t === false ? null : $t * 1000;
+}
+
+/**
+ * 0.6.12: the text a local pass's policy fingerprint is the hash of. $mode: 'token' | 'wallets' | 'wallets_token' (null:
+ * from $policy: none or a token-mode policy is 'token', v 2 'wallets', other registered_keys 'wallets_token'). $tokens /
+ * $anyName: the Token(s) the site requires (null: the policy's 'assets' / 'any_name'); Approved Wallets requires none.
+ * Tokens are normalized like token_check (tokenlock_tc_asset) and sorted, so case and order never change it. The list is
+ * every key of a registered_keys policy as "address status", sorted. The same text in npm (passFingerprintText).
+ */
+function tokenlock_sv_pass_fingerprint_text($policy, $tokens = null, $anyName = null, $mode = null)
+{
+    require_once dirname(__FILE__) . '/token-check.php'; // tokenlock_tc_asset()
+    $p = is_array($policy) ? $policy : null;
+    if ($mode === null) {
+        $mode = ($p === null || ($p['mode'] ?? null) !== 'registered_keys') ? 'token' : ((($p['v'] ?? null) === 2) ? 'wallets' : 'wallets_token');
+    }
+    $tokens = $tokens !== null ? $tokens : (($p !== null && isset($p['assets']) && is_array($p['assets'])) ? $p['assets'] : array());
+    $anyName = $anyName !== null ? (bool) $anyName : ($p !== null && ($p['any_name'] ?? null) === true);
+    $t = array();
+    if ($mode !== 'wallets') {
+        foreach ((array) $tokens as $a) {
+            if (is_string($a)) {
+                $n = tokenlock_tc_asset($a);
+                $t[$n !== null ? $n : $a] = true;
+            }
+        }
+    } else {
+        $anyName = false;
+    }
+    $t = array_keys($t);
+    sort($t, SORT_STRING);
+    $w = array();
+    if ($p !== null && ($p['mode'] ?? null) === 'registered_keys' && isset($p['keys']) && is_array($p['keys'])) {
+        foreach ($p['keys'] as $k) {
+            if (is_array($k)) {
+                $w[] = (is_string($k['address'] ?? null) ? $k['address'] : '') . ' ' . (is_string($k['status'] ?? null) ? $k['status'] : '');
+            }
+        }
+    }
+    sort($w, SORT_STRING);
+    return "tokenlock pass policy v1\nmode " . $mode . "\ntokens " . implode(',', $t) . "\nany_name " . ($anyName ? 'yes' : 'no')
+        . "\nwallets " . count($w) . ($w ? "\n" . implode("\n", $w) : '');
+}
+
+/** 0.6.12: the policy fingerprint of a local pass ('f'): the first 32 hex of SHA-256 of tokenlock_sv_pass_fingerprint_text(). */
+function tokenlock_sv_pass_fingerprint($policy, $tokens = null, $anyName = null, $mode = null)
+{
+    return substr(hash('sha256', tokenlock_sv_pass_fingerprint_text($policy, $tokens, $anyName, $mode)), 0, 32);
 }
 
 /** Local pass: tl3.<base64url(json)>.<base64url(hmac-sha256)>, keyed by YOUR secret (never ours). */
@@ -1412,7 +1474,7 @@ function tokenlock_sv_verify_local_pass($token, $o)
         return $early('bad_resource');
     }
     foreach (array_keys($o) as $k) {
-        if (!in_array($k, array('pass_secret', 'policy', 'resource', 'identity_only', 'now', 'site', 'revoked_before'), true)) {
+        if (!in_array($k, array('pass_secret', 'policy', 'resource', 'identity_only', 'now', 'site', 'revoked_before', 'fingerprint'), true)) {
             return $early('bad_resource');
         }
     }
@@ -1424,6 +1486,11 @@ function tokenlock_sv_verify_local_pass($token, $o)
         if ($revokedMs === null) {
             return $early('bad_resource');
         }
+    }
+    // 0.6.12: 'fingerprint' (32 hex, tokenlock_sv_pass_fingerprint()): the policy fingerprint the pass must carry. Without
+    // it, the fingerprint of 'policy' (or of no policy) is expected.
+    if (isset($o['fingerprint']) && (!is_string($o['fingerprint']) || !preg_match('/^[0-9a-f]{32}$/D', $o['fingerprint']))) {
+        return $early('bad_resource');
     }
     // 0.4.4: the HMAC key is checked like tokenlock_sv_issue_pass() checks it. 0.4.3 cast whatever it got to a string, so a
     // missing or empty pass_secret verified passes anyone can forge with an empty key.
@@ -1481,29 +1548,50 @@ function tokenlock_sv_verify_local_pass($token, $o)
     $policyRequired = function ($identityValid) use ($base, $R) {
         return array_merge(array('valid' => false, 'allowed' => false, 'identity_valid' => $identityValid, 'code' => 'policy_required', 'reason' => $R['policy_required']), $base);
     };
+    // 0.6.12: the pass is bound to the policy in force when it was issued (mode, required Token(s), Approved Wallets list
+    // with each key's status). Any change, or a pass without 'f' (0.6.11 and older), means: sign in again
+    // (pass_policy_changed, never valid). The policy's own refusals (expired, revoked key, route...) keep their codes; a
+    // pass that would be allowed, or only refused for this page, is refused with pass_policy_changed instead. The HMAC
+    // covers 'f', so an edited 'f' is bad_pass above.
+    $policyChanged = function ($pol) use ($o, $p) {
+        $wantF = isset($o['fingerprint']) ? $o['fingerprint'] : tokenlock_sv_pass_fingerprint($pol);
+        return !isset($p['f']) || !is_string($p['f']) || !hash_equals($wantF, $p['f']);
+    };
     if (empty($o['policy']) && $hasResource) {
         // 0.3.0 answered allowed => true here although no route, method or environment rule was checked (advisory 2026-11-18).
-        return $policyRequired(true);
+        return $policyChanged(null) ? $early('pass_policy_changed') : $policyRequired(true);
     }
+    $pol = null;
     if (!empty($o['policy'])) {
         list($pol, $err) = tokenlock_sv_policy_get($o['policy']);
         if ($err) {
             return $no($err, $base);
         }
+    }
+    if ($pol !== null) {
         // tokenlock_sv_evaluate() checks the policy's shape and validity window against $now first (0.4.4), then the mode:
         // a token-mode policy has no route rules, so a resource is policy_required (0.4.0).
         $ID = array('identity_only' => true);
         $ev = tokenlock_sv_evaluate($pol, $p['sub'] ?? '', $p['h'] ?? array(), $hasResource ? $req : $ID, $now);
         if ($ev['reason'] === 'policy_required') {
+            if ($policyChanged($pol)) {
+                return $early('pass_policy_changed');
+            }
             $idv = tokenlock_sv_evaluate($pol, $p['sub'] ?? '', $p['h'] ?? array(), $ID, $now);
             return $policyRequired(!empty($idv['allowed']));
         }
         if (!$ev['allowed']) {
+            if (in_array($ev['reason'], $scope, true) && $policyChanged($pol)) {
+                return $early('pass_policy_changed'); // 0.6.12: not "valid but not here": the pass itself is stale
+            }
             return $no($ev['reason'], $base);
         }
         if (($pol['mode'] ?? '') === 'registered_keys' && (($ev['key']['id'] ?? null) !== ($p['k'] ?? null))) {
             return $no('not_registered', $base); // pass bound to its key
         }
+    }
+    if ($policyChanged($pol)) {
+        return $early('pass_policy_changed');
     }
     return array_merge(array('valid' => true, 'allowed' => true, 'code' => 'ok', 'reason' => 'Allowed.'), $base);
 }

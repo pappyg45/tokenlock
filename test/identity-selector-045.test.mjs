@@ -39,7 +39,8 @@ test('S3 verifyLocalPass refuses every variant (token-mode and registered); top-
   const T = Date.now(); // localPolicy().get() checks the policy window against the real clock
   for (const [pn, p0] of Object.entries(POLICIES)) {
     const p = { ...p0, issued_at: iso(T - 60e3), expires_at: iso(T + 3600e3) };
-    const pass = SV.issuePass({ sub: A, h: ['GOODTOKEN'], k: p.mode === 'registered_keys' ? 'k1' : null, n: 'n', s: 's', i: T - 1000, e: T + 3600e3 }, SECRET);
+    // 0.6.12 retarget: the pass carries the fingerprint (f) of the policy it is checked against, as sign-in sets it.
+    const pass = SV.issuePass({ sub: A, h: ['GOODTOKEN'], k: p.mode === 'registered_keys' ? 'k1' : null, n: 'n', s: 's', i: T - 1000, e: T + 3600e3, f: SV.passFingerprint(p) }, SECRET);
     for (const [vn, req] of VARIANTS) { const r = await SV.verifyLocalPass(pass, { passSecret: SECRET, policy: SV.localPolicy(p), ...req }); if (r.valid || r.allowed) fails.push(`${pn} / ${vn}: ${JSON.stringify(r).slice(0, 120)}`); }
     const c = await SV.verifyLocalPass(pass, { passSecret: SECRET, policy: SV.localPolicy(p), identityOnly: true }); if (!c.valid) fails.push(`${pn} / control: ${c.code}`);
   }

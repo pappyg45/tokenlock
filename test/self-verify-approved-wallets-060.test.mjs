@@ -248,7 +248,8 @@ test('V6 passes: wallet-only pass under v2, then v1 + TOKEN, Token pass under v2
   assert.equal(r2.code, 'ok', 'a key without permissions signs in (identity only)');
   assert.equal((await chk(r2.pass, { policy: pol, resource: res('/api/reports', 'GET', 'production') })).code, 'policy_invalid', 'no explicit permissions + resource');
   assert.equal((await chk(r.pass, { policy: SV.localPolicy(v1(now, keys.slice(0, 1))), identityOnly: true })).code, 'not_holder', 'wallet-only pass under a v1 + TOKEN policy');
-  const tokenPass = SV.issuePass({ sub: w.address, h: ['TOKENLOCK'], k: 'key_w', n: 'n'.repeat(32), s: SITE, i: now, e: now + 600e3 }, SECRET);
+  // 0.6.12 retarget: the pass carries the fingerprint (f) of the v2 policy it is checked under, as sign-in sets it. Was: no f.
+  const tokenPass = SV.issuePass({ sub: w.address, h: ['TOKENLOCK'], k: 'key_w', n: 'n'.repeat(32), s: SITE, i: now, e: now + 600e3, f: SV.passFingerprint(await pol.get()) }, SECRET);
   assert.equal((await chk(tokenPass, { policy: pol, identityOnly: true })).code, 'ok', 'Token pass under v2 while the key is active');
   assert.equal((await chk(tokenPass, { policy: SV.localPolicy(v2(now, [key('key_w', w.address, { status: 'revoked' })])), identityOnly: true })).code, 'key_revoked');
   const kNull = SV.issuePass({ sub: w.address, h: [], k: null, n: 'n'.repeat(32), s: SITE, i: now, e: now + 600e3 }, SECRET);

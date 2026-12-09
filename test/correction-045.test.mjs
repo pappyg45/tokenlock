@@ -26,7 +26,10 @@ const future = (ms = 3600e3) => new Date(Date.now() + ms).toISOString();
 const policy = (keys) => ({ v: 1, typ: 'tokenlock.policy', site_id: 'local', seq: 1, issued_at: new Date(Date.now() - 60e3).toISOString(), expires_at: future(), mode: 'registered_keys', orgs: [], revoked_assets: [], keys });
 const key = (extra, address = A, id = 'k1') => ({ id, address, status: 'active', ...extra });
 const ev = (pol, resource = RES, address = A) => SV.evaluate(pol, { address, held: ['GOTPROOF'], resource });
-const pass = (k = 'k1', sub = A) => SV.issuePass({ sub, h: ['GOTPROOF'], k, n: 'n1', s: 'https://shop.example', i: Date.now(), e: Date.now() + 3600e3 }, SECRET);
+// 0.6.12 retarget: the pass carries the fingerprint (f) of the one-key policy (this address, active) these tests check it
+// against, as sign-in sets it. Was: no f.
+const pass = (k = 'k1', sub = A) => SV.issuePass({ sub, h: ['GOTPROOF'], k, n: 'n1', s: 'https://shop.example', i: Date.now(), e: Date.now() + 3600e3,
+  f: SV.passFingerprint({ mode: 'registered_keys', keys: [{ address: sub, status: 'active' }] }) }, SECRET);
 const lp = (keys, resource = RES, p = pass()) => SV.verifyLocalPass(p, { passSecret: SECRET, policy: SV.localPolicy(policy(keys)), resource });
 
 // Missing / null / undefined / empty-object permission shapes: the reviewer's four plus variants.

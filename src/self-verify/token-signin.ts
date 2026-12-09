@@ -7,7 +7,7 @@
 // same events into the npm sign-in log sinks (fileLog, kvLog, webhookLog); pass the incoming request to challenge() /
 // verify() for the visitor's IP, browser and path. toSigninLogEvent() does the conversion for your own onSignin.
 import { sha256 } from '@noble/hashes/sha2.js';
-import { createChallenge, verifySignIn, verifyLocalPass, issuePass, normalizeAsset, type NonceStore, type PolicySource, type SignInResult, type ChallengeRecord } from './index.js';
+import { createChallenge, verifySignIn, verifyLocalPass, issuePass, normalizeAsset, passFingerprint, type NonceStore, type PolicySource, type SignInResult, type ChallengeRecord } from './index.js';
 import { tokenCheckSettings, tokenCheckProvider, checkBalances, type TokenCheckOptions, type TokenCheckSettings, type CheckMeta } from './token-check.js';
 import { emitSignin, type SigninLogLike } from '../signin-log/emit.js';
 
@@ -143,6 +143,8 @@ function passPayload(pass: string): any | null {
 /**
  * 0.6.10: the Token only pass check for Express / Next / any Node server, the same as the PHP drop-in 0.6.10:
  *   1. verifyLocalPass(pass, { passSecret, identityOnly: true, site });
+ *      0.6.12: and the pass carries the fingerprint of this Token only rule (`assets`): another Token set, or a pass from
+ *      0.6.11 or older, is pass_policy_changed (sign in again);
  *   2. the pass names one of `assets` (a pass minted for no Token, or for a Token the site no longer names, is bad_pass);
  *   3. its lifetime (e - i) is at most 24 h;
  *   4. every `recheckHoldingsSeconds` (default 300) since it was issued or last re-checked, the Token balance is read
@@ -158,7 +160,8 @@ export async function tokenRecheck(pass: string, cfg: TokenRecheckOptions): Prom
   const n: TokenCheckSettings = isTokenCheckSettings(cfg.tokenCheck) ? cfg.tokenCheck : tokenCheckSettings((cfg.tokenCheck ?? {}) as TokenCheckOptions);
   const now = cfg.now ?? Date.now();
   const no = (status: 401 | 503, code: string, reason: string, clearCookie: boolean, extra: Partial<TokenRecheckAnswer> = {}): TokenRecheckAnswer => ({ ok: false, status, code, reason, clearCookie, ...extra });
-  const v = await verifyLocalPass(String(pass ?? ''), { passSecret: cfg.passSecret, identityOnly: true, site: cfg.site, now, ...(cfg.revokedBefore !== undefined ? { revokedBefore: cfg.revokedBefore } : {}) });
+  const v = await verifyLocalPass(String(pass ?? ''), { passSecret: cfg.passSecret, identityOnly: true, site: cfg.site, now, ...(cfg.revokedBefore !== undefined ? { revokedBefore: cfg.revokedBefore } : {}),
+    fingerprint: passFingerprint(null, { mode: 'token', tokens: assets }) }); // 0.6.12
   if (!(v.valid && v.allowed)) return no(401, v.code, v.reason, true);
   const p = passPayload(String(pass));
   if (!p || typeof p.sub !== 'string' || !Number.isInteger(p.i) || !Number.isInteger(p.e)) return no(401, 'bad_pass', 'Not a valid pass.', true);
@@ -255,7 +258,10 @@ export function tokenSelfVerify(o: TokenSelfVerifyOptions) {
     let r: SignInResult;
     try {
       r = await verifySignIn({ challenge_id: String(input?.challenge_id ?? ''), address: String(input?.address ?? ''), signature: String(input?.signature ?? '') },
-        { store, passSecret: o.passSecret, holdings: mode === 'wallets' ? undefined : holdings as any, policy: o.policy, network: o.network }); // 0.6.11: Approved Wallets reads no balance
+        { store, passSecret: o.passSecret, holdings: mode === 'wallets' ? undefined : holdings as any, policy: o.policy, network: o.network, // 0.6.11: Approved Wallets reads no balance
+          // 0.6.12: Token only binds the pass to this site's Token(s) (as checkPass / tokenRecheck expects); the Approved
+          // Wallets modes bind it to their policy (verifyLocalPass with that policy expects the same).
+          ...(mode === 'token' ? { fingerprint: passFingerprint(null, { mode: 'token', tokens: await assetsFor() }) } : {}) });
     } catch {
       await emit({ event: 'signin', result: 'fail', code: 'unavailable', address: input?.address ?? null, tokens_required: [], tokens_held: null, holder_check: null, nonce: input?.challenge_id ?? null, nonce_issued: null, nonce_expires: null, pass_id: null, pass_expires: null, extra: balanceExtra(meta) }, request, sig);
       return { ok: false, status: 503, code: 'unavailable', error: 'Could not check the signature right now. Try again.' };

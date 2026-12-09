@@ -137,7 +137,8 @@ test('access rule + local pass: registered key routes (canonical, case-insensiti
   // `now` (PB.now here): the fixture policy expired by the real clock, so its window is widened for this local copy.
   const win = { issued_at: new Date(PB.now - 60e3).toISOString(), expires_at: new Date(Date.now() + 10 * 365 * 86400e3).toISOString() };
   const policy = SV.localPolicy({ ...pol, ...win });
-  const pass = SV.issuePass({ sub: 'bc1qfixtureaddressa', h: ['GOTPROOF'], k: 'key_a', n: 'c', s: 'https://shop.example', i: Date.now(), e: Date.now() + 60e3 }, SECRET);
+  // 0.6.12 retarget: the pass carries the fingerprint (f) of the policy in force, as sign-in sets it. Was: no f.
+  const pass = SV.issuePass({ sub: 'bc1qfixtureaddressa', h: ['GOTPROOF'], k: 'key_a', n: 'c', s: 'https://shop.example', i: Date.now(), e: Date.now() + 60e3, f: SV.passFingerprint(await policy.get()) }, SECRET);
   const lp = (o) => SV.verifyLocalPass(pass, { passSecret: SECRET, policy, now: PB.now, ...o });
   assert.equal((await lp({ resource: { path: '/api/x', method: 'GET', environment: 'production' } })).allowed, true);
   const d = await lp({ resource: { path: '/admin', method: 'GET', environment: 'production' } });

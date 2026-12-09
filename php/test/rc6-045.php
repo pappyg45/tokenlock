@@ -35,7 +35,8 @@ $r = $signIn('__none__', tokenlock_sv_static_provider(array($B => array('GOTPROO
 rk($r['code'] === 'ok', 'S1 control: the site-listed asset (GOTPROOF) still counts with a positive balance', $r['code']);
 
 $secret = str_repeat('s', 40);
-$mk = function ($site) use ($secret) { return tokenlock_sv_issue_pass(array('sub' => 'bc1qx', 'h' => array('GOTPROOF'), 'k' => null, 'n' => str_repeat('a', 32), 's' => $site, 'i' => tokenlock_sv_now(), 'e' => tokenlock_sv_now() + 600000), $secret); };
+$mk = function ($site) use ($secret) { return tokenlock_sv_issue_pass(array('sub' => 'bc1qx', 'h' => array('GOTPROOF'), 'k' => null, 'n' => str_repeat('a', 32), 's' => $site, 'i' => tokenlock_sv_now(), 'e' => tokenlock_sv_now() + 600000,
+    'f' => tokenlock_sv_pass_fingerprint(null)), $secret); }; // 0.6.12 retarget: f = the no-policy fingerprint (identity-only checks). Was: no f.
 $v = function ($pass, $extra) use ($secret) { return tokenlock_sv_verify_local_pass($pass, array_merge(array('pass_secret' => $secret, 'identity_only' => true), $extra)); };
 $r = $v($mk('https://a.example'), array('site' => 'https://b.example'));
 rk($r['code'] === 'wrong_site' && $r['valid'] === false, 'site binding: a pass for site A is refused at site B sharing the pass_secret (wrong_site)', $r['code']);

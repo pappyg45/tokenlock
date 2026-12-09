@@ -26,7 +26,10 @@ $cfgFor = function ($tcv) use ($T, $SITE) {
 $mint = function ($o = array()) use ($SECRET, $SITE, $ADDR) {
     $i = isset($o['i']) ? $o['i'] : tokenlock_sv_now();
     return tokenlock_sv_issue_pass(array('sub' => $ADDR, 'h' => isset($o['h']) ? $o['h'] : array('TOKENLOCK'), 'k' => 'token', 'n' => str_repeat('b', 32),
-        's' => $SITE, 'i' => $i, 'e' => isset($o['e']) ? $o['e'] : $i + 900000), $SECRET);
+        's' => $SITE, 'i' => $i, 'e' => isset($o['e']) ? $o['e'] : $i + 900000,
+        // 0.6.12 retarget: the pass carries the fingerprint (f) of the site's Token list when it was issued (default: the
+        // Tokens it names), as sign-in sets it. Was: no f.
+        'f' => isset($o['f']) ? $o['f'] : tokenlock_sv_pass_fingerprint(null, !empty($o['h']) ? $o['h'] : array('TOKENLOCK'), false, 'token')), $SECRET);
 };
 $held = function ($yes) use ($NODE, $ADDR) {
     return array($NODE . '/v2/addresses/' . $ADDR => v2rows($yes ? array(array('asset' => 'TOKENLOCK', 'quantity_normalized' => '1')) : array()));
@@ -49,7 +52,9 @@ section('1 tokenlock_tc_check_local_pass', function () use ($tc, $cfgFor, $mint,
     $old = $mint(array('h' => array('OLDTOKEN'), 'i' => $i));
     same($check($old, $cfgFor($tc(array('OLDTOKEN'))), $i + 1000)['valid'] ?? null, true, 'OLDTOKEN pass is valid while the site names OLDTOKEN');
     $r = $check($old, $cfgFor($tc(array('NEWTOKEN'))), $i + 1000);
-    same(array($r['valid'] ?? null, $r['code'] ?? null), array(false, 'bad_pass'), 'the same pass fails after the config switches to NEWTOKEN');
+    // 0.6.12 retarget: a changed Token list changes the policy fingerprint, so the pass is refused before the Token names
+    // are compared. Was: 'bad_pass'.
+    same(array($r['valid'] ?? null, $r['code'] ?? null), array(false, 'pass_policy_changed'), 'the same pass fails after the config switches to NEWTOKEN');
     $r = $check($mint(array('i' => $i, 'e' => $i + 90000000)), $cfgFor($tc()), $i + 1000);
     same(array($r['valid'] ?? null, $r['code'] ?? null), array(false, 'bad_pass'), 'a pass with e - i = 90000 s fails');
     same($check($mint(array('i' => $i, 'e' => $i + 86400000)), $cfgFor($tc()), $i + 1000)['valid'] ?? null, true, 'e - i = 86400 s exactly is fine');

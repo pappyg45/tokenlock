@@ -12,7 +12,8 @@ const sha = (b) => createHash('sha256').update(b).digest();
 const SECRET = 'z'.repeat(40);
 const ADDR = 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq';
 const NOW = Date.parse('2026-11-18T18:00:00.000Z');
-const pass = (k = null) => SV.issuePass({ sub: ADDR, h: ['TOKENLOCK'], k, n: 'a'.repeat(32), s: 'https://app.example', i: NOW, e: NOW + 900e3 }, SECRET);
+// 0.6.12 retarget: the pass carries a policy fingerprint (f), as sign-in sets it: by default the no-policy one. Was: no f.
+const pass = (k = null, f = SV.passFingerprint(null)) => SV.issuePass({ sub: ADDR, h: ['TOKENLOCK'], k, n: 'a'.repeat(32), s: 'https://app.example', i: NOW, e: NOW + 900e3, f }, SECRET);
 
 function signedBundle({ seq = 1, now = Date.now(), ttlMs = 600e3 } = {}) {
   const sk = secp256k1.utils.randomSecretKey(); const pk = Buffer.from(schnorr.getPublicKey(sk)).toString('hex');
@@ -48,7 +49,7 @@ test('0.3.3 verifyLocalPass: identity-only check (no resource) still works witho
 
 test('0.3.3 verifyLocalPass: resource + policy evaluates route, method and environment', async () => {
   const policy = SV.localPolicy({ keys: [{ id: 'key_1', address: ADDR, status: 'active', permissions: { routes: ['/api/*'], methods: ['GET'], environments: ['production'] } }] });
-  const p = pass('key_1');
+  const p = pass('key_1', SV.passFingerprint(await policy.get())); // 0.6.12 retarget. Was: pass('key_1')
   const lp = (resource) => SV.verifyLocalPass(p, { passSecret: SECRET, policy, resource, now: NOW });
   assert.equal((await lp({ path: '/api/reports', method: 'GET', environment: 'production' })).allowed, true);
   assert.equal((await lp({ path: '/admin', method: 'GET', environment: 'production' })).code, 'route_not_allowed');

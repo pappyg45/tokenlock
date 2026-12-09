@@ -114,7 +114,8 @@ $ADDR = 'bc1qagentaddressxxxxxxxxxxxxxxxxxxxxxxxx';
 $PS = str_repeat('s', 40);
 $POL = array('mode' => 'registered_keys', 'keys' => array(array('id' => 'key_a', 'address' => $ADDR, 'status' => 'active', 'owner_type' => 'agent', 'org_id' => null, 'assets' => array(),
     'permissions' => array('routes' => array('/members/*'), 'methods' => array('GET'), 'environments' => array('production')), 'expires_at' => null)));
-$lp = tokenlock_sv_issue_pass(array('sub' => $ADDR, 'h' => array('TOKENLOCK'), 'k' => 'key_a', 'n' => 'n1', 's' => 'https://site1', 'i' => tokenlock_sv_now(), 'e' => tokenlock_sv_now() + 600000), $PS);
+$lp = tokenlock_sv_issue_pass(array('sub' => $ADDR, 'h' => array('TOKENLOCK'), 'k' => 'key_a', 'n' => 'n1', 's' => 'https://site1', 'i' => tokenlock_sv_now(), 'e' => tokenlock_sv_now() + 600000,
+    'f' => tokenlock_sv_pass_fingerprint(call_user_func(tokenlock_sv_local_policy($POL)))), $PS); // 0.6.12 retarget: f = fingerprint of $POL, as sign-in sets it. Was: no f.
 $svo = function ($o) use ($lp, $PS, $POL) { try { return tokenlock_sv_verify_local_pass($lp, array_merge(array('pass_secret' => $PS, 'policy' => tokenlock_sv_local_policy($POL)), $o)); } catch (Throwable $e) { return array('allowed' => false, 'code' => 'error: ' . get_class($e)); } };
 foreach ($MALFORMED as $name => $r) {
     $v = $svo(array('resource' => $r));

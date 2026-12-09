@@ -10,15 +10,18 @@ $NOW = 1795024800000; // 2026-11-18T18:00:00Z
 $ok = 0; $bad = 0; $out = array();
 foreach ($M['cases'] as $c) {
     $k = $c['policy'] === 'registered_keys' ? 'key_1' : null;
-    $pass = tokenlock_sv_issue_pass(array('sub' => $ADDR, 'h' => array('TOKENLOCK'), 'k' => $k, 'n' => str_repeat('a', 32), 's' => 'https://app.example', 'i' => $NOW - 1000, 'e' => $c['pass'] === 'expired' ? $NOW - 1 : $NOW + 900000), $SECRET);
-    if ($c['pass'] === 'forged') {
-        $pass = substr($pass, 0, -4) . (substr($pass, -4) === 'AAAA' ? 'BBBB' : 'AAAA');
-    }
     $opts = array('pass_secret' => $SECRET, 'now' => $NOW) + ($c['resource'] === null ? array('identity_only' => true) : array('resource' => $c['resource'])); // 0.4.3: identity-only is explicit
     if ($c['policy'] === 'registered_keys') {
         $opts['policy'] = tokenlock_sv_local_policy(array('keys' => array(array('id' => 'key_1', 'address' => $ADDR, 'status' => isset($c['key']) && $c['key'] === 'revoked' ? 'revoked' : 'active', 'permissions' => array('routes' => $M['key']['routes'], 'methods' => $M['key']['methods'], 'environments' => $M['key']['environments'])))));
     } elseif ($c['policy'] === 'token') {
         $opts['policy'] = tokenlock_sv_local_policy(array('mode' => 'token'));
+    }
+    // 0.6.12 retarget: the pass carries the fingerprint (f) of the case's policy, as sign-in sets it (so the policy is
+    // built first). Was: no f, and the pass was minted before the policy.
+    $f = tokenlock_sv_pass_fingerprint(isset($opts['policy']) ? call_user_func($opts['policy']) : null);
+    $pass = tokenlock_sv_issue_pass(array('sub' => $ADDR, 'h' => array('TOKENLOCK'), 'k' => $k, 'n' => str_repeat('a', 32), 's' => 'https://app.example', 'i' => $NOW - 1000, 'e' => $c['pass'] === 'expired' ? $NOW - 1 : $NOW + 900000, 'f' => $f), $SECRET);
+    if ($c['pass'] === 'forged') {
+        $pass = substr($pass, 0, -4) . (substr($pass, -4) === 'AAAA' ? 'BBBB' : 'AAAA');
     }
     $v = tokenlock_sv_verify_local_pass($pass, $opts);
     $allow = !empty($v['valid']) && (!isset($v['allowed']) || $v['allowed'] !== false);

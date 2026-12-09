@@ -1,7 +1,7 @@
 // TOKENLOCK self-verify (Enterprise), spec v1: https://tokenlock.ai/docs/self-verify
 // Your server issues the challenge, stores the nonce, verifies the wallet signature locally and reads holdings from
 // a source you choose. Our API is optional: only if you pick our holdings provider or pull a signed policy bundle.
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { schnorr } from '@noble/curves/secp256k1.js';
 import { verifyMessageSignature, decodeAddress, taggedHash, signatureFormatProblem, FORMAT_PROBLEMS } from './btcsig.js';
 import { canonicalPath, validateResource } from '../core.js';
@@ -497,7 +497,7 @@ export interface SignInResult { valid: boolean; code: string; reason: string; ad
 const REASONS: Record<string, string> = {
   ok: 'Signed in.', bad_pass: 'Not a valid pass.', route_not_allowed: 'This key is not allowed on this route.', method_not_allowed: 'This key is not allowed to use this method here.', environment_not_allowed: 'This key is not allowed in this environment.', bad_path: 'Not a valid path.', bad_resource: 'Malformed authorization request: pass a valid { path, method } or { identityOnly: true }.', unknown_challenge: 'This sign-in request is unknown or was already used. Start again.', expired: 'This sign-in request expired. Start again.',
   bad_signature: 'The signature does not match this address and message.', bad_address: 'Not a Bitcoin address we support.', not_holder: 'This wallet does not hold the token.',
-  lookup_failed: 'Could not read holdings right now. Try again in a minute.', lookup_disagreement: 'Holdings sources disagree. Try again in a minute.', name_required: 'Give the name you hold.', bad_asset: 'Not a valid Bitcoin asset name.', bad_name: 'Names are 4–12 letters A–Z and do not start with A.', wrong_site: 'This pass was issued for another site.', pass_revoked: 'This pass was revoked. Sign in again.', bad_site: '`site` must be your origin, e.g. https://shop.example.',
+  lookup_failed: 'Could not read holdings right now. Try again in a minute.', lookup_disagreement: 'Holdings sources disagree. Try again in a minute.', name_required: 'Give the name you hold.', bad_asset: 'Not a valid Bitcoin asset name.', bad_name: 'Names are 4–12 letters A–Z and do not start with A.', wrong_site: 'This pass was issued for another site.', pass_revoked: 'This pass was revoked. Sign in again.', pass_policy_changed: 'This site\'s access rules changed since you signed in. Sign in again.', bad_site: '`site` must be your origin, e.g. https://shop.example.',
   not_registered: 'This wallet is not an Approved Wallet for this site.', key_revoked: 'This key was revoked.', key_expired: 'This key has expired.', pending_approval: 'Waiting for the site admin to approve this wallet.',
   org_not_approved: 'The organization for this key is not approved.', org_required: 'This site requires keys to belong to an organization.', entitlement_revoked: 'This token no longer unlocks this site.',
   policy_expired: 'Access policy is out of date. Try again in a minute.', policy_invalid: 'Access policy is malformed, so access is denied. Fix the policy.', policy_unavailable: 'Access policy is unavailable. Try again in a minute.',
@@ -512,7 +512,7 @@ const WALLETS_NEED_POLICY = 'This sign-in is for Approved Wallets, and no access
  * and regtest: tb1…, bcrt1…, m…, n…, 2…). Others answer bad_address. Sign-in policy only; the verifier is unchanged.
  */
 export type SignInNetwork = 'mainnet' | 'testnet';
-export interface SelfVerifyConfig extends SigninLogContext { store: NonceStore; holdings?: HoldingsProvider; passSecret: string; policy?: PolicySource; clockSkewSeconds?: number; network?: SignInNetwork }
+export interface SelfVerifyConfig extends SigninLogContext { store: NonceStore; holdings?: HoldingsProvider; passSecret: string; policy?: PolicySource; clockSkewSeconds?: number; network?: SignInNetwork; /** 0.6.12: the policy fingerprint for the pass (passFingerprint()); default: from `policy`. */ fingerprint?: string }
 /** 0.6.10: the network of an address the decoder accepts, from its prefix; null for anything else. */
 export function addressNetwork(address: string): SignInNetwork | null {
   const a = String(address ?? '').trim();
@@ -583,7 +583,7 @@ async function verifySignInCore(input: { challenge_id: string; address: string; 
     if (!ev.key || typeof ev.key.id !== 'string' || !ev.key.id) return out('not_registered', { address, assets_held: [] });
     const ttl = passTtl(rec.pass_ttl_s, ev.key, policy, now);
     const exp = now + ttl * 1000;
-    const pass = issuePass({ sub: address, h: [], k: ev.key.id, n: cid, s: rec.site, i: now, e: exp }, cfg.passSecret);
+    const pass = issuePass({ sub: address, h: [], k: ev.key.id, n: cid, s: rec.site, i: now, e: exp, f: signInFingerprint(cfg, policy) }, cfg.passSecret); // 0.6.12
     return out('ok', { address, assets_held: [], pass, expires_at: iso(exp), key_id: ev.key.id });
   }
   // An Approved Wallets challenge under a policy that requires a Token: there is no Token to check.
@@ -612,7 +612,7 @@ async function verifySignInCore(input: { challenge_id: string; address: string; 
     if (ev.key) { keyId = ev.key.id; ttl = passTtl(ttl, ev.key, policy, now); }
   }
   const exp = now + ttl * 1000;
-  const pass = issuePass({ sub: address, h: held, k: keyId, n: cid, s: rec.site, i: now, e: exp }, cfg.passSecret);
+  const pass = issuePass({ sub: address, h: held, k: keyId, n: cid, s: rec.site, i: now, e: exp, f: signInFingerprint(cfg, policy) }, cfg.passSecret); // 0.6.12
   return out('ok', { address, assets_held: held, pass, expires_at: iso(exp), key_id: keyId });
 }
 
@@ -626,7 +626,38 @@ function passTtl(ttl: number, key: PolicyKey, policy: Policy, now: number): numb
 
 // local pass: tl3.<base64url(json)>.<base64url(hmac-sha256)>, keyed by YOUR secret (never ours)
 const enc = (b: Uint8Array | string) => Buffer.from(typeof b === 'string' ? te.encode(b) : b).toString('base64url');
-export function issuePass(p: { sub: string; h: string[]; k: string | null; n: string; s: string; i: number; e: number; r?: number }, secret: string) {
+/**
+ * 0.6.12: the text a local pass's policy fingerprint is the hash of (the same as the PHP drop-in's
+ * tokenlock_sv_pass_fingerprint_text). `mode`: 'token' | 'wallets' | 'wallets_token' (default from the policy: none or a
+ * token-mode policy is 'token', v 2 'wallets', other registered_keys 'wallets_token'). `tokens` / `anyName`: the Token(s)
+ * the site requires (default: the policy's `assets` / `any_name`); Approved Wallets requires none. Token names are
+ * normalized and sorted, so case and order never change it. The list is every key of a registered_keys policy as
+ * "address status", sorted.
+ */
+export function passFingerprintText(policy: Policy | null | undefined, o: { tokens?: string[]; anyName?: boolean; mode?: 'token' | 'wallets' | 'wallets_token' } = {}): string {
+  const p: any = policy && typeof policy === 'object' ? policy : null;
+  const mode = o.mode ?? (!p || p.mode !== 'registered_keys' ? 'token' : p.v === 2 ? 'wallets' : 'wallets_token');
+  const raw = o.tokens ?? (p && Array.isArray(p.assets) ? p.assets : []);
+  let any = o.anyName ?? (!!p && p.any_name === true);
+  const t = new Set<string>();
+  if (mode !== 'wallets') { for (const a of raw) if (typeof a === 'string') { let n = a; try { n = normalizeAsset(a); } catch { /* kept as written */ } t.add(n); } } else any = false;
+  const byBytes = (x: string, y: string) => (x < y ? -1 : x > y ? 1 : 0);
+  const tokens = [...t].sort(byBytes);
+  const w: string[] = p && p.mode === 'registered_keys' && Array.isArray(p.keys)
+    ? p.keys.filter((k: any) => k && typeof k === 'object').map((k: any) => (typeof k.address === 'string' ? k.address : '') + ' ' + (typeof k.status === 'string' ? k.status : '')).sort(byBytes) : [];
+  return `tokenlock pass policy v1\nmode ${mode}\ntokens ${tokens.join(',')}\nany_name ${any ? 'yes' : 'no'}\nwallets ${w.length}` + (w.length ? '\n' + w.join('\n') : '');
+}
+/** 0.6.12: the policy fingerprint of a local pass (`f`): the first 32 hex of SHA-256 of passFingerprintText(). */
+export function passFingerprint(policy: Policy | null | undefined, o: { tokens?: string[]; anyName?: boolean; mode?: 'token' | 'wallets' | 'wallets_token' } = {}): string {
+  return createHash('sha256').update(passFingerprintText(policy, o), 'utf8').digest('hex').slice(0, 32);
+}
+const FP_RE = /^[0-9a-f]{32}$/;
+function signInFingerprint(cfg: { fingerprint?: string }, policy: Policy | null): string {
+  if (cfg.fingerprint !== undefined) { if (typeof cfg.fingerprint !== 'string' || !FP_RE.test(cfg.fingerprint)) fail('bad_options', '`fingerprint` must be 32 lower-case hex characters (passFingerprint()).', 500); return cfg.fingerprint; }
+  return passFingerprint(policy);
+}
+
+export function issuePass(p: { sub: string; h: string[]; k: string | null; n: string; s: string; i: number; e: number; r?: number; f?: string }, secret: string) {
   if (!secret || secret.length < 32) fail('bad_secret', '`passSecret` must be at least 32 characters.', 500);
   const body = enc(JSON.stringify({ v: 1, ...p }));
   return `tl3.${body}.${createHmac('sha256', secret).update('tl3.' + body).digest('base64url')}`;
@@ -644,7 +675,7 @@ const SCOPE = new Set(['route_not_allowed', 'method_not_allowed', 'environment_n
  * `identity_valid: true` on those answers means the pass itself (and, in token mode, the token) is still good.
  */
 function tokenModeIdentity(pol: Policy, p: any, now: number): boolean { return evaluate(pol, { address: p.sub, held: p.h, identityOnly: true, now }).allowed; }
-const LOCAL_PASS_KEYS = ['passSecret', 'policy', 'resource', 'identityOnly', 'now', 'site', 'revokedBefore'];
+const LOCAL_PASS_KEYS = ['passSecret', 'policy', 'resource', 'identityOnly', 'now', 'site', 'revokedBefore', 'fingerprint'];
 /**
  * 0.5.0 RC6: `site` (your origin, as given to createChallenge) binds the check to this site: a pass issued for another
  * site (which can only verify here if both sites share a passSecret) answers wrong_site and is never valid. Optional for
@@ -656,7 +687,7 @@ type LocalPassAnswer = { valid: boolean; allowed: boolean; code: string; reason:
  * allowed is not logged: that would be one line per page view). Both keys are taken off before the check below, so
  * they never change its answer.
  */
-export async function verifyLocalPass(token: string, o: { passSecret: string; policy?: PolicySource; resource?: Resource | null; identityOnly?: true; now?: number; site?: string; revokedBefore?: string | number } & SigninLogContext): Promise<LocalPassAnswer> {
+export async function verifyLocalPass(token: string, o: { passSecret: string; policy?: PolicySource; resource?: Resource | null; identityOnly?: true; now?: number; site?: string; revokedBefore?: string | number; fingerprint?: string } & SigninLogContext): Promise<LocalPassAnswer> {
   if (!o || typeof o !== 'object' || Array.isArray(o) || !(own(o, 'signinLog') || own(o, 'request'))) return verifyLocalPassCore(token, o);
   const { signinLog, request, ...rest } = o;
   const v = await verifyLocalPassCore(token, rest as any);
@@ -671,7 +702,7 @@ export function revokedBeforeMs(v: unknown): number | null {
   if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})$/.test(v)) return null;
   const t = Date.parse(v); return Number.isFinite(t) ? t : null;
 }
-async function verifyLocalPassCore(token: string, o: { passSecret: string; policy?: PolicySource; resource?: Resource | null; identityOnly?: true; now?: number; site?: string; revokedBefore?: string | number }): Promise<LocalPassAnswer> {
+async function verifyLocalPassCore(token: string, o: { passSecret: string; policy?: PolicySource; resource?: Resource | null; identityOnly?: true; now?: number; site?: string; revokedBefore?: string | number; fingerprint?: string }): Promise<LocalPassAnswer> {
   const early = (code: string) => ({ valid: false, allowed: false, code, reason: REASONS[code] || code }); // before the pass is verified: never valid
   const no = (code: string, extra = {}) => ({ valid: SCOPE.has(code), allowed: false, code, reason: REASONS[code] || code, ...extra });
   // 0.4.3: the authorization request is explicit. { identityOnly: true } (and no resource) is an identity-only check; a
@@ -686,6 +717,8 @@ async function verifyLocalPassCore(token: string, o: { passSecret: string; polic
   // 0.6.10: passes issued before `revokedBefore` are refused (pass_revoked); an unreadable value is refused too.
   let revoked: number | null = null;
   if (o.revokedBefore !== undefined && o.revokedBefore !== '') { revoked = revokedBeforeMs(o.revokedBefore); if (revoked === null) return early('bad_resource'); }
+  // 0.6.12: `fingerprint` (passFingerprint()): the policy fingerprint the pass must carry; default: the one of `policy`.
+  if (o.fingerprint !== undefined && (typeof o.fingerprint !== 'string' || !FP_RE.test(o.fingerprint))) return early('bad_resource');
   let req: Resource | null;
   if (own(o, 'identityOnly')) { if (o.identityOnly !== true || o.resource !== undefined) return early('bad_resource'); req = null; }
   else { try { req = validateResource(o.resource, 'verifyLocalPass'); } catch (e: any) { return early(e?.code === 'bad_path' ? 'bad_path' : 'bad_resource'); } if (!req) return early('bad_resource'); }
@@ -702,18 +735,28 @@ async function verifyLocalPassCore(token: string, o: { passSecret: string; polic
   if (typeof now !== 'number' || !Number.isFinite(now)) return early('bad_input');
   if (!(p.e > now)) return early('expired');
   const base = { address: p.sub, assets_held: p.h, expires_at: iso(p.e), key_id: p.k ?? null };
+  // 0.6.12: the pass is bound to the policy in force when it was issued (mode, required Token(s), Approved Wallets list
+  // with each key's status). Any change, or a pass without `f` (0.6.11 and older), means: sign in again
+  // (pass_policy_changed, never valid). The policy's own refusals keep their codes; a pass that would be allowed, or only
+  // refused for this page, is refused with pass_policy_changed instead. The HMAC covers `f`, so an edited `f` is bad_pass.
+  const policyChanged = (pol: Policy | null) => { const want = o.fingerprint ?? passFingerprint(pol); return typeof p.f !== 'string' || p.f.length !== want.length || !timingSafeEqual(Buffer.from(p.f), Buffer.from(want)); };
   if (o.policy) {
     let pol: Policy; try { pol = await o.policy.get(); } catch (e: any) { return no(e?.code === 'policy_expired' || e?.code === 'policy_invalid' ? e.code : 'policy_unavailable', base); }
     // evaluate() checks the policy's shape and validity window against `now` first (0.4.4), then the mode: a token-mode
     // policy has no route rules, so a resource is policy_required (0.4.0).
     const ev = evaluate(pol, req ? { address: p.sub, held: p.h, resource: req, now } : { address: p.sub, held: p.h, identityOnly: true, now });
-    if (ev.reason === 'policy_required') return { valid: false, allowed: false, identity_valid: tokenModeIdentity(pol, p, now), code: 'policy_required', reason: REASONS.policy_required, ...base };
-    if (!ev.allowed) return no(ev.reason, base);
+    if (ev.reason === 'policy_required') {
+      if (policyChanged(pol)) return early('pass_policy_changed');
+      return { valid: false, allowed: false, identity_valid: tokenModeIdentity(pol, p, now), code: 'policy_required', reason: REASONS.policy_required, ...base };
+    }
+    if (!ev.allowed) { if (SCOPE.has(ev.reason) && policyChanged(pol)) return early('pass_policy_changed'); return no(ev.reason, base); }
     if (pol.mode === 'registered_keys' && (ev.key?.id ?? null) !== (p.k ?? null)) return no('not_registered', base); // pass bound to its key
+    if (policyChanged(pol)) return early('pass_policy_changed');
   } else if (req != null) {
     // 0.3.2 returned allowed: true here, which read as "route, method and environment were checked". They were not.
+    if (policyChanged(null)) return early('pass_policy_changed');
     return { valid: false, allowed: false, identity_valid: true, code: 'policy_required', reason: REASONS.policy_required, ...base };
-  }
+  } else if (policyChanged(null)) return early('pass_policy_changed');
   return { valid: true, allowed: true, code: 'ok', reason: 'Allowed.', ...base };
 }
 

@@ -87,7 +87,8 @@ function permissiveFetch(calls) {
 }
 const withOpts = (v, o) => { if (v && typeof v === 'object' && !Array.isArray(v)) { const x = Object.create(Object.getPrototypeOf(v)); return Object.assign(x, v, o); } return { ...o, resource: v }; };
 const req = (cookie = PASS) => ({ headers: { cookie: 'tokenlock_pass=' + cookie } });
-const pass = (o = {}) => MOD['self-verify'].issuePass({ sub: A, h: ['GOTPROOF'], k: 'k1', n: 'n', s: 'https://shop.example', i: NOW, e: NOW + 3600e3, ...o }, SECRET);
+// 0.6.12 retarget: the pass carries the fingerprint (f) of REG, the policy the baseline checks it against. Was: no f.
+const pass = (o = {}) => MOD['self-verify'].issuePass({ sub: A, h: ['GOTPROOF'], k: 'k1', n: 'n', s: 'https://shop.example', i: NOW, e: NOW + 3600e3, f: MOD['self-verify'].passFingerprint(REG), ...o }, SECRET);
 
 // ---------------------------------------------------------------- decision harnesses: baseline must allow; every mutation must deny
 const findings = [];
@@ -309,7 +310,8 @@ H['self-verify.tokenRecheck'] = () => {
   const held = async () => new Response(JSON.stringify({ result: [{ asset: 'GOTPROOF', quantity_normalized: '1' }], result_count: 1 }), { status: 200 });
   const cfg = (o = {}) => ({ passSecret: SECRET, site: SITE, assets: ['GOTPROOF'], recheckHoldingsSeconds: 0, now: NOW + 1000,
     tokenCheck: { servers: [{ type: 'counterparty-v2', url: 'https://node.example', name: 'n' }], cacheSeconds: 0, fetch: held }, ...o });
-  const p = (o = {}) => pass({ i: NOW, e: NOW + 900e3, ...o });
+  // 0.6.12 retarget: Token only passes carry the fingerprint of the site's Token list. Was: no f.
+  const p = (o = {}) => pass({ i: NOW, e: NOW + 900e3, f: SV().passFingerprint(null, { mode: 'token', tokens: ['GOTPROOF'] }), ...o });
   return decision('self-verify.tokenRecheck', () => SV().tokenRecheck(p(), cfg()), [
     ['pass for no Token (h: [])', () => SV().tokenRecheck(p({ h: [] }), cfg())],
     ['pass for another Token', () => SV().tokenRecheck(p({ h: ['OTHER'] }), cfg())],
@@ -582,6 +584,8 @@ const SUPPORT = { // no allow/deny answer of their own; fuzzed generically for c
   KEY_STATUSES: 'constant', POLICY_FUTURE_SKEW_MS: 'constant', SPEC_VERSION: 'constant', SelfVerifyError: 'error class', _addr: 'address encoders (test helper)', buildMessage: 'string builder',
   fileNonceStore: 'nonce store (single-use take; covered in self-verify tests)', memoryNonceStore: 'nonce store', redisNonceStore: 'nonce store', staticProvider: 'test provider',
   addressNetwork: 'address prefix → network (used by verifySignIn, fuzzed there)', revokedBeforeMs: 'time parse (used by verifyLocalPass)',
+  passFingerprint: 'policy → pass fingerprint hash (0.6.12; checked by verifyLocalPass, fuzzed there)', passFingerprintText: 'policy → fingerprint text (0.6.12; string builder)',
+  approvedWalletsText: 'owner-signed list → canonical text to sign (0.6.12; string builder, no decision)', parseApprovedWalletsSignature: 'signature file parse (0.6.12; localApprovedWallets decides)',
   PRESETS: 'constant (frozen balance-server presets; edge cases below)', TokenCheckError: 'error class (balance_unavailable / balance_disagreement / bad_options)',
   memoryBalanceCache: 'positive-answer cache (expiry and size edge cases below; a stale or broken entry is mutated in the checkBalances harness)',
   serverHost: 'host[:port] of a server URL for logs (edge cases below)', unitsToDec: 'units → decimal string (round trips below)',

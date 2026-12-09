@@ -448,8 +448,10 @@ section('V6 passes', function () {
     same($r2['code'], 'ok', 'a key without permissions signs in (identity only)');
     same($chk($r2['pass'], array('policy' => $pol, 'resource' => array('path' => '/api/reports', 'method' => 'GET', 'environment' => 'production')))['code'], 'policy_invalid', 'no explicit permissions + resource');
     same($chk($r['pass'], array('policy' => tokenlock_sv_local_policy(v1($now, array($keys[0]))), 'identity_only' => true))['code'], 'not_holder', 'wallet-only pass under a v1 + TOKEN policy');
-    $mk = function ($h, $k) use ($w, $now) {
-        return tokenlock_sv_issue_pass(array('sub' => $w['address'], 'h' => $h, 'k' => $k, 'n' => str_repeat('n', 32), 's' => AW_SITE, 'i' => $now, 'e' => $now + 600000), AW_SECRET);
+    // 0.6.12 retarget: the pass carries the fingerprint (f) of $pol, the v2 policy it is checked under. Was: no f.
+    $mk = function ($h, $k) use ($w, $now, $pol) {
+        return tokenlock_sv_issue_pass(array('sub' => $w['address'], 'h' => $h, 'k' => $k, 'n' => str_repeat('n', 32), 's' => AW_SITE, 'i' => $now, 'e' => $now + 600000,
+            'f' => tokenlock_sv_pass_fingerprint(call_user_func($pol))), AW_SECRET);
     };
     same($chk($mk(array('TOKENLOCK'), 'key_w'), array('policy' => $pol, 'identity_only' => true))['code'], 'ok', 'Token pass under v2 while the key is active');
     same($chk($mk(array('TOKENLOCK'), 'key_w'), array('policy' => tokenlock_sv_local_policy(v2($now, array(key_('key_w', $w['address'], array('status' => 'revoked'))))), 'identity_only' => true))['code'], 'key_revoked', 'Token pass under v2, key revoked');

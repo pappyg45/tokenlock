@@ -598,7 +598,9 @@ section('B8 token_self pass check (granted pages, signin.php, log viewer)', func
     $o = tokenlock_ui_local_pass_opts($m);
     same(array(isset($o['policy']), $o['pass_secret'] === str_repeat('q', 40), $o['site']), array(false, true, 'https://pepe.example'), 'token_self: no signed policy, token_check pass secret, this site');
     $now = tokenlock_sv_now();
-    $pass = tokenlock_sv_issue_pass(array('sub' => 'bc1qholder', 'h' => array('TOKENLOCK'), 'k' => null, 'n' => str_repeat('a', 32), 's' => 'https://pepe.example', 'i' => $now, 'e' => $now + 60000), str_repeat('q', 40));
+    // 0.6.12 retarget: the pass carries the fingerprint (f) of the site's Token list, as sign-in sets it. Was: no f.
+    $pass = tokenlock_sv_issue_pass(array('sub' => 'bc1qholder', 'h' => array('TOKENLOCK'), 'k' => null, 'n' => str_repeat('a', 32), 's' => 'https://pepe.example', 'i' => $now, 'e' => $now + 60000,
+        'f' => tokenlock_sv_pass_fingerprint(null, array('TOKENLOCK'), false, 'token')), str_repeat('q', 40));
     $v = tokenlock_sv_verify_local_pass($pass, $o + array('identity_only' => true));
     same(array($v['valid'], $v['allowed'], $v['address'], $v['assets_held']), array(true, true, 'bc1qholder', array('TOKENLOCK')), 'a local pass is accepted for identity (granted page)');
     $other = tokenlock_sv_issue_pass(array('sub' => 'bc1qholder', 'h' => array('TOKENLOCK'), 'n' => str_repeat('b', 32), 's' => 'https://other.example', 'i' => $now, 'e' => $now + 60000), str_repeat('q', 40));

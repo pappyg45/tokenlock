@@ -156,7 +156,8 @@ const ADDR = 'bc1qagentaddressxxxxxxxxxxxxxxxxxxxxxxxx';
 const KEY = { id: 'key_a', address: ADDR, status: 'active', owner_type: 'agent', org_id: null, assets: [], permissions: { routes: ['/members/*'], methods: ['GET'], environments: ['production'] }, expires_at: null, pass_ttl_s: null };
 const POL = { v: 1, typ: 'tokenlock.policy', site_id: 'site1', seq: 1, issued_at: new Date(Date.now() - 1000).toISOString(), expires_at: future(600e3), mode: 'registered_keys', orgs: [], revoked_assets: [], keys: [KEY] };
 const PASS_SECRET = randomBytes(32).toString('hex');
-const localPass = () => { const p = { sub: ADDR, h: ['TOKENLOCK'], k: 'key_a', n: 'n1', s: 'https://site1', i: Date.now(), e: Date.now() + 600e3 }; const m = Buffer.from(JSON.stringify(p)).toString('base64url'); return 'tl3.' + m + '.' + createHmac('sha256', PASS_SECRET).update('tl3.' + m).digest('base64url'); };
+// 0.6.12 retarget: the pass carries the fingerprint of POL (f), as sign-in sets it. Was: no f.
+const localPass = () => { const p = { sub: ADDR, h: ['TOKENLOCK'], k: 'key_a', n: 'n1', s: 'https://site1', i: Date.now(), e: Date.now() + 600e3, f: sv.passFingerprint(POL) }; const m = Buffer.from(JSON.stringify(p)).toString('base64url'); return 'tl3.' + m + '.' + createHmac('sha256', PASS_SECRET).update('tl3.' + m).digest('base64url'); };
 test('self-verify verifyLocalPass refuses malformed authorization requests and never downgrades them (registered-keys policy)', async () => {
   const policy = sv.localPolicy(POL); const bad = [];
   for (const [name, r] of Object.entries(MALFORMED)) {

@@ -72,8 +72,11 @@ section("3 'revoked_before'", function () use ($T) {
     $S = str_repeat('r', 40);
     $cut = '2026-12-08T12:00:00Z';
     $ms = strtotime($cut) * 1000;
-    $mk = function ($i) use ($S) {
-        return tokenlock_sv_issue_pass(array('sub' => 'bc1qx', 'h' => array('TOKENLOCK'), 'k' => 'token', 'n' => str_repeat('b', 32), 's' => 'https://good.example', 'i' => $i, 'e' => $i + 900000), $S);
+    // 0.6.12 retarget: the pass carries a policy fingerprint (f): the no-policy one for the identity-only checks, the
+    // site's Token list for the drop-in page check ($tok = true). Was: no f.
+    $mk = function ($i, $tok = false) use ($S) {
+        return tokenlock_sv_issue_pass(array('sub' => 'bc1qx', 'h' => array('TOKENLOCK'), 'k' => 'token', 'n' => str_repeat('b', 32), 's' => 'https://good.example', 'i' => $i, 'e' => $i + 900000,
+            'f' => $tok ? tokenlock_sv_pass_fingerprint(null, array('TOKENLOCK'), false, 'token') : tokenlock_sv_pass_fingerprint(null)), $S);
     };
     $v = function ($p, $now, $rb) use ($S) {
         return tokenlock_sv_verify_local_pass($p, array('pass_secret' => $S, 'identity_only' => true, 'site' => 'https://good.example', 'now' => $now, 'revoked_before' => $rb));
@@ -89,8 +92,8 @@ section("3 'revoked_before'", function () use ($T) {
         'token_check' => array('source' => 'self', 'assets' => array('TOKENLOCK'), 'pass_secret' => $S, 'recheck_holdings_seconds' => 0));
     tokenlock_configure($cfg);
     same(tokenlock_config_problem(), null, "'revoked_before' is a known option");
-    same(tokenlock_tc_check_local_pass($mk($ms - 1000), tokenlock_config(), $ms + 1000)['code'] ?? null, 'pass_revoked', 'tokenlock_require() path refuses an older pass');
-    same(tokenlock_tc_check_local_pass($mk($ms + 1000), tokenlock_config(), $ms + 2000)['valid'] ?? null, true, 'and allows a newer one');
+    same(tokenlock_tc_check_local_pass($mk($ms - 1000, true), tokenlock_config(), $ms + 1000)['code'] ?? null, 'pass_revoked', 'tokenlock_require() path refuses an older pass');
+    same(tokenlock_tc_check_local_pass($mk($ms + 1000, true), tokenlock_config(), $ms + 2000)['valid'] ?? null, true, 'and allows a newer one');
     tokenlock_configure(array_merge($cfg, array('revoked_before' => '2026-12-08')));
     ok(tokenlock_config_problem() !== null, "'revoked_before' without a time and zone is a configuration error");
 });

@@ -133,7 +133,25 @@ function tokenlock_ui_local_pass_opts($m)
     if ($m['policy'] !== null || $m['mode'] !== TOKENLOCK_UI_MODE_TOKEN_SELF) {
         $o['policy'] = tokenlock_ui_policy_source();
     }
+    $o['fingerprint'] = tokenlock_ui_pass_fingerprint($m); // 0.6.12
     return $o;
+}
+
+/**
+ * 0.6.12: the policy fingerprint a local pass of this mode carries (set at sign-in, checked on every protected request):
+ * the mode, the Token(s) this site requires now (as for the challenge) and the Approved Wallets list with each key's
+ * status. A change to any of them signs everyone out of this copy (pass_policy_changed); case and order of Token names
+ * do not count.
+ */
+function tokenlock_ui_pass_fingerprint($m)
+{
+    tokenlock_ui_load_self_verify();
+    $mode = $m['mode'] === TOKENLOCK_UI_MODE_TOKEN_SELF ? 'token' : $m['mode'];
+    if ($mode === TOKENLOCK_UI_MODE_WALLETS) {
+        return tokenlock_sv_pass_fingerprint($m['policy'], array(), false, 'wallets');
+    }
+    list($assets, $any) = tokenlock_ui_token_requirement($m['policy']);
+    return tokenlock_sv_pass_fingerprint($m['policy'], $assets, $any, $mode);
 }
 
 /** Signed policy source for this request (memoized). */
@@ -737,7 +755,8 @@ function tokenlock_ui_handle_verify()
         }
         return $r;
     };
-    $vcfg = array('store' => $store, 'pass_secret' => tokenlock_ui_pass_secret(), 'network' => isset($cfg['network']) ? $cfg['network'] : 'mainnet'); // 0.6.10
+    $vcfg = array('store' => $store, 'pass_secret' => tokenlock_ui_pass_secret(), 'network' => isset($cfg['network']) ? $cfg['network'] : 'mainnet', // 0.6.10
+        'fingerprint' => tokenlock_ui_pass_fingerprint($m)); // 0.6.12
     if ($m['mode'] !== TOKENLOCK_UI_MODE_TOKEN_SELF || $m['policy'] !== null) {
         $vcfg['policy'] = tokenlock_ui_policy_source();
     }
