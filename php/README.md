@@ -78,8 +78,15 @@ signed it, so someone who can only change the list file cannot add a wallet:
    ```
 
 - **Serial.** Raise it each time you sign a new list. The highest serial accepted is kept in the private data folder
-  (`approved-wallets.<this copy>.serial`); an older signed list with a lower serial is refused
-  (`approved_wallets_rollback`), so it cannot be put back. The same serial is accepted again.
+  (`approved-wallets.<this copy>.serial`) with the SHA-256 of the text signed with it (line 1 the serial, line 2 the
+  hash). An older signed list with a lower serial is refused (`approved_wallets_rollback`), so it cannot be put back.
+  The same serial is accepted again only with the same list; the same serial with other content is refused too
+  (`approved_wallets_rollback`): raise the serial whenever the list changes. The file is replaced in one step (a temp
+  file and a rename, under a lock file beside it), so a crash never leaves it half written; an empty or unreadable
+  serial file refuses the list (`approved_wallets_invalid`) rather than starting again at 0.
+- **Keep the data folder safe.** Rollback protection lives only in that serial file. If the data folder is wiped,
+  moved or restored from an older backup, an older signed list would be accepted again. After a restore or a move,
+  raise the serial above any you have signed before and sign the list again.
 - **Refusals** (sign-in refused, protected pages 503, the code in the server error log and the sign-in log's
   `policy_error` line): no signature file (`approved_wallets_unsigned`); a signature that does not match this list,
   site, mode, Token(s) and serial from an owner address (`approved_wallets_bad_signature`); a lower serial

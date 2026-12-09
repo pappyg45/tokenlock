@@ -54,11 +54,20 @@ TOKENLOCK_SECRET_KEY=sk_…
   message signature (BIP-322 or legacy). The signed text is `approvedWalletsText({ serial, site, network, mode, tokens,
   addresses })`, byte-for-byte the same as the PHP drop-in's (`php/tools/approved-wallets-text.php` prints it offline).
   The signature file holds `serial: N` and `signature: …`. The highest accepted serial is kept in `serialFile`; a lower
-  one is refused (`approved_wallets_rollback`), the same one is accepted. A missing signature is
+  one is refused (`approved_wallets_rollback`), the same one is accepted with the same list. A missing signature is
   `approved_wallets_unsigned`, a signature that does not match the list, site, mode, Token(s) and serial from an owner
   address is `approved_wallets_bad_signature`. `ownerAddresses`, `signatureFile`, `serialFile` and `site` without
   `requireSigned: true` are refused (`approved_wallets_invalid`), so a signature is never assumed to be checked when it
-  is not. No signing key is ever in the SDK.
+  is not. No signing key is ever in the SDK. `serialFile` holds the serial and the SHA-256 of the signed text: the same
+  serial with other content is refused too (`approved_wallets_rollback`), and an empty or unreadable file is
+  `approved_wallets_invalid`. Rollback protection lives only in that file: keep it safe, and after restoring or moving
+  it, raise the serial and sign again. Writes are a temp file and a rename, queued within one process; give each process
+  its own `serialFile` (Node has no file lock).
+- **Token only passes need the Token only check.** A pass from `tokenSelfVerify` in Token only mode carries the
+  fingerprint of the site's Token(s). Check it with `checkPass()` / `tokenRecheck()`, or with
+  `verifyLocalPass(pass, { passSecret, site, identityOnly: true, fingerprint: passFingerprint(null, { mode: 'token',
+  tokens: ['YOURTOKEN'] }) })`. Plain `verifyLocalPass` with no policy and no `fingerprint` refuses it
+  (`pass_policy_changed`); it stays fail closed. The log viewer's `selfVerifyIdentity()` takes the same `fingerprint`.
 - **Options checked at setup:** `localApprovedWallets()` given an array, a string, a number or an object with only
   unknown keys throws `approved_wallets_invalid` at once.
 

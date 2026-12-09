@@ -201,9 +201,12 @@ const tl = tokenSelfVerify({
 Approved Wallets + TOKEN: `mode: 'wallets_token'` with `policy` (your `signedPolicy(...)` or `localPolicy(...)`).
 Own node with auth: `{ type: 'counterparty-v2', url: 'https://node.example.com:4000', auth: { header: 'Authorization', env: 'CP_NODE_AUTH' } }`.
 Check Token only passes on protected routes with `await tl.checkPass(pass)` (0.6.10), or on its own with
-`tokenRecheck(pass, { passSecret, site, assets, tokenCheck })`. Beyond `verifyLocalPass(pass, { passSecret,
-identityOnly: true, site })`, it refuses a pass that names none of the site's Tokens now (`bad_pass`; for example one
-minted for no Token, or before the Token changed) or that lives longer than 24 h, and re-reads the Token balance every
+`tokenRecheck(pass, { passSecret, site, assets, tokenCheck })`. Since 0.6.12 a Token only pass carries the fingerprint
+of the site's Token(s), and plain `verifyLocalPass(pass, { passSecret, identityOnly: true, site })` refuses it
+(`pass_policy_changed`). For an identity check without the balance re-check, add
+`fingerprint: passFingerprint(null, { mode: 'token', tokens: ['YOURTOKEN'] })`. Beyond that identity check,
+`checkPass` / `tokenRecheck` refuse a pass that names none of the site's Tokens now (`bad_pass`; for example one
+minted for no Token; a pass from before the Token changed is `pass_policy_changed`) or that lives longer than 24 h, and re-reads the Token balance every
 `recheckHoldingsSeconds` (default 300, as hosted Token only; 0 = off; 60-3600). The answer tells you what to do:
 `ok` opens the page; `pass`, when set, is the same pass re-issued with the time of the re-check (same expiry): set it as
 the cookie; `clearCookie` (no longer holds the Token: `no_token`, or signed out, forged or expired) means clear the

@@ -44,13 +44,42 @@ once more.** Hosted Token only passes are unaffected.
   P2WPKH, BIP-322 P2TR and legacy signatures: `test/fixtures/approved-wallets-signed.json`). The signature file holds
   `serial: N` and `signature: …`, with the same file rules as the list. The highest accepted serial is kept in the
   private data folder (`approved-wallets.<this copy>.serial`, 0600; npm: `serialFile`): a lower serial is
-  `approved_wallets_rollback`, the same serial is accepted, a higher one is stored; a refused signature never moves it.
+  `approved_wallets_rollback`, the same serial is accepted (with the same signed text: see the serial file below), a higher one is stored; a refused signature never moves it.
   Codes: `approved_wallets_unsigned` (no signature file), `approved_wallets_bad_signature` (the signature does not match
   this list, site, mode, Token(s) and serial from an owner address), `approved_wallets_rollback`, and
   `approved_wallets_invalid` (bad owner addresses, no site, the serial cannot be kept). Without `require_signed` the
   signature file is not read; owner-signing settings without it are `approved_wallets_invalid`. Offline helper:
   `php/tools/approved-wallets-text.php` (outside the drop-in folder; no network, no config, no keys). Generators:
   `scripts/gen-approved-wallets-vectors.mjs`, `scripts/gen-pass-fingerprint-vectors.mjs` (throwaway keys).
+- **Token only passes need the Token only check (npm).** A pass from `tokenSelfVerify` in Token only mode carries the
+  fingerprint of the site's Token(s), so plain `verifyLocalPass(pass, { passSecret, identityOnly: true, site })` (no
+  policy, no `fingerprint`) refuses it with `pass_policy_changed`, and stays fail closed. Check it with `checkPass()` /
+  `tokenRecheck()`, or pass `fingerprint: passFingerprint(null, { mode: 'token', tokens: [...] })`.
+  `selfVerifyIdentity()` (the log viewer's `identify`) takes the same optional `fingerprint`, so a Token only site's
+  admin can open the viewer.
+- **Serial file: serial and hash, written in one step (PHP and npm).** The serial file holds two lines: the highest
+  accepted serial and the SHA-256 (hex) of the signed text (`tokenlock_aw_signed_text()` / `approvedWalletsText()`)
+  accepted with it. The same serial with other content is now refused (`approved_wallets_rollback`, "the content
+  changed"); the same serial and text is accepted; a higher serial is stored with its hash. A serial file written by
+  0.6.12 before this change (serial only) accepts its serial once and then keeps the hash. A missing file is first use;
+  a file that exists but is empty or unreadable refuses the list (`approved_wallets_invalid`) instead of counting as
+  serial 0. The new content goes to a temp file in the same folder (0600) and is renamed over the serial file, so a
+  crash, a kill or a full disk leaves the old file whole. PHP locks a separate lock file (`<serial file>.lock`, 0600,
+  checked to be the regular file at that path): reads take a shared lock, and only a write takes an exclusive lock and
+  reads the file again; parallel checks end at the highest serial. npm queues writes within one process (Node has no
+  file lock). The list and signature are still read and the signature verified on every check; nothing is cached.
+- **Rollback protection lives in the serial file.** If the private data folder (or `serialFile`) is wiped, moved or
+  restored from an older backup, an older validly signed list would be accepted again. Keep it safe, and after a
+  restore raise the serial before signing again (php/README.md, README.md).
+- **Pass fingerprint format (npm).** A pass whose `f` is not 32 lower-case hex characters is refused with
+  `pass_policy_changed` before the constant-time compare, so a pass check never throws (as PHP's `hash_equals`).
+- **Empty port refused in PHP.** `tokenlock_aw_signed_text()` refuses a site with an empty port
+  (`https://shop.example:`), as npm already did, so a list signed with the PHP helper is never refused by npm for it.
+  `:443` / `:80` are still dropped and other ports kept.
+- **Every npm test file runs in `npm test`.** Nine files were missing from the script (release-069-r38,
+  sdk-copyfix-067, sdk-r31g-php065, sdk-r31h-recase, sdk-r31i, signin-log-068, token-check-r37, token-signin-log-r38,
+  undo-0610) and are added. Two of them needed 0.6.12 retargets: sdk-r31i reads reason strings with escaped quotes, and
+  token-check-r37 checks the Token only pass with its fingerprint (and that plain `verifyLocalPass` refuses it).
 - **Tests.** `php/test/sdk-0612.php` and `test/sdk-0612.test.mjs`. Existing tests that mint passes by hand now add the
   matching `f` (each marked "0.6.12 retarget"); a Token switch now answers `pass_policy_changed` where it answered
   `bad_pass`. The 0.6.11 end-to-end helpers moved to `php/test/lib/aw-0611.php`.

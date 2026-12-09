@@ -90,6 +90,9 @@ const check = await verifyLocalPass(pass, { passSecret, policy, resource, signin
 // The viewer (admins: put your wallet in admins.txt in the log folder, or pass admins: ['bc1q...'] to createSigninLog).
 // It reads the pass from the tokenlock_pass cookie; if your cookie has another name, add cookieName: 'your_cookie'.
 app.get('/admin/signin-log', signinLogViewer({ log, identify: selfVerifyIdentity({ passSecret, policy, site }) }).express);
+// Token only (tokenSelfVerify, no policy): pass the fingerprint of your Token(s) instead of policy (0.6.12):
+//   selfVerifyIdentity({ passSecret, site, fingerprint: passFingerprint(null, { mode: 'token', tokens: ['YOURTOKEN'] }) })
+// (passFingerprint is exported by @tokenlock/sdk/self-verify).
 ```
 
 The files are the same as the PHP drop-in's, so the PHP viewer and the npm viewer can read each other's logs.
