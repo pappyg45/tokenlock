@@ -11,12 +11,12 @@ import { createChallenge, verifySignIn, verifyLocalPass, issuePass, normalizeAss
 import { tokenCheckSettings, tokenCheckProvider, checkBalances, type TokenCheckOptions, type TokenCheckSettings, type CheckMeta } from './token-check.js';
 import { emitSignin, type SigninLogLike } from '../signin-log/emit.js';
 
-export type TokenSelfVerifyMode = 'token' | 'wallets_token';
+export type TokenSelfVerifyMode = 'token' | 'wallets' | 'wallets_token'; // 0.6.11: 'wallets' = Approved Wallets
 export interface SigninEvent {
   t: string;
   event: 'challenge' | 'signin';
   via: 'self-verify';
-  mode: 'Token only' | 'Approved Wallets + TOKEN';
+  mode: 'Token only' | 'Approved Wallets' | 'Approved Wallets + TOKEN';
   result: 'pass' | 'fail';
   code: string;
   address: string | null;
@@ -29,7 +29,7 @@ export interface SigninEvent {
   /** First 16 hex of SHA-256(pass), as in the PHP log. The pass itself is never in an event. */
   pass_id: string | null;
   pass_expires: string | null;
-  extra: { balance_servers?: string | null; balance_failed?: string; balance_cached?: true; balance_result?: string; signature_format?: string | null; key_id?: string | null };
+  extra: { balance_servers?: string | null; balance_failed?: string; balance_cached?: true; balance_result?: string; signature_format?: string | null; key_id?: string | null; policy_source?: 'local' | 'tokenlock' | null };
 }
 export interface TokenSelfVerifyOptions {
   /** Your origin, e.g. https://shop.example */
@@ -40,7 +40,7 @@ export interface TokenSelfVerifyOptions {
   /** The Token(s) that unlock the site (any one is enough). Approved Wallets + TOKEN may take them from the policy. */
   assets?: string[];
   mode?: TokenSelfVerifyMode;
-  /** Approved Wallets + TOKEN: the signed (or local) policy listing the Approved Wallets. Optional for Token only. */
+  /** Approved Wallets and Approved Wallets + TOKEN: the list of Approved Wallets (localApprovedWallets(), localPolicy() or signedPolicy()). Optional for Token only. */
   policy?: PolicySource;
   tokenCheck?: TokenCheckOptions;
   passTtlSeconds?: number;
@@ -62,10 +62,10 @@ export interface TokenSelfVerifyOptions {
 }
 export interface TokenSignInAnswer { ok: boolean; status: number; code: string; error?: string; address?: string; assets_held?: string[]; pass?: string; expires_at?: string; key_id?: string | null }
 
-const MODE_NAME = { token: 'Token only', wallets_token: 'Approved Wallets + TOKEN' } as const;
+const MODE_NAME = { token: 'Token only', wallets: 'Approved Wallets', wallets_token: 'Approved Wallets + TOKEN' } as const;
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 const passId = (p: string) => hex(sha256(new TextEncoder().encode(p))).slice(0, 16);
-const MODE_KEY = { 'Token only': 'token', 'Approved Wallets + TOKEN': 'wallets_token' } as const;
+const MODE_KEY = { 'Token only': 'token', 'Approved Wallets': 'wallets', 'Approved Wallets + TOKEN': 'wallets_token' } as const;
 
 /**
  * 0.6.9: a tokenSelfVerify event in the shape createSigninLog().record() takes (mode key, time in ms, the same fields).
@@ -184,8 +184,12 @@ function isTokenCheckSettings(o: any): o is TokenCheckSettings { return !!o && A
 
 export function tokenSelfVerify(o: TokenSelfVerifyOptions) {
   const mode: TokenSelfVerifyMode = o.mode ?? 'token';
-  if (mode !== 'token' && mode !== 'wallets_token') throw new Error("mode must be 'token' or 'wallets_token'.");
+  if (mode !== 'token' && mode !== 'wallets' && mode !== 'wallets_token') throw new Error("mode must be 'token', 'wallets' or 'wallets_token'.");
   if (mode === 'wallets_token' && !o.policy) throw new Error('Approved Wallets + TOKEN needs `policy` (the list of Approved Wallets).');
+  if (mode === 'wallets' && !o.policy) throw new Error('Approved Wallets needs `policy` (the list of Approved Wallets, e.g. localApprovedWallets()).');
+  if (mode === 'wallets' && o.assets && o.assets.length) throw new Error('Approved Wallets names no Token: leave `assets` out (or use mode wallets_token).');
+  const policySource = o.policy ? (o.policy.source ?? null) : null; // 0.6.11: for the log
+  const psExtra: { policy_source?: 'local' | 'tokenlock' } = policySource ? { policy_source: policySource } : {};
   if (typeof o.passSecret !== 'string' || o.passSecret.length < 32) throw new Error('passSecret must be at least 32 characters.');
   const settings = tokenCheckSettings(o.tokenCheck ?? {});
   const recheckEvery = recheckSeconds(o.recheckHoldingsSeconds); // 0.6.10: bad values fail at setup
@@ -209,6 +213,23 @@ export function tokenSelfVerify(o: TokenSelfVerifyOptions) {
   };
 
   async function challenge(request?: unknown): Promise<TokenSignInAnswer & { challenge_id?: string; message?: string; assets?: string[]; any_name?: boolean }> {
+    if (mode === 'wallets') {
+      // 0.6.11 Approved Wallets: a challenge with no Token ("Requires: an approved wallet"); the list must be readable now.
+      try { await o.policy!.get(); } catch (e: any) {
+        const code = typeof e?.code === 'string' ? e.code : 'policy_unavailable';
+        await emit({ event: 'challenge', result: 'fail', code, address: null, tokens_required: [], tokens_held: null, holder_check: null, nonce: null, nonce_issued: null, nonce_expires: null, pass_id: null, pass_expires: null, extra: psExtra }, request);
+        return { ok: false, status: 503, code, error: 'This site\u2019s list of Approved Wallets could not be used, so sign-in is refused.' };
+      }
+      try {
+        const c = await createChallenge({ site: o.site, approvedWallets: true, store: o.store, passTtlSeconds: o.passTtlSeconds });
+        await emit({ event: 'challenge', result: 'pass', code: 'issued', address: null, tokens_required: [], tokens_held: null, holder_check: null, nonce: c.challenge_id, nonce_issued: c.issued_at, nonce_expires: c.expires_at, pass_id: null, pass_expires: null, extra: psExtra }, request);
+        return { ok: true, status: 200, code: 'issued', challenge_id: c.challenge_id, message: c.message, assets: c.assets, any_name: c.any_name, expires_at: c.expires_at };
+      } catch (e: any) {
+        const code = typeof e?.code === 'string' ? e.code : 'store_unavailable';
+        await emit({ event: 'challenge', result: 'fail', code, address: null, tokens_required: [], tokens_held: null, holder_check: null, nonce: null, nonce_issued: null, nonce_expires: null, pass_id: null, pass_expires: null, extra: psExtra }, request);
+        return { ok: false, status: 503, code, error: 'This server could not start a sign-in right now. Try again in a minute.' };
+      }
+    }
     const assets = await assetsFor();
     if (!assets.length) {
       await emit({ event: 'challenge', result: 'fail', code: 'asset_required', address: null, tokens_required: [], tokens_held: null, holder_check: null, nonce: null, nonce_issued: null, nonce_expires: null, pass_id: null, pass_expires: null, extra: {} }, request);
@@ -234,7 +255,7 @@ export function tokenSelfVerify(o: TokenSelfVerifyOptions) {
     let r: SignInResult;
     try {
       r = await verifySignIn({ challenge_id: String(input?.challenge_id ?? ''), address: String(input?.address ?? ''), signature: String(input?.signature ?? '') },
-        { store, passSecret: o.passSecret, holdings: holdings as any, policy: o.policy, network: o.network });
+        { store, passSecret: o.passSecret, holdings: mode === 'wallets' ? undefined : holdings as any, policy: o.policy, network: o.network }); // 0.6.11: Approved Wallets reads no balance
     } catch {
       await emit({ event: 'signin', result: 'fail', code: 'unavailable', address: input?.address ?? null, tokens_required: [], tokens_held: null, holder_check: null, nonce: input?.challenge_id ?? null, nonce_issued: null, nonce_expires: null, pass_id: null, pass_expires: null, extra: balanceExtra(meta) }, request, sig);
       return { ok: false, status: 503, code: 'unavailable', error: 'Could not check the signature right now. Try again.' };
@@ -243,12 +264,12 @@ export function tokenSelfVerify(o: TokenSelfVerifyOptions) {
     const required = rec?.assets ?? [];
     r = tokenCheckCodes(r, required);
     const pass = r.valid && typeof r.pass === 'string';
-    const hc: SigninEvent['holder_check'] = r.code === 'balance_unavailable' ? 'lookup_failed' : r.code === 'no_token' ? 'not_held' : r.assets_held && r.assets_held.length ? 'held' : 'not_checked';
+    const hc: SigninEvent['holder_check'] = mode === 'wallets' ? 'not_checked' : r.code === 'balance_unavailable' ? 'lookup_failed' : r.code === 'no_token' ? 'not_held' : r.assets_held && r.assets_held.length ? 'held' : 'not_checked';
     await emit({
       event: 'signin', result: pass ? 'pass' : 'fail', code: pass ? 'ok' : r.code, address: r.address ?? (input?.address || null),
       tokens_required: required, tokens_held: r.assets_held ?? null, holder_check: hc, nonce: input?.challenge_id ?? null,
       nonce_issued: rec?.issued_at ?? null, nonce_expires: rec?.expires_at ?? null, pass_id: pass ? passId(r.pass!) : null, pass_expires: pass ? r.expires_at ?? null : null,
-      extra: { ...balanceExtra(meta), signature_format: r.signature_format ?? null, key_id: r.key_id ?? null },
+      extra: { ...balanceExtra(meta), signature_format: r.signature_format ?? null, key_id: r.key_id ?? null, ...psExtra },
     }, request, sig);
     if (!pass) return { ok: false, status: 403, code: r.code, error: r.reason, address: r.address };
     return { ok: true, status: 200, code: 'ok', address: r.address, assets_held: r.assets_held, pass: r.pass, expires_at: r.expires_at, key_id: r.key_id ?? null };
@@ -259,7 +280,7 @@ export function tokenSelfVerify(o: TokenSelfVerifyOptions) {
    * recheckHoldingsSeconds). Token only mode; Approved Wallets + TOKEN checks passes with verifyLocalPass and its policy.
    */
   async function checkPass(pass: string, now?: number): Promise<TokenRecheckAnswer> {
-    if (mode !== 'token') throw new Error('checkPass is for Token only; Approved Wallets + TOKEN uses verifyLocalPass with its policy.');
+    if (mode !== 'token') throw new Error('checkPass is for Token only; Approved Wallets and Approved Wallets + TOKEN use verifyLocalPass with their policy.');
     return tokenRecheck(pass, { passSecret: o.passSecret, site: o.site, assets: await assetsFor(), tokenCheck: settings, recheckHoldingsSeconds: recheckEvery, now,
       ...(o.revokedBefore !== undefined ? { revokedBefore: o.revokedBefore } : {}) });
   }

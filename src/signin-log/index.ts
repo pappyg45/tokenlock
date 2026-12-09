@@ -635,7 +635,8 @@ export function verifyWebhookSignature(o: { body: string; timestamp: string | nu
 /** The CSV columns, in order (the same as the PHP drop-in). */
 export const CSV_COLUMNS = ['t', 'event', 'result', 'code', 'mode', 'via', 'address', 'address_type', 'sig_type', 'site', 'method', 'path',
   'rid', 'ip', 'ip_hash', 'ip_source', 'forwarded', 'ua', 'lang', 'referer', 'policy_seq', 'policy_state_version',
-  'tokens_required', 'tokens_held', 'holder_check', 'nonce', 'nonce_issued', 'nonce_expires', 'sign_ms', 'pass_id', 'pass_expires'];
+  'tokens_required', 'tokens_held', 'holder_check', 'nonce', 'nonce_issued', 'nonce_expires', 'sign_ms', 'pass_id', 'pass_expires',
+  'policy_source']; // 0.6.11: appended (extra.policy_source)
 /** One CSV cell: formula prefixes (= + - @ tab CR) neutralised with a leading apostrophe, always quoted. */
 export function csvCell(v: unknown): string {
   let s: string;
@@ -649,7 +650,8 @@ export function csvCell(v: unknown): string {
 export function toCsv(rows: Record<string, any>[]): string {
   let out = CSV_COLUMNS.map(csvCell).join(',') + '\r\n';
   for (const r of rows) {
-    const x: Record<string, any> = { ...r, policy_seq: r?.policy?.seq ?? '', policy_state_version: r?.policy?.state_version ?? '' };
+    const x: Record<string, any> = { ...r, policy_seq: r?.policy?.seq ?? '', policy_state_version: r?.policy?.state_version ?? '',
+      policy_source: typeof r?.extra?.policy_source === 'string' ? r.extra.policy_source : '' };
     out += CSV_COLUMNS.map((c) => csvCell(x[c] ?? '')).join(',') + '\r\n';
   }
   return out;

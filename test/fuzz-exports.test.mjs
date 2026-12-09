@@ -529,6 +529,49 @@ Object.assign(GUARDS, {
     'fetch not a function': { fetch: 'x' },
   }).map(([k, o]) => [k, () => (SV().tokenCheckSettings(o), { allowed: true })]),
 });
+// ---- 0.6.11: localApprovedWallets (Approved Wallets kept on your own server). The list decides access through
+// evaluate(): a listed wallet is allowed on any route (explicit '*'); every one-input change below must refuse.
+H['self-verify.localApprovedWallets'] = async () => {
+  const fs = await import('node:fs'); const os = await import('node:os'); const pth = await import('node:path');
+  const dir = fs.mkdtempSync(pth.join(os.tmpdir(), 'tl-fuzz-aw-'));
+  const W = tcWallet(), X = tcWallet(), TB = tcWallet('tb');
+  const file = (text, mode = 0o600) => { const f = pth.join(dir, 'l' + Math.random().toString(16).slice(2) + '.txt'); fs.writeFileSync(f, text); fs.chmodSync(f, mode); return f; };
+  const res = { path: '/members/', method: 'GET' };
+  const check = async (o, address = W.address, held = []) => SV().evaluate(await SV().localApprovedWallets(o).get(), { address, held, resource: res });
+  const link = pth.join(dir, 'link.txt'); fs.symlinkSync(file(W.address + '\n'), link);
+  try {
+    return await decision('self-verify.localApprovedWallets', async () => {
+      const a = await check({ mode: 'wallets', addresses: [W.address] });
+      const b = await check({ mode: 'wallets', file: file('# list\n' + W.address + ' # me\n') });
+      const c = await check({ mode: 'wallets_token', addresses: [W.address], assets: [TC_TOKEN] }, W.address, [TC_TOKEN]);
+      return { allowed: a.allowed === true && b.allowed === true && c.allowed === true };
+    }, [
+      ['address not on the list', () => check({ mode: 'wallets', addresses: [W.address] }, X.address)],
+      ['upper-case bech32 at sign-in', () => check({ mode: 'wallets', addresses: [W.address] }, W.address.toUpperCase())],
+      ['address with a trailing space', () => check({ mode: 'wallets', addresses: [W.address] }, W.address + ' ')],
+      ['empty list', () => check({ mode: 'wallets', addresses: [] })],
+      ['no addresses and no file', () => check({ mode: 'wallets' })],
+      ['empty file', () => check({ mode: 'wallets', file: file('# nobody\n\n') })],
+      ['one bad entry among good ones', () => check({ mode: 'wallets', addresses: [W.address, 'bc1qnotanaddress'] })],
+      ['mixed-case bech32 entry', () => { const i = W.address.slice(4).search(/[a-z]/) + 4; return check({ mode: 'wallets', addresses: [W.address.slice(0, i) + W.address[i].toUpperCase() + W.address.slice(i + 1)] }); }],
+      ['duplicate entry', () => check({ mode: 'wallets', addresses: [W.address, W.address.toUpperCase()] })],
+      ['testnet entry on a mainnet site', () => check({ mode: 'wallets', addresses: [W.address, TB.address] })],
+      ['testnet site, mainnet wallet', () => check({ mode: 'wallets', addresses: [TB.address], network: 'testnet' }, W.address)],
+      ['entry not a string', () => check({ mode: 'wallets', addresses: [{ toString: () => W.address }] })],
+      ['require signed, plain list', () => check({ mode: 'wallets', addresses: [W.address], requireSigned: true })],
+      ['unknown option', () => check({ mode: 'wallets', addresses: [W.address], everyone: true })],
+      ['mode typo', () => check({ mode: 'wallet', addresses: [W.address] })],
+      ['symlinked file', () => check({ mode: 'wallets', file: link })],
+      ['group-writable file', () => check({ mode: 'wallets', file: file(W.address + '\n', 0o620) })],
+      ['missing file', () => check({ mode: 'wallets', file: pth.join(dir, 'missing.txt') })],
+      ['relative file path', () => check({ mode: 'wallets', file: 'list.txt' })],
+      ['file over 256 KiB', () => check({ mode: 'wallets', file: file(W.address + '\n' + '#'.repeat(270000)) })],
+      ['Approved Wallets + TOKEN: Token not held', () => check({ mode: 'wallets_token', addresses: [W.address], assets: [TC_TOKEN] }, W.address, [])],
+      ['Approved Wallets + TOKEN: another Token held', () => check({ mode: 'wallets_token', addresses: [W.address], assets: [TC_TOKEN] }, W.address, ['OTHERTOKEN'])],
+    ]);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+};
+
 // ---------------------------------------------------------------- classification of every export
 const SUPPORT = { // no allow/deny answer of their own; fuzzed generically for crashes and hangs
   DEFAULT_API: 'constant', DEFAULT_COOKIE: 'constant', DENIED_CODES: 'constant', ENVIRONMENT_RE: 'constant (used by validateResource, fuzzed there)', FORBIDDEN_CODES: 'constant', MAX_ANSWER_BYTES: 'constant', MAX_POLICY_BYTES: 'constant (2 MiB policy payload limit, enforced in verifyPolicyBundle)', METHOD_RE: 'constant (used by validateResource)',

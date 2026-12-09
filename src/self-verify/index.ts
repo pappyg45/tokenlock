@@ -348,7 +348,7 @@ export function validatePolicy(p: any, now = Date.now(), signed = false): void {
   }
 }
 
-export interface PolicySource { get(): Promise<Policy> }
+export interface PolicySource { get(): Promise<Policy>; /** 0.6.11: where the list comes from, for the sign-in log ('local' or 'tokenlock'); optional. */ source?: 'local' | 'tokenlock' }
 /** Load state of a `signedPolicy` source (for health checks and logs). Times are ms since epoch. */
 export interface SignedPolicyStatus { seq: number | null; fetched_at: number | null; expires_at: string | null; failures: number; last_error: string | null; next_retry_at: number | null; loads: number }
 /**
@@ -385,6 +385,7 @@ export function signedPolicy(o: { siteId: string; secretKey: string; publicKeys:
     }
   }
   return {
+    source: 'tokenlock', // 0.6.11: for the sign-in log
     async get() {
       const due = !cur || Date.now() - fetchedAt > refreshMs;
       if (due && (inflight || Date.now() >= retryAt)) {
@@ -720,3 +721,4 @@ async function verifyLocalPassCore(token: string, o: { passSecret: string; polic
 // Approved Wallets + TOKEN sign-in helper with an onSignin hook. Kept in their own files to keep this one unchanged.
 export * from './token-check.js';
 export * from './token-signin.js';
+export { localApprovedWallets, type LocalApprovedWalletsOptions, type ApprovedWalletsMode } from './approved-wallets.js'; // 0.6.11
