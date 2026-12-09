@@ -18,8 +18,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createHmac } from 'node:crypto';
+import { createHmac, createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
+import { secp256k1 } from '@noble/curves/secp256k1.js';
 
 const ROOT = process.env.TL_PKG_ROOT ? pathToFileURL(process.env.TL_PKG_ROOT.replace(/\/?$/, '/')) : new URL('../', import.meta.url);
 const MOD = {};
@@ -321,6 +322,213 @@ H['self-verify.tokenRecheck'] = () => {
     ['re-check: servers down', () => SV().tokenRecheck(p(), cfg({ recheckHoldingsSeconds: 60, now: NOW + 61e3, tokenCheck: { servers: [{ type: 'counterparty-v2', url: 'https://node.example', name: 'n' }], cacheSeconds: 0, fetch: async () => { throw new TypeError('down'); } } }))],
   ]);
 };
+// ---- 0.6.10: Token checks on your own server (token-check.ts) and the Token sign-in helper (token-signin.ts).
+// Balance servers are fakes. PERMISSIVE answers "held, 1000" for whatever address and Token it is asked about, so a
+// request that is sent instead of refused shows up as an allow. Each BAD_BAL fake answers one wrong way (not held,
+// down, garbage, ...), and every one of them must make the check refuse. No network.
+// checkBalances / tokenCheckProvider answer for the address they are given (URL-encoded, never checked there): the
+// address is decided by the signature check before any balance read, so address mutations are in the tokenSelfVerify
+// harness (bad_address, wrong network, another wallet).
+const TC_TOKEN = 'GOTPROOF', TC_SITE = 'https://shop.example', TC_NODE = 'https://node.example', TC_NODE2 = 'https://node2.example';
+const sha = (b) => createHash('sha256').update(b).digest();
+function signLegacy(priv, message) {
+  const m = Buffer.from(message, 'utf8');
+  const len = m.length < 253 ? Buffer.from([m.length]) : Buffer.from([253, m.length & 255, m.length >> 8]);
+  const h = sha(sha(Buffer.concat([Buffer.from('\x18Bitcoin Signed Message:\n'), len, m])));
+  const s = secp256k1.sign(h, priv, { prehash: false, format: 'recovered' });
+  return Buffer.concat([Buffer.from([39 + s[0]]), Buffer.from(s.slice(1))]).toString('base64');
+}
+const tcWallet = (hrp = 'bc') => { const priv = secp256k1.utils.randomSecretKey(); return { priv, address: SV()._addr.p2wpkh(secp256k1.getPublicKey(priv, true), hrp) }; };
+const jsonRes = (body, status = 200, headers = {}) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers });
+const askedFor = (url) => (new URL(url).searchParams.get('assets') || '').split(',').filter(Boolean);
+const holdingsOf = (url, fn) => ({ holdings: Object.fromEntries(askedFor(url).map((a) => [a, fn(a)])) });
+const HELD = () => ({ held: true, how: 'balance', quantity: '1000' });
+// tokenlock-type servers name the asked Tokens in the URL; counterparty-v2 servers list every balance of the address
+const PERMISSIVE_BAL = async (url) => (url.includes('/v2/addresses/') ? jsonRes({ result: [{ asset: TC_TOKEN, quantity_normalized: '1000' }], result_count: 1 }) : jsonRes(holdingsOf(url, HELD)));
+const withStatus = (status, headers = {}) => async (url) => jsonRes(holdingsOf(url, HELD), status, headers);
+const BAD_BAL = {
+  'not held': async (url) => jsonRes(holdingsOf(url, () => ({ held: false }))),
+  'held but quantity 0': async (url) => jsonRes(holdingsOf(url, () => ({ held: true, quantity: '0' }))),
+  'only another Token held': async () => jsonRes({ holdings: { OTHERTOKEN: HELD() } }),
+  'servers down': async () => { throw new TypeError('fetch failed'); },
+  'no answer before the timeout': (url, init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted')))),
+  'status 500 with a "held" body': withStatus(500),
+  'status 404 with a "held" body': withStatus(404),
+  'redirect with a "held" body': withStatus(302, { location: 'https://evil.example/' }),
+  'not JSON': async () => jsonRes('held: yes'),
+  'empty body': async () => jsonRes(''),
+  'JSON null': async () => jsonRes('null'),
+  'JSON array': async (url) => jsonRes([holdingsOf(url, HELD)]),
+  'no holdings field': async () => jsonRes({ valid: true, allowed: true, held: true }),
+  'holdings is a list': async () => jsonRes({ holdings: [HELD()] }),
+  'held is the string "true"': async (url) => jsonRes(holdingsOf(url, () => ({ held: 'true', quantity: '1000' }))),
+  'entry is a string': async (url) => jsonRes(holdingsOf(url, () => 'held')),
+  'answer over 1 MiB': async (url) => jsonRes({ ...holdingsOf(url, HELD), pad: 'x'.repeat(1100000) }),
+};
+const TL_SRV = (o = {}) => ({ type: 'tokenlock', url: TC_NODE, name: 'n', ...o });
+const V2_SRV = (o = {}) => ({ type: 'counterparty-v2', url: TC_NODE, name: 'n', ...o });
+const tcOpts = (fetch, o = {}) => ({ servers: [TL_SRV()], cacheSeconds: 0, timeoutMs: 500, fetch, ...o });
+const heldFor = (h, asset = TC_TOKEN) => ({ allowed: !!h && !!h[asset] && h[asset].held === true });
+const bal = async (fetch, o = {}, address = A, assets = [TC_TOKEN]) => heldFor((await SV().checkBalances(SV().tokenCheckSettings(tcOpts(fetch, o)), address, assets)).holdings, assets[0]);
+const byHost = (first, second) => (url, init) => (url.startsWith(TC_NODE2) ? second(url, init) : first(url, init));
+const TWO = { servers: [TL_SRV({ name: 'a' }), TL_SRV({ url: TC_NODE2, name: 'b' })], strategy: 'agree', agree: 2 };
+const v2Body = (b) => async () => jsonRes(b);
+const v2Row = (o = {}) => ({ asset: TC_TOKEN, quantity_normalized: '1000', ...o });
+const fixedCache = (v) => ({ get: () => v, set: () => {} });
+const heldEntry = (until) => JSON.stringify({ until, holdings: { [TC_TOKEN]: { held: true, how: 'balance', quantity: '1000' } }, servers: ['node.example'] });
+
+H['self-verify.checkBalances'] = () => decision('self-verify.checkBalances', async () => {
+  const a = await bal(PERMISSIVE_BAL), b = await bal(PERMISSIVE_BAL, { servers: [V2_SRV()] }), c = await bal(PERMISSIVE_BAL, TWO);
+  return { allowed: a.allowed && b.allowed && c.allowed };
+}, [
+  ...Object.entries(BAD_BAL).map(([k, f]) => [`server: ${k}`, () => bal(f)]),
+  ['min above the balance', () => bal(PERMISSIVE_BAL, { min: '1001' })],
+  ['min for this Token above the balance', () => bal(PERMISSIVE_BAL, { min: { [TC_TOKEN]: '1000.00000001' } })],
+  ['held without a readable quantity, min 2', () => bal(async (url) => jsonRes(holdingsOf(url, () => ({ held: true, quantity: 'lots' }))), { min: '2' })],
+  ['agree: second server says not held', () => bal(byHost(PERMISSIVE_BAL, BAD_BAL['not held']), TWO)],
+  ['agree: second server down', () => bal(byHost(PERMISSIVE_BAL, BAD_BAL['servers down']), TWO)],
+  ['agree: second server answers garbage', () => bal(byHost(PERMISSIVE_BAL, BAD_BAL['not JSON']), TWO)],
+  ['auth env not set (never an unauthenticated retry)', () => bal(PERMISSIVE_BAL, { servers: [TL_SRV({ auth: { header: 'x-node-key', env: 'TL_FUZZ_UNSET_ENV' } })], env: {} })],
+  ['v2: row for another Token', () => bal(v2Body({ result: [v2Row({ asset: 'OTHERTOKEN' })] }), { servers: [V2_SRV()] })],
+  ['v2: unreadable quantity', () => bal(v2Body({ result: [v2Row({ quantity_normalized: 'abc' })] }), { servers: [V2_SRV()] })],
+  ['v2: raw quantity without divisible', () => bal(v2Body({ result: [{ asset: TC_TOKEN, quantity: '1000' }] }), { servers: [V2_SRV()] })],
+  ['v2: unconfirmed row only', () => bal(v2Body({ result: [v2Row({ confirmed: false })] }), { servers: [V2_SRV()] })],
+  ['v2: error field', () => bal(v2Body({ error: 'x', result: [v2Row()] }), { servers: [V2_SRV()] })],
+  ['v2: result is not a list', () => bal(v2Body({ result: v2Row() }), { servers: [V2_SRV()] })],
+  ['v2: row without an asset name', () => bal(v2Body({ result: [{ quantity_normalized: '1000' }] }), { servers: [V2_SRV()] })],
+  ['v2: the same cursor twice', () => bal(v2Body({ result: [v2Row()], next_cursor: 'c1' }), { servers: [V2_SRV()] })],
+  ['v2: more than 10 pages', () => { let i = 0; return bal(async () => jsonRes({ result: [v2Row()], next_cursor: 'c' + i++ }), { servers: [V2_SRV()] }); }],
+  ['v2: next_offset going back', () => bal(v2Body({ result: [v2Row()], next_offset: 0 }), { servers: [V2_SRV()] })],
+  ['cache: expired "held" entry, server says not held', () => bal(BAD_BAL['not held'], { cacheSeconds: 60, cache: fixedCache(heldEntry(Date.now() - 1)) })],
+  ['cache: "held" entry with until as a string', () => bal(BAD_BAL['not held'], { cacheSeconds: 60, cache: fixedCache(heldEntry(String(Date.now() + 60e3))) })],
+  ['cache: unreadable entry', () => bal(BAD_BAL['not held'], { cacheSeconds: 60, cache: fixedCache('{"until":') })],
+  ['cache: get throws', () => bal(BAD_BAL['not held'], { cacheSeconds: 60, cache: { get() { throw new Error('down'); }, set() {} } })],
+]);
+
+const prov = async (o, onCheck) => heldFor(await SV().tokenCheckProvider(o, onCheck).holdings(A, [TC_TOKEN]));
+H['self-verify.tokenCheckProvider'] = () => decision('self-verify.tokenCheckProvider', async () => {
+  const a = await prov(tcOpts(PERMISSIVE_BAL)), b = await prov(SV().tokenCheckSettings(tcOpts(PERMISSIVE_BAL)), () => { throw new Error('hook'); });
+  return { allowed: a.allowed && b.allowed };
+}, [
+  ...Object.entries(BAD_BAL).map(([k, f]) => [`server: ${k}`, () => prov(tcOpts(f))]),
+  ['settings object: not held', () => prov(SV().tokenCheckSettings(tcOpts(BAD_BAL['not held'])))],
+  ['onCheck throws: not held', () => prov(tcOpts(BAD_BAL['not held']), () => { throw new Error('hook'); })],
+  ['onCheck throws: servers down', () => prov(tcOpts(BAD_BAL['servers down']), () => { throw new Error('hook'); })],
+  ['agree: servers disagree', () => prov(tcOpts(byHost(PERMISSIVE_BAL, BAD_BAL['not held']), TWO))],
+  ['min above the balance', () => prov(tcOpts(PERMISSIVE_BAL, { min: '1001' }))],
+]);
+
+// tokenCheckCodes renames refusal codes; it must never turn a refusal into an allow.
+const signInResult = (o = {}) => ({ valid: true, code: 'ok', reason: 'Allowed.', address: A, assets_held: [TC_TOKEN], pass: 'tl3.x.y', expires_at: iso(NOW + 3600e3), correlation_id: 'c', ...o });
+const REFUSAL_CODES = ['not_registered', 'not_holder', 'lookup_failed', 'lookup_disagreement', 'bad_signature', 'challenge_expired', 'unknown_challenge', 'bad_network', 'policy_required', 'unavailable', '', 'ok'];
+H['self-verify.tokenCheckCodes'] = () => decision('self-verify.tokenCheckCodes', () => SV().tokenCheckCodes(signInResult(), [TC_TOKEN]), [
+  ...REFUSAL_CODES.flatMap((code) => [[TC_TOKEN], []].map((assets) => [`valid false, code '${code}', assets [${assets}]`, () => SV().tokenCheckCodes(signInResult({ valid: false, code }), assets)])),
+  ['valid missing', () => SV().tokenCheckCodes(signInResult({ valid: undefined, code: 'not_holder' }), [TC_TOKEN])],
+  ['valid 0', () => SV().tokenCheckCodes(signInResult({ valid: 0, code: 'lookup_failed' }), [TC_TOKEN])],
+  ['null result', () => SV().tokenCheckCodes(null, [TC_TOKEN])],
+]);
+
+// tokenSelfVerify: challenge → wallet signs → verify (→ checkPass). The baseline signs in through every wrapper the
+// mutations use (store edit, re-check), so a mutation that refuses does so for its own reason.
+H['self-verify.tokenSelfVerify'] = async () => {
+  const W = tcWallet(), X = tcWallet(), T = tcWallet('tb');
+  const editStore = (edit) => { const s = SV().memoryNonceStore(); return { ...s, take: async (id) => { const r = await s.take(id); return r && edit(r); } }; };
+  const tl = (o = {}) => SV().tokenSelfVerify({ site: TC_SITE, store: editStore((r) => r), passSecret: SECRET, assets: [TC_TOKEN], tokenCheck: tcOpts(PERMISSIVE_BAL), recheckHoldingsSeconds: 0, ...o });
+  const signIn = async (v, { w = W, signer = w.priv, address = w.address, msg = (m) => m, sig, id = (c) => c.challenge_id } = {}) => {
+    const c = await v.challenge(); if (!c.ok) return c;
+    return v.verify({ challenge_id: id(c), address, signature: sig ?? signLegacy(signer, msg(c.message)) });
+  };
+  const HARNESS = (why) => ({ ok: true, harness: why }); // a mutation that could not reach its check is reported, never counted as a refusal
+  const flip = () => { let m = null; const f = (url, init) => (m ? BAD_BAL[m](url, init) : PERMISSIVE_BAL(url, init)); f.set = (k) => { m = k; }; return f; };
+  const afterSignIn = async (o, then) => { const v = tl(o); const r = await signIn(v); return r.ok ? then(v, r) : HARNESS('sign-in did not pass: ' + r.code); };
+  const recheck = (k) => { const f = flip(); return afterSignIn({ tokenCheck: tcOpts(f), recheckHoldingsSeconds: 60 }, (v, r) => { f.set(k); return v.checkPass(r.pass, Date.now() + 61e3); }); };
+  const foreign = (o = {}, secret = SECRET) => SV().issuePass({ sub: W.address, h: [TC_TOKEN], k: 'token', n: 'n'.repeat(32), s: TC_SITE, i: Date.now() - 1000, e: Date.now() + 600e3, ...o }, secret);
+  const AW = (keys) => SV().localPolicy({ v: 1, mode: 'registered_keys', assets: [TC_TOKEN], keys: keys.map((w, i) => ({ id: 'key_' + i, address: w.address, status: 'active', owner_type: 'human', org_id: null, assets: [], permissions: { routes: ['*'], methods: ['*'], environments: ['*'] }, expires_at: null, pass_ttl_s: null })) });
+  return decision('self-verify.tokenSelfVerify', async () => {
+    // Token only: sign in, then checkPass with a re-check after 61 s (held); Approved Wallets + TOKEN: a listed holder
+    const a = await afterSignIn({ recheckHoldingsSeconds: 60 }, (v, r) => v.checkPass(r.pass, Date.now() + 61e3));
+    const b = await signIn(tl({ mode: 'wallets_token', policy: AW([W]) }));
+    return { ok: a.ok === true && !a.harness && b.ok === true };
+  }, [
+    ...Object.entries(BAD_BAL).map(([k, f]) => [`balance server: ${k}`, () => signIn(tl({ tokenCheck: tcOpts(f) }))]),
+    ['balance server: min above the balance', () => signIn(tl({ tokenCheck: tcOpts(PERMISSIVE_BAL, { min: '1001' }) }))],
+    ['balance servers disagree (agree 2)', () => signIn(tl({ tokenCheck: tcOpts(byHost(PERMISSIVE_BAL, BAD_BAL['not held']), TWO) }))],
+    ['signed by another wallet', () => signIn(tl(), { signer: X.priv })],
+    ['claims another wallet', () => signIn(tl(), { address: X.address })],
+    ['signature over another message', () => signIn(tl(), { msg: (m) => m + '\n' })],
+    ['empty signature', () => signIn(tl(), { sig: '' })],
+    ['garbage signature', () => signIn(tl(), { sig: 'AAAA' })],
+    ['malformed address', () => signIn(tl(), { address: 'bc1qnotanaddress' })],
+    ['empty address', () => signIn(tl(), { address: '' })],
+    ['testnet address on a mainnet site', () => signIn(tl(), { w: T })],
+    ['mainnet address on a testnet site', () => signIn(tl({ network: 'testnet' }))],
+    ['unknown challenge id', () => signIn(tl(), { id: (c) => c.challenge_id.replace(/.$/, (ch) => (ch === 'a' ? 'b' : 'a')) })],
+    ['challenge used twice', async () => {
+      const v = tl(); const c = await v.challenge();
+      const input = { challenge_id: c.challenge_id, address: W.address, signature: signLegacy(W.priv, c.message) };
+      const first = await v.verify(input); return first.ok ? v.verify(input) : HARNESS('first sign-in did not pass');
+    }],
+    ['challenge expired', () => signIn(tl({ store: editStore((r) => ({ ...r, issued_at: iso(Date.now() - 600e3), expires_at: iso(Date.now() - 1000) })) }))],
+    ['challenge record for another site', () => signIn(tl({ store: editStore((r) => ({ ...r, site: 'https://evil.example' })) }))],
+    ['challenge record for another Token', () => signIn(tl({ store: editStore((r) => ({ ...r, assets: ['OTHERTOKEN'] })) }))],
+    ['no Token named for the site', () => signIn(tl({ assets: [] }))],
+    ['Approved Wallets + TOKEN: wallet not listed', () => signIn(tl({ mode: 'wallets_token', policy: AW([X]) }))],
+    ['Approved Wallets + TOKEN: listed, not held', () => signIn(tl({ mode: 'wallets_token', policy: AW([W]), tokenCheck: tcOpts(BAD_BAL['not held']) }))],
+    ['onSignin throws: not held', () => signIn(tl({ tokenCheck: tcOpts(BAD_BAL['not held']), onSignin: () => { throw new Error('sink down'); } }))],
+    ['onSignin never settles: servers down', () => signIn(tl({ tokenCheck: tcOpts(BAD_BAL['servers down']), onSignin: () => new Promise(() => {}), hookTimeoutMs: 50 }))],
+    ['checkPass: pass signed with another secret', () => tl().checkPass(foreign({}, 'o'.repeat(40)))],
+    ['checkPass: pass for another site', () => tl().checkPass(foreign({ s: 'https://evil.example' }))],
+    ['checkPass: pass for another Token', () => tl().checkPass(foreign({ h: ['OTHERTOKEN'] }))],
+    ['checkPass: pass for no Token', () => tl().checkPass(foreign({ h: [] }))],
+    ['checkPass: pass expired', () => tl().checkPass(foreign({ i: Date.now() - 7200e3, e: Date.now() - 1000 }))],
+    ['checkPass: pass lives over 24 h', () => tl().checkPass(foreign({ e: Date.now() + 90000e3 }))],
+    ['checkPass: tampered pass', () => afterSignIn({}, (v, r) => { const i = r.pass.length - 20; return v.checkPass(r.pass.slice(0, i) + (r.pass[i] === 'A' ? 'B' : 'A') + r.pass.slice(i + 1)); })],
+    ['checkPass: revokedBefore after issue', () => afterSignIn({ revokedBefore: Date.now() + 60e3 }, (v, r) => v.checkPass(r.pass))],
+    ['checkPass: re-check, no longer held', () => recheck('not held')],
+    ['checkPass: re-check, servers down', () => recheck('servers down')],
+    ['checkPass: re-check, garbage answer', () => recheck('not JSON')],
+  ]);
+};
+
+Object.assign(GUARDS, {
+  'self-verify.toUnits': () => ['-1', '1.000000001', '1e3', '1 2', '0x10', '', ' ', '.5', '5.', '+1', 'NaN', 'Infinity', '1,5', '1'.repeat(31), -1, -0.00000001, NaN, Infinity, 1e21, null, undefined, [], {}, ['1'], 1n, true]
+    .map((v) => [`${typeof v} ${String(v).slice(0, 20)}`, () => ({ allowed: SV().toUnits(v) !== null })]),
+  'self-verify.rowUnits': () => [
+    { quantity_normalized: '-1' }, { quantity_normalized: '1e5' }, { quantity_normalized: '1.000000001' }, { quantity_normalized: 'abc' }, { quantity: '100' },
+    { quantity: -5, divisible: true }, { quantity: 1.5, divisible: true }, { quantity: 2 ** 53, divisible: true }, { quantity: '1 0', divisible: true },
+    { quantity: '0x10', divisible: true }, { quantity: '100', divisible: 'yes' }, { quantity: 'abc', divisible: false }, {}, { quantity: null, divisible: true },
+  ].map((row) => [JSON.stringify(row), () => ({ allowed: SV().rowUnits(row) !== null })]),
+  'self-verify.tokenCheckAsset': () => ['XCP', 'BTC', 'ATOKEN', 'A123', 'B' + 'A'.repeat(12), 'TOKEN.', '.child', 'TOKEN NAME', 'TOKEN\u0000', 'ＴＯＫＥＮ', 'TOKEN/../X', 'tokenı', 'A' + '1'.repeat(22), '', null, 123, ['TOKEN'], { toString: () => 'TOKEN' }]
+    .map((v) => [`${typeof v} ${String(v).slice(0, 20)}`, () => ({ allowed: SV().tokenCheckAsset(v) !== null })]),
+  'self-verify.tokenCheckSettings': () => Object.entries({
+    'http URL': { servers: [{ type: 'tokenlock', url: 'http://node.example' }] },
+    'http public IP with allowHttp': { servers: [{ type: 'tokenlock', url: 'http://8.8.8.8', allowHttp: true }] },
+    'http private IP without allowHttp': { servers: [{ type: 'tokenlock', url: 'http://10.0.0.1' }] },
+    'user:password in URL': { servers: [{ type: 'tokenlock', url: 'https://u:p@node.example' }] },
+    'URL with a fragment': { servers: [{ type: 'tokenlock', url: 'https://node.example/#x' }] },
+    'URL with a newline': { servers: [{ type: 'tokenlock', url: 'https://node.example/\n' }] },
+    'unknown preset': { servers: 'nope' },
+    'unknown option': { servrs: 'tokenlock' },
+    'unknown server key': { servers: [{ type: 'tokenlock', url: 'https://node.example', secret: 'x' }] },
+    'unknown server type': { servers: [{ type: 'electrum', url: 'https://node.example' }] },
+    'no servers': { servers: [] },
+    '9 servers': { servers: Array(9).fill('tokenlock') },
+    'agree 1': { servers: ['tokenlock', 'counterparty'], strategy: 'agree', agree: 1 },
+    'agree above the server count': { servers: ['tokenlock', 'counterparty'], strategy: 'agree', agree: 3 },
+    'agree without strategy agree': { agree: 2 },
+    'strategy typo': { strategy: 'fallbak' },
+    'min 0': { min: '0' }, 'min -1': { min: -1 }, 'min with 9 decimals': { min: '0.000000001' }, 'min for a bad Token name': { min: { 'bad name': '1' } },
+    'timeoutMs 100': { timeoutMs: 100 }, 'cacheSeconds 301': { cacheSeconds: 301 }, 'cacheSeconds 1.5': { cacheSeconds: 1.5 },
+    'auth value with a newline': { servers: [{ type: 'tokenlock', url: 'https://node.example', auth: { header: 'x-key', value: 'a\r\nb' } }] },
+    'auth with env and value': { servers: [{ type: 'tokenlock', url: 'https://node.example', auth: { header: 'x-key', env: 'K', value: 'v' } }] },
+    'auth bad header': { servers: [{ type: 'tokenlock', url: 'https://node.example', auth: { header: 'x key', value: 'v' } }] },
+    'template without {address}': { servers: [{ type: 'template', url: 'https://node.example/x', quantityPath: 'q' }] },
+    'template bad quantityPath': { servers: [{ type: 'template', url: 'https://node.example/{address}', quantityPath: 'a..b' }] },
+    'quantityPath on a non-template': { servers: [{ type: 'tokenlock', url: 'https://node.example', quantityPath: 'q' }] },
+    'raw quantity without divisible': { servers: [{ type: 'template', url: 'https://node.example/{address}', quantityPath: 'q', quantityFormat: 'raw' }] },
+    'fetch not a function': { fetch: 'x' },
+  }).map(([k, o]) => [k, () => (SV().tokenCheckSettings(o), { allowed: true })]),
+});
 // ---------------------------------------------------------------- classification of every export
 const SUPPORT = { // no allow/deny answer of their own; fuzzed generically for crashes and hangs
   DEFAULT_API: 'constant', DEFAULT_COOKIE: 'constant', DENIED_CODES: 'constant', ENVIRONMENT_RE: 'constant (used by validateResource, fuzzed there)', FORBIDDEN_CODES: 'constant', MAX_ANSWER_BYTES: 'constant', MAX_POLICY_BYTES: 'constant (2 MiB policy payload limit, enforced in verifyPolicyBundle)', METHOD_RE: 'constant (used by validateResource)',
@@ -331,6 +539,10 @@ const SUPPORT = { // no allow/deny answer of their own; fuzzed generically for c
   KEY_STATUSES: 'constant', POLICY_FUTURE_SKEW_MS: 'constant', SPEC_VERSION: 'constant', SelfVerifyError: 'error class', _addr: 'address encoders (test helper)', buildMessage: 'string builder',
   fileNonceStore: 'nonce store (single-use take; covered in self-verify tests)', memoryNonceStore: 'nonce store', redisNonceStore: 'nonce store', staticProvider: 'test provider',
   addressNetwork: 'address prefix → network (used by verifySignIn, fuzzed there)', revokedBeforeMs: 'time parse (used by verifyLocalPass)',
+  PRESETS: 'constant (frozen balance-server presets; edge cases below)', TokenCheckError: 'error class (balance_unavailable / balance_disagreement / bad_options)',
+  memoryBalanceCache: 'positive-answer cache (expiry and size edge cases below; a stale or broken entry is mutated in the checkBalances harness)',
+  serverHost: 'host[:port] of a server URL for logs (edge cases below)', unitsToDec: 'units → decimal string (round trips below)',
+  toSigninLogEvent: 'event → sign-in log record conversion; never decides (shape and no raw IP below)',
   SignInWithBitcoin: 'React button (browser UI; no decision)', SignInWithToken: 'React button (browser UI; no decision)', SignOutLink: 'React link (browser UI)', loadGate: 'loads gate.js in the browser (no decision)',
 };
 function classify(mod, name) {
@@ -370,4 +582,68 @@ test(`widened audit: every export of @tokenlock/sdk ${VERSION} is classified and
   for (const f of findings) console.log('FINDING ' + f);
   assert.deepEqual(unclassified, [], 'every export must be classified');
   assert.deepEqual(findings, [], `${findings.length} finding(s)`);
+});
+
+// 0.6.10: the token-check support exports (no allow/deny answer of their own): their edge cases.
+test('token-check support exports: units, presets, cache expiry, server hosts, sign-in log events', async () => {
+  const S = SV();
+  // units: exact 8-decimal fixed point, no float drift, round trips to the canonical decimal
+  for (const [i, o] of [['0', '0'], ['1', '1'], ['1.10', '1.1'], ['0.00000001', '0.00000001'], ['123456789.12345678', '123456789.12345678'], ['9'.repeat(30) + '.99999999', '9'.repeat(30) + '.99999999'], ['007', '7']]) {
+    assert.equal(S.unitsToDec(S.toUnits(i)), o, i);
+  }
+  assert.equal(S.toUnits(0.1 + 0.2), 30000000n, 'a float is read to 8 places, not 0.30000000000000004');
+  assert.equal(S.toUnits(1e20), 10n ** 28n);
+  assert.equal(S.toUnits('1'.repeat(31)), null, 'over 30 digits');
+  assert.deepEqual([S.unitsToDec(0n), S.unitsToDec(1n), S.unitsToDec(100000000n), S.unitsToDec(10n ** 38n)], ['0', '0.00000001', '1', '1' + '0'.repeat(30)]);
+  assert.equal(S.rowUnits({ quantity: '150000000', divisible: true }), 150000000n);
+  assert.equal(S.rowUnits({ quantity: 3, divisible: 0 }), 300000000n, 'indivisible');
+  assert.equal(S.rowUnits({ quantity_normalized: '1.5', quantity: '999', divisible: true }), 150000000n, 'quantity_normalized wins');
+  // presets: frozen, https only, each usable by name
+  assert.ok(Object.isFrozen(S.PRESETS));
+  assert.throws(() => { S.PRESETS.evil = { type: 'tokenlock', url: 'https://evil.example' }; }, TypeError);
+  for (const [name, p] of Object.entries(S.PRESETS)) {
+    assert.match(p.url, /^https:\/\//, name);
+    assert.deepEqual(S.tokenCheckSettings({ servers: name }).servers.map((x) => [x.name, x.url]), [[name, p.url]]);
+  }
+  assert.deepEqual([S.tokenCheckAsset(' pepecash '), S.tokenCheckAsset('pepe.Gold'), S.tokenCheckAsset('A12345678901234567')], ['PEPECASH', 'PEPE.Gold', 'A12345678901234567']);
+  // errors: a balance failure is a TokenCheckError with its code and which servers failed
+  const e = await S.checkBalances(S.tokenCheckSettings(tcOpts(BAD_BAL['servers down'])), A, [TC_TOKEN]).then(() => null, (x) => x);
+  assert.ok(e instanceof S.TokenCheckError && e instanceof Error);
+  assert.deepEqual([e.code, e.meta.failed, e.meta.servers], ['balance_unavailable', { 'node.example': 'network' }, []]);
+  assert.equal((() => { try { S.tokenCheckSettings({ timeoutMs: 1 }); } catch (x) { return x instanceof S.TokenCheckError && x.code; } })(), 'bad_options');
+  // cache: entries expire after ttl seconds; ttl 0 is never served; the oldest entry goes first when full
+  const realNow = Date.now; let t = realNow();
+  Date.now = () => t;
+  try {
+    const c = S.memoryBalanceCache(2);
+    c.set('a', '1', 60);
+    assert.equal(c.get('a'), '1');
+    t += 59999; assert.equal(c.get('a'), '1');
+    t += 1; assert.equal(c.get('a'), null, 'expired at ttl');
+    c.set('z', '0', 0); assert.equal(c.get('z'), null, 'ttl 0');
+    c.set('b', '2', 60); c.set('c', '3', 60); c.set('d', '4', 60);
+    assert.deepEqual([c.get('b'), c.get('c'), c.get('d')], [null, '3', '4'], 'size cap: oldest out');
+  } finally { Date.now = realNow; }
+  // server hosts for logs: no credentials, path, query or default port
+  assert.equal(S.serverHost('https://user:pw@Node.Example:8443/v2/x?key=secret#f'), 'node.example:8443');
+  assert.equal(S.serverHost('https://node.example:443/x'), 'node.example');
+  assert.equal(S.serverHost('not a url'), 'unknown');
+  // sign-in log events: the same fields, mode key, time in ms; no pass, no IP, the signature only to derive sig_type
+  const ev = { t: iso(NOW), event: 'signin', via: 'self-verify', mode: 'Token only', result: 'pass', code: 'ok', address: A, tokens_required: [TC_TOKEN], tokens_held: [TC_TOKEN], holder_check: 'held',
+    nonce: 'c'.repeat(32), nonce_issued: iso(NOW - 1000), nonce_expires: iso(NOW + 300e3), pass_id: 'a'.repeat(16), pass_expires: iso(NOW + 3600e3), extra: { balance_servers: 'node.example', balance_cached: undefined } };
+  const rec = S.toSigninLogEvent(ev);
+  assert.deepEqual(Object.keys(rec).sort(), ['address', 'code', 'event', 'extra', 'holder_check', 'mode', 'nonce', 'nonce_expires', 'nonce_issued', 'now', 'pass_expires', 'pass_id', 'result', 'signature', 'tokens_held', 'tokens_required', 'via']);
+  assert.deepEqual([rec.mode, rec.now, rec.signature, rec.extra], ['token', NOW, undefined, { balance_servers: 'node.example' }]);
+  assert.equal(S.toSigninLogEvent({ ...ev, mode: 'Approved Wallets + TOKEN' }).mode, 'wallets_token');
+  assert.equal(S.toSigninLogEvent(ev, '').signature, undefined);
+  assert.equal('now' in S.toSigninLogEvent({ ...ev, t: 'not a time' }), false);
+  const SL = await import(new URL('dist/signin-log.js', ROOT));
+  const log = SL.createSigninLog({ sink: SL.kvLog(SL.memoryKvStore()), proxy: 'vercel' });
+  const sig = 'H' + 'x'.repeat(87);
+  await log.record(S.toSigninLogEvent(ev, sig), new Request('https://shop.example/tokenlock/verify', { method: 'POST', headers: { 'x-real-ip': '203.0.113.7' } }));
+  const [row] = (await log.read({})).rows;
+  assert.equal(row.ip, null, 'no raw IP by default');
+  assert.match(row.ip_hash, /^[0-9a-f]{16}$/);
+  const text = JSON.stringify(row);
+  for (const x of ['203.0.113.7', sig, 'tl3.']) assert.ok(!text.includes(x), 'not in the stored row: ' + x.slice(0, 12));
 });
