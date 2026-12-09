@@ -56,7 +56,7 @@ if ($mode === TOKENLOCK_UI_MODE_TOKEN) {
 if ($mode === null) {
     // The mode cannot be established (policy missing, expired, invalid or refused; GMP off): nothing can be signed, no
     // button. 0.6.6: a configuration error is a 500 like the JSON endpoints (was 503 + Retry-After here too).
-    if ($m['error'] === 'bad_config') {
+    if (tokenlock_ui_config_error($m['error'])) { // 0.6.11: approved_wallets_conflict is a settings error too
         http_response_code(500);
     } else {
         http_response_code(503);

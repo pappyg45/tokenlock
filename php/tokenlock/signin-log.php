@@ -835,7 +835,8 @@ function tokenlock_log_csv_columns()
 {
     return array('t', 'event', 'result', 'code', 'mode', 'via', 'address', 'address_type', 'sig_type', 'site', 'method', 'path',
         'rid', 'ip', 'ip_hash', 'ip_source', 'forwarded', 'ua', 'lang', 'referer', 'policy_seq', 'policy_state_version',
-        'tokens_required', 'tokens_held', 'holder_check', 'nonce', 'nonce_issued', 'nonce_expires', 'sign_ms', 'pass_id', 'pass_expires');
+        'tokens_required', 'tokens_held', 'holder_check', 'nonce', 'nonce_issued', 'nonce_expires', 'sign_ms', 'pass_id', 'pass_expires',
+        'policy_source'); // 0.6.11: appended (extra.policy_source: where the list of Approved Wallets came from)
 }
 
 function tokenlock_log_csv($rows)
@@ -845,6 +846,7 @@ function tokenlock_log_csv($rows)
     foreach ($rows as $r) {
         $r['policy_seq'] = isset($r['policy']['seq']) ? $r['policy']['seq'] : '';
         $r['policy_state_version'] = isset($r['policy']['state_version']) ? $r['policy']['state_version'] : '';
+        $r['policy_source'] = isset($r['extra']['policy_source']) && is_string($r['extra']['policy_source']) ? $r['extra']['policy_source'] : '';
         $cells = array();
         foreach ($cols as $c) {
             $cells[] = tokenlock_log_csv_cell(isset($r[$c]) ? $r[$c] : '');

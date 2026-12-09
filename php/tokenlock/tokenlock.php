@@ -123,6 +123,9 @@ function tokenlock_defaults()
         // 0.6.10: local passes (self_verify, Approved Wallets, token_self) issued before this ISO time are refused, e.g.
         // '2026-12-08T12:00:00Z': signs everyone out without rotating the pass secret. '' = off.
         'revoked_before' => '',
+        // 0.6.11: Approved Wallets / Approved Wallets + TOKEN with the list kept on this server (approved-wallets.php):
+        // 'mode', 'addresses' and/or a list file, and 'assets'. Empty = unchanged. Not combined with 'self_verify'.
+        'approved_wallets_local' => array(),
     );
 }
 
@@ -1335,7 +1338,9 @@ function tokenlock_config_problem($cfg = null)
     // 0.6.9: a Token only site that checks Token balances itself (token_check source 'self', no self_verify block) signs
     // in without the TOKENLOCK API, so it needs no secret key. A key that IS set must still be well formed.
     $selfToken = isset($cfg['token_check']['source']) && $cfg['token_check']['source'] === 'self' && empty($cfg['self_verify']);
-    if (!($selfToken && (!isset($cfg['secret_key']) || $cfg['secret_key'] === '')) && (!isset($cfg['secret_key']) || !is_string($cfg['secret_key']) || !preg_match('/^sk_[A-Za-z0-9_-]{20,200}$/', $cfg['secret_key']))) {
+    // 0.6.11: the same for Approved Wallets kept on this server ('approved_wallets_local' without 'self_verify').
+    $localAw = !empty($cfg['approved_wallets_local']) && empty($cfg['self_verify']);
+    if (!(($selfToken || $localAw) && (!isset($cfg['secret_key']) || $cfg['secret_key'] === '')) && (!isset($cfg['secret_key']) || !is_string($cfg['secret_key']) || !preg_match('/^sk_[A-Za-z0-9_-]{20,200}$/', $cfg['secret_key']))) {
         return "'secret_key' must be your sk_… secret key (config.php or TOKENLOCK_SECRET_KEY).";
     }
     $st = isset($cfg['strict']) ? tokenlock_boolish($cfg['strict']) : null;

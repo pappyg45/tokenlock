@@ -7,6 +7,9 @@
  *   - a signed policy v 2 (mode registered_keys, token_required false)      → Approved wallets (local self-verify);
  *   - a signed policy v 1 in mode registered_keys                          → Approved wallets + TOKEN (local self-verify,
  *     the wallet must be on the list and hold the Token).
+ *   - 0.6.11: 'approved_wallets_local' → Approved Wallets or Approved Wallets + TOKEN with the list kept on THIS server
+ *     (config.php and/or a file in the private data folder; approved-wallets.php). Nothing is fetched from tokenlock.ai;
+ *     the Token balance of Approved Wallets + TOKEN comes from the 'token_check' servers. Not combined with 'self_verify'.
  *   - 0.6.9: 'token_check' => array('source' => 'self', ...) and no 'self_verify' block → Token only on THIS server
  *     (token_self: local challenge, local signature check, Token balances read from the servers the owner chose,
  *     local pass; the TOKENLOCK API is not used unless the owner picks the 'tokenlock' balance server preset).
@@ -141,6 +144,17 @@ function tokenlock_ui_policy_source()
         return $src;
     }
     tokenlock_ui_load_self_verify();
+    if (tokenlock_ui_aw_on()) {
+        // 0.6.11: the list kept on this server; the signed list from tokenlock.ai is never fetched.
+        $local = tokenlock_ui_local_aw();
+        $p = $local['policy'];
+        return $src = function () use ($p) {
+            if (!is_array($p)) {
+                tokenlock_sv_fail('policy_unavailable', 'The list of Approved Wallets on this server is not usable.', 503);
+            }
+            return $p;
+        };
+    }
     $cfg = tokenlock_config();
     $sv = tokenlock_ui_self_verify_cfg();
     $o = array(
@@ -175,6 +189,87 @@ function tokenlock_ui_policy_source()
     return $src;
 }
 
+/** 0.6.11: true when config.php has an 'approved_wallets_local' block (the list of Approved Wallets is kept on this server). */
+function tokenlock_ui_aw_on()
+{
+    $cfg = tokenlock_config();
+    return isset($cfg['approved_wallets_local']) && $cfg['approved_wallets_local'] !== array();
+}
+
+/**
+ * 0.6.11: the mode from 'approved_wallets_local' (memoized per request; the list is read again on the next request, so a
+ * wallet removed from it is refused at once). Any problem gives mode null and a code; one error_log line names the cause
+ * (an entry or line number, never the list itself). Fails closed: never allow-all.
+ */
+function tokenlock_ui_local_aw()
+{
+    static $memo = null;
+    if ($memo !== null) {
+        return $memo;
+    }
+    $cfg = tokenlock_config();
+    $fail = function ($code, $why) use (&$memo) {
+        error_log('[TOKENLOCK] approved_wallets_local: ' . $why . '; sign-in refused.');
+        return $memo = array('mode' => null, 'policy' => null, 'error' => $code, 'source' => 'local');
+    };
+    if (tokenlock_ui_self_verify_cfg() !== null) {
+        return $fail('approved_wallets_conflict', "it cannot be combined with a 'self_verify' block (the signed list from tokenlock.ai): keep one of the two");
+    }
+    $bad = tokenlock_config_problem();
+    if ($bad !== null) {
+        error_log('[TOKENLOCK] configuration error, sign-in refused: ' . $bad);
+        return $memo = array('mode' => null, 'policy' => null, 'error' => 'bad_config', 'source' => 'local');
+    }
+    if (!extension_loaded('gmp')) {
+        error_log('[TOKENLOCK] self-verify needs the PHP GMP extension; sign-in refused.');
+        return $memo = array('mode' => null, 'policy' => null, 'error' => 'gmp_missing', 'source' => 'local');
+    }
+    require_once dirname(__FILE__) . '/approved-wallets.php';
+    $block = $cfg['approved_wallets_local'];
+    $tokenAssets = array();
+    if (is_array($block) && isset($block['mode']) && $block['mode'] === 'wallets_token') {
+        // The Token balance comes from the servers the owner chose ('token_check' source 'self'), never by default from tokenlock.ai.
+        if (!isset($cfg['token_check']['source']) || $cfg['token_check']['source'] !== 'self') {
+            return $fail('bad_config', "Approved Wallets + TOKEN on this server needs 'token_check' => array('source' => 'self', ...) for the Token balance");
+        }
+        $tc = tokenlock_ui_token_check();
+        if ($tc === null) {
+            return $fail('bad_config', "the 'token_check' settings are not usable");
+        }
+        $tokenAssets = $tc['assets'];
+    }
+    if (tokenlock_ui_pass_secret() === null) {
+        return $fail('bad_config', "no pass secret: set 'token_check' => 'pass_secret' (or 'pass_secret_env'), or make the private data folder usable so this server can make its own key");
+    }
+    $r = tokenlock_aw_check($block, array('network' => isset($cfg['network']) ? $cfg['network'] : 'mainnet', 'token_assets' => $tokenAssets));
+    if ($r['error'] !== null) {
+        return $fail($r['error'], $r['why']);
+    }
+    return $memo = array('mode' => $r['mode'], 'policy' => $r['policy'], 'error' => null, 'source' => 'local');
+}
+
+/** 0.6.11: where this copy's list of Approved Wallets comes from, for the log: 'local', 'tokenlock' or null (none). */
+function tokenlock_ui_policy_source_name($m)
+{
+    if (tokenlock_ui_aw_on()) {
+        return 'local';
+    }
+    return (is_array($m) && $m['policy'] !== null) ? 'tokenlock' : null;
+}
+
+/** 0.6.11: array('policy_source' => 'local' | 'tokenlock') for a log line's extra, or array() when the site has no list. */
+function tokenlock_ui_policy_source_extra($m)
+{
+    $n = tokenlock_ui_policy_source_name($m);
+    return $n !== null ? array('policy_source' => $n) : array();
+}
+
+/** 0.6.11: the mode errors that are settings to fix (500), not outages (503). */
+function tokenlock_ui_config_error($code)
+{
+    return $code === 'bad_config' || $code === 'approved_wallets_conflict';
+}
+
 /**
  * The access mode, decided on the server. Returns array('mode' => token|wallets|wallets_token|null, 'policy' => array|null,
  * 'error' => null|code). 'mode' is null (and 'error' set) whenever the mode cannot be established: callers must deny.
@@ -196,7 +291,8 @@ function tokenlock_ui_mode()
     }
     if ($memo['mode'] === null) {
         // 0.6.8: the mode could not be established (policy fetch failed, expired, invalid; GMP off; bad config).
-        tokenlock_log_event(array('event' => 'policy_error', 'via' => 'self-verify', 'result' => 'fail', 'code' => is_string($memo['error']) ? $memo['error'] : 'policy_unavailable'));
+        tokenlock_log_event(array('event' => 'policy_error', 'via' => 'self-verify', 'result' => 'fail', 'code' => is_string($memo['error']) ? $memo['error'] : 'policy_unavailable',
+            'extra' => tokenlock_ui_aw_on() ? array('policy_source' => 'local') : null)); // 0.6.11
     }
     return $memo;
 }
@@ -205,6 +301,11 @@ function tokenlock_ui_mode()
 function tokenlock_ui_mode_inner()
 {
     $memo = null;
+    if (tokenlock_ui_aw_on()) {
+        // 0.6.11: the list of Approved Wallets is kept on this server: it decides the mode (no signed list is fetched).
+        $l = tokenlock_ui_local_aw();
+        return $memo = array('mode' => $l['mode'], 'policy' => $l['policy'], 'error' => $l['error']);
+    }
     $cfgAll = tokenlock_config();
     $selfToken = isset($cfgAll['token_check']['source']) && $cfgAll['token_check']['source'] === 'self';
     if (tokenlock_ui_self_verify_cfg() === null) {
@@ -293,6 +394,13 @@ function tokenlock_ui_problem($code)
         case 'policy_relaxation':
         case 'policy_rollback':
             return "An update to this site\xE2\x80\x99s access policy was refused because it would loosen or roll back access, so sign-in is paused. If you run this site, $dash, then reload this page.";
+        case 'approved_wallets_conflict':
+            return "This site\xE2\x80\x99s sign-in settings are invalid, so sign-in is refused. The site owner can find the reason in the server error log.";
+        case 'approved_wallets_invalid':
+        case 'approved_wallets_unsigned':
+            return "This site\xE2\x80\x99s list of Approved Wallets could not be used, so sign-in is refused. If you run this site, the server error log names the line to fix.";
+        case 'approved_wallets_empty':
+            return "This site\xE2\x80\x99s list of Approved Wallets is empty, so sign-in is refused. If you run this site, add the Approved Wallets to approved_wallets_local in tokenlock/config.php or to the list file.";
         case 'policy_cache_failed':
             return "This server could not update its saved copy of this site\xE2\x80\x99s access policy, so sign-in is paused. If you run this site, check that the tokenlock cache folder is writable.";
         default: // policy_unavailable (the TOKENLOCK API refused or could not be reached), or no code
@@ -471,7 +579,7 @@ function tokenlock_ui_refuse_mode($m)
     }
     tokenlock_headers_retry();
     // 0.6.6: `error` names the cause, the same text as the sign-in page (was "Sign-in is not available right now. Try again in a minute.").
-    tokenlock_send_json($m['error'] === 'bad_config' ? 500 : 503, array('ok' => false, 'code' => $m['error'] ? $m['error'] : 'unavailable', 'error' => tokenlock_ui_problem($m['error'])));
+    tokenlock_send_json(tokenlock_ui_config_error($m['error']) ? 500 : 503, array('ok' => false, 'code' => $m['error'] ? $m['error'] : 'unavailable', 'error' => tokenlock_ui_problem($m['error'])));
 }
 
 /** Retry-After on a temporary refusal. Returns true when the header could be sent. */
@@ -528,13 +636,19 @@ function tokenlock_ui_handle_challenge()
                 error_log('[TOKENLOCK] Token only (self): no Token is named in token_check assets; sign-in refused.');
                 tokenlock_send_json(503, array('ok' => false, 'code' => 'asset_required', 'error' => "This site checks the Token on its own server, but no Token is named, so sign-in is refused. If you run this site, add the Token to 'assets' in the token_check settings (tokenlock/config.php or the token-check settings file)."));
             }
+            if (tokenlock_ui_aw_on()) {
+                // 0.6.11: Approved Wallets + TOKEN with the list on this server: the Token is named in token_check (or the block).
+                error_log("[TOKENLOCK] Approved Wallets + TOKEN (approved_wallets_local): no Token is named in 'token_check' => 'assets' or 'approved_wallets_local' => 'assets'; sign-in refused.");
+                tokenlock_send_json(503, array('ok' => false, 'code' => 'asset_required', 'error' => "This site uses Approved Wallets + TOKEN, but no Token is named, so sign-in is refused. If you run this site, add the Token to 'assets' in the token_check settings (or in approved_wallets_local) in tokenlock/config.php."));
+            }
             error_log('[TOKENLOCK] Approved Wallets + TOKEN: the policy names no Token and config has no self_verify assets; sign-in refused.');
             tokenlock_send_json(503, array('ok' => false, 'code' => 'asset_required', 'error' => "This site uses Approved Wallets + TOKEN, but no Token is named in its access policy or in this server\xE2\x80\x99s config, so sign-in is refused. If you run this site, add the accepted Token in the TOKENLOCK dashboard or in the self_verify assets in config.php."));
         }
         $o['assets'] = $assets;
         $o['any_name'] = $any;
     }
-    $logBase = array('event' => 'challenge', 'via' => 'self-verify', 'mode' => $m['mode'], 'policy' => $m['policy'], 'tokens_required' => isset($o['assets']) ? $o['assets'] : array());
+    $logBase = array('event' => 'challenge', 'via' => 'self-verify', 'mode' => $m['mode'], 'policy' => $m['policy'], 'tokens_required' => isset($o['assets']) ? $o['assets'] : array(),
+        'extra' => tokenlock_ui_policy_source_extra($m)); // 0.6.11
     try {
         $c = tokenlock_sv_create_challenge($o);
     } catch (TokenlockSelfVerifyError $e) {
@@ -698,7 +812,7 @@ function tokenlock_ui_require()
     $path = tokenlock_canonical_path(tokenlock_request_path());
     $api = $path !== null && tokenlock_is_api_request($path);
     if ($m['mode'] === null) {
-        if ($m['error'] === 'bad_config') {
+        if (tokenlock_ui_config_error($m['error'])) {
             tokenlock_send_bad_config($api);
         }
         tokenlock_ui_unavailable($api);
@@ -961,7 +1075,7 @@ function tokenlock_ui_log_signin($m, $in, $r, $taken, $forced, $tcMeta = null)
             'pass_expires' => $pass && isset($r['expires_at']) ? $r['expires_at'] : null,
             'extra' => array('key_id' => (is_array($r) && isset($r['key_id']) && is_string($r['key_id'])) ? $r['key_id'] : null,
                 'signature_format' => (is_array($r) && isset($r['signature_format']) && is_string($r['signature_format'])) ? $r['signature_format'] : null)
-                + tokenlock_ui_balance_log_extra($tcMeta),
+                + tokenlock_ui_policy_source_extra($m) + tokenlock_ui_balance_log_extra($tcMeta), // 0.6.11: policy_source
         ));
     } catch (Throwable $e) {
         // the log never changes the answer

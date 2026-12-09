@@ -1,0 +1,446 @@
+{
+  "comment": "0.6.11 local Approved Wallets: shared vectors for the PHP drop-in (approved-wallets.php) and npm (localApprovedWallets). Addresses are encodings of fixed test hashes; nobody holds keys for them.",
+  "addresses": {
+    "p2wpkh": "bc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8",
+    "p2wpkh2": "bc1q40d9dgzk80l3fwknqxfnvza40rwxkxt4y3zqxl",
+    "p2tr": "bc1ppq8ax75ny03s4ampt6q8um5pfkyk0hkuzvev4rqu8gwp3g64gavqc6lcwu",
+    "p2pkh": "1QBkJL4H3uwPLgp73iex2KcQNzd7Ga9Pi1",
+    "p2sh": "39WEK6EBdbgwiqKxxaVuHyFpCQbBXDmbhE",
+    "tb": "tb1qvw2znfda0eept3htk6uvunla82zsqxk6ggdhfl",
+    "bcrt": "bcrt1q34fw7540p43n6r539nzd6yx08sexdpfhvwuqel",
+    "m": "mkv6EU7njN4e7AdHzQ5UqqBXRX6fWfMWdu",
+    "two": "2N3ZRsNx3Xd2EgEiDzo711CcPiF3KsKpFGu",
+    "p2wsh": "bc1qtt6padpt634ma8pn99r4lt7466wxlhz4r98wf9shwvchk2r6k9nqqrlk7l"
+  },
+  "normalize": [
+    {
+      "in": "bc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8",
+      "network": "mainnet",
+      "out": "bc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8"
+    },
+    {
+      "in": "  bc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8\t",
+      "network": "mainnet",
+      "out": "bc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8"
+    },
+    {
+      "in": "BC1QWKFTSJ6HSDJCWLMDEZX4HKSS5358UH7CRVP8D8",
+      "network": "mainnet",
+      "out": "bc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8"
+    },
+    {
+      "in": "bc1qwKftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8",
+      "network": "mainnet",
+      "out": null
+    },
+    {
+      "in": "bc1ppq8ax75ny03s4ampt6q8um5pfkyk0hkuzvev4rqu8gwp3g64gavqc6lcwu",
+      "network": "mainnet",
+      "out": "bc1ppq8ax75ny03s4ampt6q8um5pfkyk0hkuzvev4rqu8gwp3g64gavqc6lcwu"
+    },
+    {
+      "in": "BC1PPQ8AX75NY03S4AMPT6Q8UM5PFKYK0HKUZVEV4RQU8GWP3G64GAVQC6LCWU",
+      "network": "mainnet",
+      "out": "bc1ppq8ax75ny03s4ampt6q8um5pfkyk0hkuzvev4rqu8gwp3g64gavqc6lcwu"
+    },
+    {
+      "in": "1QBkJL4H3uwPLgp73iex2KcQNzd7Ga9Pi1",
+      "network": "mainnet",
+      "out": "1QBkJL4H3uwPLgp73iex2KcQNzd7Ga9Pi1"
+    },
+    {
+      "in": "39WEK6EBdbgwiqKxxaVuHyFpCQbBXDmbhE",
+      "network": "mainnet",
+      "out": "39WEK6EBdbgwiqKxxaVuHyFpCQbBXDmbhE"
+    },
+    {
+      "in": "1qbkjl4h3uwplgp73iex2kcqnzd7ga9pi1",
+      "network": "mainnet",
+      "out": null
+    },
+    {
+      "in": "tb1qvw2znfda0eept3htk6uvunla82zsqxk6ggdhfl",
+      "network": "mainnet",
+      "out": null
+    },
+    {
+      "in": "tb1qvw2znfda0eept3htk6uvunla82zsqxk6ggdhfl",
+      "network": "testnet",
+      "out": "tb1qvw2znfda0eept3htk6uvunla82zsqxk6ggdhfl"
+    },
+    {
+      "in": "bcrt1q34fw7540p43n6r539nzd6yx08sexdpfhvwuqel",
+      "network": "testnet",
+      "out": "bcrt1q34fw7540p43n6r539nzd6yx08sexdpfhvwuqel"
+    },
+    {
+      "in": "mkv6EU7njN4e7AdHzQ5UqqBXRX6fWfMWdu",
+      "network": "testnet",
+      "out": "mkv6EU7njN4e7AdHzQ5UqqBXRX6fWfMWdu"
+    },
+    {
+      "in": "2N3ZRsNx3Xd2EgEiDzo711CcPiF3KsKpFGu",
+      "network": "testnet",
+      "out": "2N3ZRsNx3Xd2EgEiDzo711CcPiF3KsKpFGu"
+    },
+    {
+      "in": "bc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8",
+      "network": "testnet",
+      "out": null
+    },
+    {
+      "in": "mkv6EU7njN4e7AdHzQ5UqqBXRX6fWfMWdu",
+      "network": "mainnet",
+      "out": null
+    },
+    {
+      "in": "bc1qtt6padpt634ma8pn99r4lt7466wxlhz4r98wf9shwvchk2r6k9nqqrlk7l",
+      "network": "mainnet",
+      "out": null
+    },
+    {
+      "in": "bc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8dq",
+      "network": "mainnet",
+      "out": null
+    },
+    {
+      "in": "not an address",
+      "network": "mainnet",
+      "out": null
+    },
+    {
+      "in": "",
+      "network": "mainnet",
+      "out": null
+    },
+    {
+      "in": "bc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8 x",
+      "network": "mainnet",
+      "out": null
+    },
+    {
+      "in": "bc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8 ",
+      "network": "mainnet",
+      "out": null
+    }
+  ],
+  "key_ids": [
+    {
+      "address": "bc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8",
+      "id": "local-4e5853d9fb527fcb"
+    },
+    {
+      "address": "bc1q40d9dgzk80l3fwknqxfnvza40rwxkxt4y3zqxl",
+      "id": "local-5bbe909e6ebc9a8c"
+    },
+    {
+      "address": "bc1ppq8ax75ny03s4ampt6q8um5pfkyk0hkuzvev4rqu8gwp3g64gavqc6lcwu",
+      "id": "local-120b1403d917f990"
+    },
+    {
+      "address": "1QBkJL4H3uwPLgp73iex2KcQNzd7Ga9Pi1",
+      "id": "local-90eef378d4f2abcb"
+    },
+    {
+      "address": "39WEK6EBdbgwiqKxxaVuHyFpCQbBXDmbhE",
+      "id": "local-fa14495d9001575a"
+    },
+    {
+      "address": "tb1qvw2znfda0eept3htk6uvunla82zsqxk6ggdhfl",
+      "id": "local-3bffec5cedb636fe"
+    },
+    {
+      "address": "bcrt1q34fw7540p43n6r539nzd6yx08sexdpfhvwuqel",
+      "id": "local-e41b7b7acf07f829"
+    },
+    {
+      "address": "mkv6EU7njN4e7AdHzQ5UqqBXRX6fWfMWdu",
+      "id": "local-7e35a49ab555dc83"
+    },
+    {
+      "address": "2N3ZRsNx3Xd2EgEiDzo711CcPiF3KsKpFGu",
+      "id": "local-b65480108a9bf0ce"
+    }
+  ],
+  "lists": [
+    {
+      "name": "Approved Wallets, two entries",
+      "block": {
+        "mode": "wallets",
+        "addresses": [
+          "bc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8",
+          "1QBkJL4H3uwPLgp73iex2KcQNzd7Ga9Pi1"
+        ]
+      },
+      "error": null,
+      "mode": "wallets",
+      "keys": [
+        "bc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8",
+        "1QBkJL4H3uwPLgp73iex2KcQNzd7Ga9Pi1"
+      ]
+    },
+    {
+      "name": "upper-case bech32 is lowered",
+      "block": {
+        "mode": "wallets",
+        "addresses": [
+          "BC1PPQ8AX75NY03S4AMPT6Q8UM5PFKYK0HKUZVEV4RQU8GWP3G64GAVQC6LCWU"
+        ]
+      },
+      "error": null,
+      "mode": "wallets",
+      "keys": [
+        "bc1ppq8ax75ny03s4ampt6q8um5pfkyk0hkuzvev4rqu8gwp3g64gavqc6lcwu"
+      ]
+    },
+    {
+      "name": "file with comments, blank lines, CRLF and a BOM",
+      "block": {
+        "mode": "wallets"
+      },
+      "file": "﻿# Approved Wallets\r\nbc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8 # Alice\r\n\r\n  39WEK6EBdbgwiqKxxaVuHyFpCQbBXDmbhE\r\n#1QBkJL4H3uwPLgp73iex2KcQNzd7Ga9Pi1\r\n",
+      "error": null,
+      "mode": "wallets",
+      "keys": [
+        "bc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8",
+        "39WEK6EBdbgwiqKxxaVuHyFpCQbBXDmbhE"
+      ]
+    },
+    {
+      "name": "addresses and file together (union)",
+      "block": {
+        "mode": "wallets",
+        "addresses": [
+          "bc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8"
+        ]
+      },
+      "file": "bc1q40d9dgzk80l3fwknqxfnvza40rwxkxt4y3zqxl\n",
+      "error": null,
+      "mode": "wallets",
+      "keys": [
+        "bc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8",
+        "bc1q40d9dgzk80l3fwknqxfnvza40rwxkxt4y3zqxl"
+      ]
+    },
+    {
+      "name": "Approved Wallets + TOKEN with assets",
+      "block": {
+        "mode": "wallets_token",
+        "addresses": [
+          "bc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8"
+        ],
+        "assets": [
+          "tokenlock"
+        ]
+      },
+      "error": null,
+      "mode": "wallets_token",
+      "keys": [
+        "bc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8"
+      ],
+      "assets": [
+        "TOKENLOCK"
+      ]
+    },
+    {
+      "name": "testnet list on a testnet site",
+      "network": "testnet",
+      "block": {
+        "mode": "wallets",
+        "addresses": [
+          "tb1qvw2znfda0eept3htk6uvunla82zsqxk6ggdhfl",
+          "mkv6EU7njN4e7AdHzQ5UqqBXRX6fWfMWdu",
+          "2N3ZRsNx3Xd2EgEiDzo711CcPiF3KsKpFGu",
+          "bcrt1q34fw7540p43n6r539nzd6yx08sexdpfhvwuqel"
+        ]
+      },
+      "error": null,
+      "mode": "wallets",
+      "keys": [
+        "tb1qvw2znfda0eept3htk6uvunla82zsqxk6ggdhfl",
+        "mkv6EU7njN4e7AdHzQ5UqqBXRX6fWfMWdu",
+        "2N3ZRsNx3Xd2EgEiDzo711CcPiF3KsKpFGu",
+        "bcrt1q34fw7540p43n6r539nzd6yx08sexdpfhvwuqel"
+      ]
+    },
+    {
+      "name": "empty addresses, no file",
+      "block": {
+        "mode": "wallets",
+        "addresses": []
+      },
+      "error": "approved_wallets_empty"
+    },
+    {
+      "name": "no addresses key, no file",
+      "block": {
+        "mode": "wallets"
+      },
+      "error": "approved_wallets_empty"
+    },
+    {
+      "name": "empty file",
+      "block": {
+        "mode": "wallets"
+      },
+      "file": "# nothing yet\n\n",
+      "error": "approved_wallets_empty"
+    },
+    {
+      "name": "a line that is not an address",
+      "block": {
+        "mode": "wallets"
+      },
+      "file": "bc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8\n1QBkJL4H3uwPLgp73iex2KcQNzd7Ga9Pi1\nnot-an-address\n",
+      "error": "approved_wallets_invalid",
+      "line": 3
+    },
+    {
+      "name": "mixed-case bech32",
+      "block": {
+        "mode": "wallets",
+        "addresses": [
+          "1QBkJL4H3uwPLgp73iex2KcQNzd7Ga9Pi1",
+          "bc1qwKftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8"
+        ]
+      },
+      "error": "approved_wallets_invalid"
+    },
+    {
+      "name": "wrong network",
+      "block": {
+        "mode": "wallets",
+        "addresses": [
+          "bc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8",
+          "tb1qvw2znfda0eept3htk6uvunla82zsqxk6ggdhfl"
+        ]
+      },
+      "error": "approved_wallets_invalid"
+    },
+    {
+      "name": "duplicate (case-insensitive)",
+      "block": {
+        "mode": "wallets",
+        "addresses": [
+          "bc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8",
+          "BC1QWKFTSJ6HSDJCWLMDEZX4HKSS5358UH7CRVP8D8"
+        ]
+      },
+      "error": "approved_wallets_invalid"
+    },
+    {
+      "name": "duplicate across addresses and file",
+      "block": {
+        "mode": "wallets",
+        "addresses": [
+          "39WEK6EBdbgwiqKxxaVuHyFpCQbBXDmbhE"
+        ]
+      },
+      "file": "39WEK6EBdbgwiqKxxaVuHyFpCQbBXDmbhE\n",
+      "error": "approved_wallets_invalid",
+      "line": 1
+    },
+    {
+      "name": "unknown option",
+      "block": {
+        "mode": "wallets",
+        "addresses": [
+          "bc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8"
+        ],
+        "list": []
+      },
+      "error": "approved_wallets_invalid"
+    },
+    {
+      "name": "bad mode",
+      "block": {
+        "mode": "approved",
+        "addresses": [
+          "bc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8"
+        ]
+      },
+      "error": "approved_wallets_invalid"
+    },
+    {
+      "name": "assets with Approved Wallets",
+      "block": {
+        "mode": "wallets",
+        "addresses": [
+          "bc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8"
+        ],
+        "assets": [
+          "TOKENLOCK"
+        ]
+      },
+      "error": "approved_wallets_invalid"
+    },
+    {
+      "name": "bad Token name",
+      "block": {
+        "mode": "wallets_token",
+        "addresses": [
+          "bc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8"
+        ],
+        "assets": [
+          "no spaces allowed"
+        ]
+      },
+      "error": "approved_wallets_invalid"
+    },
+    {
+      "name": "require signed, plain list",
+      "block": {
+        "mode": "wallets",
+        "addresses": [
+          "bc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8"
+        ],
+        "require_signed": true
+      },
+      "error": "approved_wallets_unsigned"
+    }
+  ],
+  "decisions": [
+    {
+      "list": [
+        "bc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8",
+        "1QBkJL4H3uwPLgp73iex2KcQNzd7Ga9Pi1"
+      ],
+      "address": "bc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8",
+      "allowed": true
+    },
+    {
+      "list": [
+        "bc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8",
+        "1QBkJL4H3uwPLgp73iex2KcQNzd7Ga9Pi1"
+      ],
+      "address": "1QBkJL4H3uwPLgp73iex2KcQNzd7Ga9Pi1",
+      "allowed": true
+    },
+    {
+      "list": [
+        "bc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8",
+        "1QBkJL4H3uwPLgp73iex2KcQNzd7Ga9Pi1"
+      ],
+      "address": "bc1q40d9dgzk80l3fwknqxfnvza40rwxkxt4y3zqxl",
+      "allowed": false,
+      "reason": "not_registered"
+    },
+    {
+      "list": [
+        "bc1qwkftsj6hsdjcwlmdezx4hkss5358uh7crvp8d8",
+        "1QBkJL4H3uwPLgp73iex2KcQNzd7Ga9Pi1"
+      ],
+      "address": "BC1QWKFTSJ6HSDJCWLMDEZX4HKSS5358UH7CRVP8D8",
+      "allowed": false,
+      "reason": "not_registered"
+    },
+    {
+      "list": [
+        "1QBkJL4H3uwPLgp73iex2KcQNzd7Ga9Pi1"
+      ],
+      "address": "1qbkjl4h3uwplgp73iex2kcqnzd7ga9pi1",
+      "allowed": false,
+      "reason": "not_registered"
+    }
+  ]
+}
