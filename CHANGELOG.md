@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.6.11 (npm and PHP drop-in): Approved Wallets on your own server
+
+Versions 0.6.11: `package.json`, `package-lock.json`, `src/core.ts` `VERSION`, `SIGNIN_LOG_VERSION`,
+`examples/cloudflare-worker/worker.js`, PHP `TOKENLOCK_PHP`, `signin.js` and the banners of the changed PHP files.
+Signature verifiers (`btcsig.ts`, `btcsig.php`) are unchanged.
+
+**No behavior change for existing installs.** Without the new settings, every mode works exactly as in 0.6.10: the
+signed list from tokenlock.ai stays the source for `'self_verify'` sites, and hosted Token only is unchanged.
+
+- **Approved Wallets on your own server (PHP).** `'approved_wallets_local'` in `config.php` (new, opt-in): Approved
+  Wallets and Approved Wallets + TOKEN take their list from `config.php` and/or a plain file in the private data folder
+  (`approved-wallets.<this copy>.txt` or `approved-wallets.txt`, or a path you name), so a self-hosted copy signs in with
+  no call to tokenlock.ai and no secret key. The list becomes the same policy shape as the signed list (each Approved
+  Wallet may open every page this copy protects; stable key ids; in Approved Wallets + TOKEN each key names the Token),
+  so every existing check runs unchanged. The Token balance of Approved Wallets + TOKEN comes from `'token_check'` source
+  `'self'`, which this mode requires. New library `approved-wallets.php` (blocked by `.htaccess`).
+- **Fails closed.** An empty list (`approved_wallets_empty`), a missing file with no `'addresses'`, a line that is not a
+  Bitcoin address of the site's network, mixed-case bech32, a duplicate, a symlinked, web-root, group- or other-writable
+  or oversized file, or an unknown option (`approved_wallets_invalid`) refuses every sign-in; protected pages answer 503.
+  The error log names the entry or line number, never the list. With a `'self_verify'` block as well:
+  `bad_config` (500; the log names `approved_wallets_conflict`), and the signed list is not fetched. `'require_signed' => true` is reserved for owner-signed lists (a later version) and
+  refuses every list until then (`approved_wallets_unsigned`).
+- **npm.** `localApprovedWallets()` in `@tokenlock/sdk/self-verify` (new): the same list as a policy source, with the
+  same parsing, normalization, key ids and refusals as the PHP drop-in (shared test vectors). `tokenSelfVerify` gets mode
+  `'wallets'` (Approved Wallets: no Token, no balance read). `PolicySource` may carry `source` (`'local'` or
+  `'tokenlock'`); `signedPolicy()` stays available.
+- **Sign-in log.** Challenges, sign-ins and policy errors of a site with a list carry `extra.policy_source` (`local` or
+  `tokenlock`); the CSV export (PHP and npm) has a `policy_source` column at the end. Existing columns are unchanged.
+- **Tests.** `php/test/approved-wallets-local-0611.php` and `test/approved-wallets-local-0611.test.mjs` (shared vectors
+  in `php/test/fixtures/local-approved-wallets.json`): local sign-in, protected pages, list edits, every fail-closed case,
+  and no request to tokenlock.ai (PHP: real endpoints under `php -S` with curl and sockets disabled and every outbound
+  request recorded; npm: every fetch recorded). `fuzz-exports` classifies `localApprovedWallets` with a decision harness.
+
 ## 0.6.10 (2026-12-09, npm and PHP drop-in): Security hardening
 
 Versions 0.6.10: `package.json`, `package-lock.json`, `src/core.ts` `VERSION`, `SIGNIN_LOG_VERSION`,

@@ -15,8 +15,52 @@ You choose the access rule in the [TOKENLOCK dashboard](https://tokenlock.ai/das
 Every access mode can run the sign-in and the Token check on your own server. You pick the balance servers: the TOKENLOCK preset, public servers, or your own node. Passes and failures land in your own sign-in log. The hosted check stays available if you'd rather not run it yourself.
 
 How to turn it on: [Token checks on your own server](../docs/token-check-setup.md) and [the sign-in log setup guide](../docs/signin-log-setup.md).
+From 0.6.11 the list of Approved Wallets can live on your server too: [Approved Wallets on your own server](#approved-wallets-on-your-own-server-0611).
 
 This drop-in works on PHP 7.4 or newer (shared hosting and cPanel are fine). It needs no Composer packages. It uses `curl` when it is available, and falls back to `file_get_contents` if it is not. [Try access demo](https://tokenlock.ai/). Questions: [hello@tokenlock.ai](mailto:hello@tokenlock.ai).
+
+## Approved Wallets on your own server (0.6.11)
+
+Token only with "Do your own check" was already independent of tokenlock.ai. From 0.6.11, Approved Wallets and
+Approved Wallets + TOKEN can be too: the list of Approved Wallets lives in your `config.php` or in a file on your server,
+and the sign-in, the pass and every page check run here. Nothing is fetched from tokenlock.ai, and no secret key is
+needed. Passes and failures of all three local modes are in your local sign-in log.
+
+```php
+'public_origin' => 'https://example.com',
+'approved_wallets_local' => array(
+    'mode' => 'wallets',            // Approved Wallets ('wallets_token' = Approved Wallets + TOKEN)
+    'addresses' => array(
+        'bc1q…',                    // one Approved Wallet per entry
+        '1…',
+    ),
+),
+```
+
+- **The list.** In `'addresses'`, in a file, or both (read as one list: the same address in both places is an error).
+  The file has one Bitcoin address a line; blank lines and lines starting with `#` are ignored, and `bc1q… # Alice`
+  works. The copy reads `<tokenlock-data>/approved-wallets.<this copy>.txt` (the same copy name as its token-check
+  settings file), else `<tokenlock-data>/approved-wallets.txt`, or the path in `'file' => '/home/you/…'`. The file must be
+  outside the web root, not a symlink, not writable by group or others (`chmod 600` or `644`), and at most 256 KiB.
+  The list is read again on every request: remove an Approved Wallet and its pass stops working on the next page view.
+- **Addresses.** `bc1q…`, `bc1p…` (Taproot), `1…` and `3…`; with `'network' => 'testnet'`, `tb1…`, `bcrt1…`, `m…`,
+  `n…` and `2…`. A `bc1…` address may be written all lower or all upper case, never mixed.
+- **Approved Wallets + TOKEN.** Set `'mode' => 'wallets_token'` and a `'token_check'` block with `'source' => 'self'`
+  that names the Token in `'assets'`: the Token balance comes from the balance servers you choose there. If you pick the
+  `'tokenlock'` preset, that balance check is the only request to tokenlock.ai. Without `'token_check'` source `'self'`,
+  sign-in is refused (500 `bad_config`).
+- **Fails closed.** An empty list, a missing file with no `'addresses'`, a line that is not a Bitcoin address of your
+  network, a duplicate, an unsafe or unreadable file, or an unknown option refuses every sign-in and answers 503 on
+  protected pages. It never lets everyone in. The server error log names the entry or line number to fix (never the
+  list). With a `'self_verify'` block as well, sign-in is refused with 500: keep one of the two.
+- **Pages.** Each Approved Wallet in a plain list may open every page this copy protects. For rules per page, keep the
+  signed list from the TOKENLOCK dashboard (`'self_verify'`).
+- **Pass key.** `'token_check' => 'pass_secret'` (or `'pass_secret_env'`) when set, else the key this server makes for
+  itself in the private data folder, as for Token only.
+- **Sign-in log.** Every challenge and sign-in, pass or fail, is in the local log (`via` self-verify) with
+  `policy_source` `local`; the CSV export has a `policy_source` column at the end.
+- **Owner-signed lists** come in a later version. `'require_signed' => true` is reserved for them: until then it
+  refuses every list.
 
 ## Settings for sign-in on your own server (0.6.10)
 
@@ -48,7 +92,22 @@ that holds the copy, its sign-in page and its after-sign-in page (`/` for `/toke
 pages elsewhere, for example a copy at `/wallets/tokenlock` locking pages under `/members/`, set
 `'cookie_path' => '/'` (or a folder above all of them), or the browser will not send the pass to those pages.
 
-## Upgrading to 0.6.10 (current)
+## Upgrading to 0.6.11 (current)
+
+Current release: **0.6.11** (PHP drop-in 0.6.11; npm SDK 0.6.11). Upload the `tokenlock/` files listed below, keeping
+your own `config.php`.
+
+- **No behavior change for existing installs.** Without `'approved_wallets_local'`, every mode works exactly as in
+  0.6.10: the signed list from tokenlock.ai stays the source for `'self_verify'` sites, and hosted Token only is unchanged.
+- **Approved Wallets on your own server** (optional): see
+  [Approved Wallets on your own server](#approved-wallets-on-your-own-server-0611). To move a `'self_verify'` site onto
+  its own list, write its Approved Wallets into `'approved_wallets_local'` (or the list file), then remove the
+  `'self_verify'` block. Visitors signed in before the switch sign in again once. Switching is opt-in because it changes
+  which list decides access.
+- Files: `approved-wallets.php` (new, blocked by `.htaccess`), `signin-ui.php`, `signin.php`, `tokenlock.php`,
+  `signin-log.php`, `.htaccess`, `config.sample.php`, and the version banners (`signin.js?v=0.6.11`).
+
+## Upgrading to 0.6.10
 
 Current release: **0.6.10** (PHP drop-in 0.6.10; npm SDK 0.6.10). Upload the `tokenlock/` files listed below, keeping your own
 `config.php`. Without a new `token_check` block nothing changes.

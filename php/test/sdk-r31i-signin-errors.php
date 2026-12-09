@@ -134,13 +134,13 @@ $rec = array('site' => 'https://shop.example', 'nonce' => str_repeat('0', 32), '
 ok(explode("\n", tokenlock_sv_build_message($rec))[2] === 'Requires: an approved wallet', 'the signed line is unchanged: "Requires: an approved wallet"');
 // copyfix (0.6.7). Was: ok(TOKENLOCK_PHP === '0.6.6', 'TOKENLOCK_PHP is 0.6.6');
 // r38 retarget (0.6.9). Was: ok(TOKENLOCK_PHP === '0.6.7', 'TOKENLOCK_PHP is 0.6.7');
-ok(TOKENLOCK_PHP === '0.6.10', 'TOKENLOCK_PHP is 0.6.10');
+ok(TOKENLOCK_PHP === '0.6.11', 'TOKENLOCK_PHP is 0.6.11');
 // copyfix (0.6.7). Was: ok(strpos($js, "window.TokenlockSignIn = { version: '0.6.6'") !== false, 'signin.js version 0.6.6');
 // r38 retarget (0.6.9). Was: ok(strpos($js, "window.TokenlockSignIn = { version: '0.6.7'") !== false, 'signin.js version 0.6.7');
-ok(strpos($js, "window.TokenlockSignIn = { version: '0.6.10'") !== false, 'signin.js version 0.6.10');
+ok(strpos($js, "window.TokenlockSignIn = { version: '0.6.11'") !== false, 'signin.js version 0.6.11');
 // copyfix (0.6.7). Was: ok(strpos($ok, '<script src="/tokenlock/signin.js?v=0.6.6"') !== false, 'the page loads signin.js?v=0.6.6');
 // r38 retarget (0.6.9). Was: ok(strpos($ok, '<script src="/tokenlock/signin.js?v=0.6.7"') !== false, 'the page loads signin.js?v=0.6.7');
-ok(strpos($ok, '<script src="/tokenlock/signin.js?v=0.6.10"') !== false, 'the page loads signin.js?v=0.6.10');
+ok(strpos($ok, '<script src="/tokenlock/signin.js?v=0.6.11"') !== false, 'the page loads signin.js?v=0.6.11');
 foreach (array('tokenlock/signin-ui.php', 'tokenlock/signin.php', 'tokenlock/self-verify.php', 'tokenlock/tokenlock.php', 'tokenlock/verify.php', 'tokenlock/challenge.php') as $f) {
     $out = array(); $rc = 0;
     exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($ROOT . '/' . $f) . ' 2>&1', $out, $rc);

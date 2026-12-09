@@ -17,6 +17,7 @@ You choose the access rule in the dashboard, not in code:
 Every access mode can run the sign-in and the Token check on your own server. You pick the balance servers: the TOKENLOCK preset, public servers, or your own node. Passes and failures land in your own sign-in log. The hosted check stays available if you'd rather not run it yourself.
 
 How to turn it on: [Token checks on your own server](docs/token-check-setup.md) and [the sign-in log setup guide](docs/signin-log-setup.md).
+From 0.6.11 the list of Approved Wallets can live on your server too: [Approved Wallets on your own server](#0611-approved-wallets-on-your-own-server-npm-and-php-drop-in).
 
 [Try access demo](https://tokenlock.ai/). Questions: [hello@tokenlock.ai](mailto:hello@tokenlock.ai).
 
@@ -35,6 +36,38 @@ NEXT_PUBLIC_TOKENLOCK_SITE_KEY=pk_…
 TOKENLOCK_SECRET_KEY=sk_…
 ```
 
+## 0.6.11: Approved Wallets on your own server (npm and PHP drop-in)
+
+Token only with "Do your own check" was already independent of tokenlock.ai. From 0.6.11, Approved Wallets and
+Approved Wallets + TOKEN can be too: the list of Approved Wallets comes from your code or a file on your server, and
+nothing is fetched from tokenlock.ai. Default behaviour is unchanged: nothing below turns on unless you set it.
+
+```ts
+import { localApprovedWallets, tokenSelfVerify, verifyLocalPass, memoryNonceStore } from '@tokenlock/sdk/self-verify';
+
+const policy = localApprovedWallets({ mode: 'wallets', addresses: ['bc1q…'] }); // or file: '/srv/approved-wallets.txt'
+const tl = tokenSelfVerify({ site: 'https://example.com', store: memoryNonceStore(), passSecret: process.env.PASS_SECRET!, mode: 'wallets', policy });
+// challenge() and verify() as for Token only; on each protected request:
+const v = await verifyLocalPass(pass, { passSecret: process.env.PASS_SECRET!, policy, site: 'https://example.com', resource: { path, method } });
+```
+
+- **Approved Wallets:** `mode: 'wallets'` (new in `tokenSelfVerify`): no Token is asked for and no balance is read.
+- **Approved Wallets + TOKEN:** `localApprovedWallets({ mode: 'wallets_token', addresses, assets: ['TOKENLOCK'] })` with
+  `tokenSelfVerify({ mode: 'wallets_token', policy, tokenCheck: { servers: … } })`: the Token balance comes from the
+  balance servers you choose.
+- **The list:** `addresses`, a plain `file` (one Bitcoin address a line, `#` starts a comment; refused when it is a
+  symlink, writable by group or others, or over 256 KiB), or both. It is read again on every check, so an Approved
+  Wallet you remove is refused at once. Each listed wallet may open every route (`'*'`); for rules per route, use
+  `localPolicy()` with your own keys.
+- **Fails closed:** an empty list (`approved_wallets_empty`), a line that is not a Bitcoin address of your `network`,
+  a duplicate, or an unsafe file (`approved_wallets_invalid`) refuses every sign-in and every pass. It never lets
+  everyone in.
+- **Same rules as the PHP drop-in** (`'approved_wallets_local'` in `config.php`; see `php/README.md`, "Approved Wallets
+  on your own server"): the same parsing, address normalization, key ids and refusals, checked against shared test
+  vectors. Sign-in log events carry `extra.policy_source` (`local` or `tokenlock`), and the CSV has a `policy_source`
+  column at the end.
+- `signedPolicy()` (the signed list from tokenlock.ai) stays available as an optional source.
+
 ## 0.6.9: Token checks and a sign-in log on your own server (npm and PHP drop-in)
 
 npm `@tokenlock/sdk` and the PHP drop-in are both **0.6.9** (npm 0.6.7 and 0.6.8 were never published; their changes ship here). Default behaviour is unchanged: nothing below turns on unless you set it.
@@ -51,7 +84,7 @@ npm `@tokenlock/sdk` stays **0.6.6**. The PHP drop-in is **0.6.7**: the Approved
 
 ## 0.6.6: sign-in errors that name the cause; Token only settings fix
 
-Current release: npm `@tokenlock/sdk` **0.6.10**, PHP drop-in **0.6.10**. No access decision changes:
+Current release: npm `@tokenlock/sdk` **0.6.11**, PHP drop-in **0.6.11**. No access decision changes:
 
 - **Self-verify reasons (Node and PHP, the same text):** `not_registered` reads "This wallet is not an Approved Wallet
   for this site." (Node used older wording), and the Approved Wallets sign-in with no policy configured reads "This

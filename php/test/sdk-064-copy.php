@@ -45,6 +45,6 @@ ok(strpos($js, "{ id: 'xcpwallet', label: 'XCP Wallet', present:") !== false && 
 // r31i retarget (0.6.6). Was: ok(TOKENLOCK_PHP === '0.6.5', 'TOKENLOCK_PHP is 0.6.5');
 // copyfix (0.6.7). Was: ok(TOKENLOCK_PHP === '0.6.6', 'TOKENLOCK_PHP is 0.6.6');
 // r38 retarget (0.6.9). Was: ok(TOKENLOCK_PHP === '0.6.7', 'TOKENLOCK_PHP is 0.6.7');
-ok(TOKENLOCK_PHP === '0.6.10', 'TOKENLOCK_PHP is 0.6.10');
+ok(TOKENLOCK_PHP === '0.6.11', 'TOKENLOCK_PHP is 0.6.11');
 echo "$passed passed, $failed failed\n";
 exit($failed ? 1 : 0);

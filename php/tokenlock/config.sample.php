@@ -78,6 +78,23 @@ return array(
     //     // 'recheck_holdings_seconds' => 300,       // 0.6.10: Token only re-checks a signed-in holder this often (0 = off)
     // ),
 
+    // 0.6.11: Approved Wallets kept on THIS server (optional). With this block, the list of Approved Wallets and the mode
+    // come from your config or a file on your server. Nothing is fetched from tokenlock.ai, and no secret key is needed.
+    // Do not combine it with a 'self_verify' block (that is the signed list from tokenlock.ai).
+    // 'approved_wallets_local' => array(
+    //     'mode' => 'wallets',                  // 'wallets' = Approved Wallets; 'wallets_token' = Approved Wallets + TOKEN
+    //     'addresses' => array(
+    //         'bc1q…',                          // one Approved Wallet per entry
+    //     ),
+    //     // Or keep the list in a file outside the web root (one address a line, # starts a comment):
+    //     // <tokenlock-data>/approved-wallets.<this copy>.txt, <tokenlock-data>/approved-wallets.txt, or name it here:
+    //     // 'file' => '/home/you/tokenlock-data/approved-wallets.txt',
+    //     // Approved Wallets + TOKEN: name the Token in 'token_check' => 'assets' (and set token_check 'source' => 'self').
+    // ),
+    //
+    // An empty list, a missing file or a line that is not a Bitcoin address refuses every sign-in. It never lets everyone in.
+    // Each Approved Wallet in a plain list may open every page this copy protects.
+
     // Enterprise access controls (sites with registered keys): the page path, method and environment are sent
     // with every check (always) so routes, methods and environments are enforced. Set your environment name.
     // 'environment' => 'production',

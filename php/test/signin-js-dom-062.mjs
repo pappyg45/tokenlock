@@ -26,7 +26,7 @@ async function page(mode, extra = '') {
     // r31i retarget (0.6.6). Was: '<script src="/tokenlock/signin.js?v=0.6.5" data-tokenlock-signin data-mode="' + mode + '" data-fallback="/holders/"' + extra + '></script></body></html>';
     // copyfix (0.6.7). Was: …signin.js?v=0.6.6…
     // r38 retarget (0.6.9). Was: '<script src="/tokenlock/signin.js?v=0.6.7" data-tokenlock-signin data-mode="' + mode + '" data-fallback="/holders/"' + extra + '></script></body></html>';
-    '<script src="/tokenlock/signin.js?v=0.6.10" data-tokenlock-signin data-mode="' + mode + '" data-fallback="/holders/"' + extra + '></script></body></html>';
+    '<script src="/tokenlock/signin.js?v=0.6.11" data-tokenlock-signin data-mode="' + mode + '" data-fallback="/holders/"' + extra + '></script></body></html>';
   const dom = new JSDOM(html, { url: 'https://shop.example/tokenlock/signin.php', runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window;
   const calls = [];
@@ -46,7 +46,7 @@ for (const [mode, extra, title, firstUrl] of [
   // r31i retarget (0.6.6). Was: ok(typeof p.w.TokenlockSignIn === 'object' && p.w.TokenlockSignIn.version === '0.6.5' /* r31g retarget. Was: === '0.6.4' */ && p.w.TokenlockSignIn.mode === mode, `${mode}: the script ran (TokenlockSignIn ${p.w.TokenlockSignIn && p.w.TokenlockSignIn.version})`);
   // copyfix (0.6.7). Was: === '0.6.6'
   // r38 retarget (0.6.9). Was: ok(typeof p.w.TokenlockSignIn === 'object' && p.w.TokenlockSignIn.version === '0.6.7' /* r31g retarget. Was: === '0.6.4' */ && p.w.TokenlockSignIn.mode === mode, `${mode}: the script ran (TokenlockSignIn ${p.w.TokenlockSignIn && p.w.TokenlockSignIn.version})`);
-  ok(typeof p.w.TokenlockSignIn === 'object' && p.w.TokenlockSignIn.version === '0.6.10' /* r31g retarget. Was: === '0.6.4' */ && p.w.TokenlockSignIn.mode === mode, `${mode}: the script ran (TokenlockSignIn ${p.w.TokenlockSignIn && p.w.TokenlockSignIn.version})`);
+  ok(typeof p.w.TokenlockSignIn === 'object' && p.w.TokenlockSignIn.version === '0.6.11' /* r31g retarget. Was: === '0.6.4' */ && p.w.TokenlockSignIn.mode === mode, `${mode}: the script ran (TokenlockSignIn ${p.w.TokenlockSignIn && p.w.TokenlockSignIn.version})`);
   const go = p.d.getElementById('tokenlock-go');
   ok(go.getAttribute('data-bound') === '1', `${mode}: #tokenlock-go is bound (data-bound="1")`);
   go.click();

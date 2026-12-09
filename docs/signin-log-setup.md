@@ -71,7 +71,7 @@ request to `challenge(req)` and `verify(body, req)` so each entry has the visito
 
 ## npm package (self-verify)
 
-Install or update: `npm install @tokenlock/sdk@0.6.10`. Then create one log and hand it to the sign-in functions.
+Install or update: `npm install @tokenlock/sdk@0.6.11`. Then create one log and hand it to the sign-in functions.
 
 ### Express or another Node server: files on disk
 

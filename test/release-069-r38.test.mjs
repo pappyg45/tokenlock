@@ -21,26 +21,26 @@ const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', maxB
 
 test('R1 one version: npm 0.6.9 and PHP drop-in 0.6.9; exports include the new entries', () => {
   const pkg = JSON.parse(read('package.json'));
-  assert.equal(pkg.version, '0.6.10');
-  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.10'); assert.equal(lock.packages[''].version, '0.6.10');
-  assert.equal(core.VERSION, '0.6.10');
-  assert.equal(L.SIGNIN_LOG_VERSION, '0.6.10');
-  assert.match(read('src/core.ts'), /export const VERSION = '0\.6\.10';/);
-  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.10';/);
-  assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.10'\);/);
-  assert.match(read('php/tokenlock/signin.js'), /window\.TokenlockSignIn = \{ version: '0\.6\.10',/);
+  assert.equal(pkg.version, '0.6.11');
+  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.11'); assert.equal(lock.packages[''].version, '0.6.11');
+  assert.equal(core.VERSION, '0.6.11');
+  assert.equal(L.SIGNIN_LOG_VERSION, '0.6.11');
+  assert.match(read('src/core.ts'), /export const VERSION = '0\.6\.11';/);
+  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.11';/);
+  assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.11'\);/);
+  assert.match(read('php/tokenlock/signin.js'), /window\.TokenlockSignIn = \{ version: '0\.6\.11',/);
   assert.match(read('php/tokenlock/signin-ui.php'), /signin\.js\?v=' \. \$h\(rawurlencode\(TOKENLOCK_PHP\)\)/, 'the page loads signin.js?v=<TOKENLOCK_PHP>');
-  for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js', 'token-check.php']) assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\.6\.10:/, f);
+  for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js', 'token-check.php']) assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\.6\.11:/, f);
   assert.deepEqual(Object.keys(pkg.exports), ['.', './next', './express', './react', './package.json', './self-verify', './signin-log', './signin-log/node', './token-check']);
   assert.deepEqual(Object.keys(pkg.typesVersions['*']), ['next', 'express', 'react', 'self-verify', 'signin-log', 'signin-log/node', 'token-check']);
   for (const [k, v] of Object.entries(pkg.exports)) if (typeof v === 'object') for (const c of ['import', 'require']) for (const t of ['types', 'default']) assert.ok(existsSync(new URL(v[c][t], ROOT)), `${k} ${c} ${t} built`);
   assert.deepEqual(Object.keys(pkg.dependencies || {}), [], 'zero runtime dependencies');
   // h0610 retarget (0.6.10 candidate): an Unreleased 0.6.10 section may come first. Was:
   //   assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## 0\.6\.9 \(npm and PHP drop-in\)/);
-  assert.match(read('CHANGELOG.md'), /^# Changelog\n\n(## 0\.6\.10 \(2026-12-09, npm and PHP drop-in\)[^\n]*\n[\s\S]*?\n)?## 0\.6\.9 \(npm and PHP drop-in\)/);
+  assert.match(read('CHANGELOG.md'), /^# Changelog\n\n(## 0\.6\.11 \(npm and PHP drop-in\)[^\n]*\n[\s\S]*?\n)?(## 0\.6\.10 \(2026-12-09, npm and PHP drop-in\)[^\n]*\n[\s\S]*?\n)?## 0\.6\.9 \(npm and PHP drop-in\)/);
   assert.ok(read('CHANGELOG.md').includes('npm 0.6.7 and 0.6.8 were\n  never published to npm'));
-  assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.10**, PHP drop-in **0.6.10**.'));
-  assert.ok(read('php/README.md').includes('## Upgrading to 0.6.10 (current)') && !/## Upgrading to 0\.6\.[0-8] \(current\)/.test(read('php/README.md')));
+  assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.11**, PHP drop-in **0.6.11**.'));
+  assert.ok(read('php/README.md').includes('## Upgrading to 0.6.11 (current)') && !/## Upgrading to 0\.6\.[0-8] \(current\)/.test(read('php/README.md')));
 });
 
 test('R2 r38 undo pack: every file modified since 39fce9b turns back into the exact 39fce9b bytes; new files apart; the chain runs through copyfix', () => {

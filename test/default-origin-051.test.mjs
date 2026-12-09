@@ -23,23 +23,23 @@ test('O1 package.json, JS VERSION and the packed worker example are 0.6.9; the P
   // r31i retarget (0.6.6). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4'
   // r36 retarget (npm 0.6.8). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.6'); // 0.6.5 retarget. Was: '0.6.4'
   // r38 retarget (0.6.9). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.8'); // 0.6.5 retarget. Was: '0.6.4'
-  assert.equal(JSON.parse(read('package.json')).version, '0.6.10'); // 0.6.5 retarget. Was: '0.6.4'
+  assert.equal(JSON.parse(read('package.json')).version, '0.6.11'); // 0.6.5 retarget. Was: '0.6.4'
   const lock = JSON.parse(read('package-lock.json'));
   // r31i retarget (0.6.6). Was: assert.equal(lock.version, '0.6.5'); assert.equal(lock.packages[''].version, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4'
   // r36 retarget (npm 0.6.8). Was: assert.equal(lock.version, '0.6.6'); assert.equal(lock.packages[''].version, '0.6.6'); // 0.6.5 retarget. Was: '0.6.4'
   // r38 retarget (0.6.9). Was: assert.equal(lock.version, '0.6.8'); assert.equal(lock.packages[''].version, '0.6.8'); // 0.6.5 retarget. Was: '0.6.4'
-  assert.equal(lock.version, '0.6.10'); assert.equal(lock.packages[''].version, '0.6.10'); // 0.6.5 retarget. Was: '0.6.4'
+  assert.equal(lock.version, '0.6.11'); assert.equal(lock.packages[''].version, '0.6.11'); // 0.6.5 retarget. Was: '0.6.4'
   assert.equal(lock.name, '@tokenlock/sdk'); assert.equal(lock.packages[''].name, '@tokenlock/sdk');
   assert.equal(JSON.parse(read('package.json')).homepage, 'https://tokenlock.ai');
   // r31g retarget (PHP drop-in 0.6.5). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.4'\);/); (0.6.5 retarget; was '0.6.3')
   // r31i retarget (0.6.6). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.5'\);/);
   // copyfix (0.6.7). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\\.6\\.6'\);/);
   // r38 retarget (0.6.9). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.7'\);/);
-  assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.10'\);/);
+  assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.11'\);/);
   // r31i retarget (0.6.6). Was: assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.5';/); // 0.6.5 retarget. Was: '0.6.4'
   // r36 retarget (npm 0.6.8). Was: assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.6';/); // 0.6.5 retarget. Was: '0.6.4'
   // r38 retarget (0.6.9). Was: assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.8';/); // 0.6.5 retarget. Was: '0.6.4'
-  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.10';/); // 0.6.5 retarget. Was: '0.6.4'
+  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.11';/); // 0.6.5 retarget. Was: '0.6.4'
 });
 
 test('O2 source defaults: DEFAULT_API, React apiBase doc, self-verify fallbacks, worker fallback, PHP api_base / api', () => {
@@ -141,7 +141,7 @@ test('O7 overrides still win (no behavior change): apiBase, then TOKENLOCK_API, 
   // r31i retarget (0.6.6). Was: assert.equal(core.VERSION, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4' (0.6.4 docs-only retarget. Was: '0.6.3')
   // r36 retarget (npm 0.6.8). Was: assert.equal(core.VERSION, '0.6.6'); // 0.6.6 retarget. Was: '0.6.4' (0.6.4 docs-only retarget. Was: '0.6.3')
   // r38 retarget (0.6.9). Was: assert.equal(core.VERSION, '0.6.8'); // 0.6.6 retarget. Was: '0.6.4' (0.6.4 docs-only retarget. Was: '0.6.3')
-  assert.equal(core.VERSION, '0.6.10'); // 0.6.6 retarget. Was: '0.6.4' (0.6.4 docs-only retarget. Was: '0.6.3')
+  assert.equal(core.VERSION, '0.6.11'); // 0.6.6 retarget. Was: '0.6.4' (0.6.4 docs-only retarget. Was: '0.6.3')
 });
 
 test('R053 package renamed to @tokenlock/sdk: same exports map, examples and docs use the new name only', () => {
