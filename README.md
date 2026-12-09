@@ -18,6 +18,7 @@ Every access mode can run the sign-in and the Token check on your own server. Yo
 
 How to turn it on: [Token checks on your own server](docs/token-check-setup.md) and [the sign-in log setup guide](docs/signin-log-setup.md).
 From 0.6.11 the list of Approved Wallets can live on your server too: [Approved Wallets on your own server](#0611-approved-wallets-on-your-own-server-npm-and-php-drop-in).
+From 0.6.12 passes end when the access rules change, and the list can be signed by its owner: [0.6.12](#0612-passes-follow-the-access-rules-owner-signed-lists-npm-and-php-drop-in).
 
 [Try access demo](https://tokenlock.ai/). Questions: [hello@tokenlock.ai](mailto:hello@tokenlock.ai).
 
@@ -35,6 +36,31 @@ Sign in at **https://tokenlock.ai/dashboard**, add your site (its address, e.g. 
 NEXT_PUBLIC_TOKENLOCK_SITE_KEY=pk_…
 TOKENLOCK_SECRET_KEY=sk_…
 ```
+
+## 0.6.12: passes follow the access rules; owner-signed lists (npm and PHP drop-in)
+
+- **Passes end when the access rules change.** Every local pass (`tl3`, from `verifySignIn`, `tokenSelfVerify` or the
+  PHP drop-in) now carries `f`, a fingerprint of the rules in force when it was issued: the mode, the required Token(s)
+  (normalized, as a set) and the Approved Wallets with each one's status. `verifyLocalPass`, `tokenRecheck` and
+  `tokenSelfVerify().checkPass` work it out again on every check and refuse the pass with `pass_policy_changed` ("This
+  site's access rules changed since you signed in. Sign in again.") when it differs or is missing. Changing the Token,
+  adding, removing or revoking an Approved Wallet, or switching the mode signs everyone out once; writing the same Token
+  in another case or order, or the same list in another order, does not. The pass re-issued after a Token re-check keeps
+  its `f`. **Passes issued by 0.6.11 or older have no `f` and are refused after the upgrade: visitors sign in once
+  more.** If you mint passes yourself with `issuePass`, add `f: passFingerprint(policy)` (exported, with
+  `passFingerprintText`). Hosted Token only (`pp1` passes, checked by tokenlock.ai) is not covered: see the CHANGELOG.
+- **Owner-signed lists (`requireSigned`).** `localApprovedWallets({ mode, file, requireSigned: true, ownerAddresses,
+  signatureFile, serialFile, site })` accepts the list only when one of `ownerAddresses` signed it with a normal wallet
+  message signature (BIP-322 or legacy). The signed text is `approvedWalletsText({ serial, site, network, mode, tokens,
+  addresses })`, byte-for-byte the same as the PHP drop-in's (`php/tools/approved-wallets-text.php` prints it offline).
+  The signature file holds `serial: N` and `signature: …`. The highest accepted serial is kept in `serialFile`; a lower
+  one is refused (`approved_wallets_rollback`), the same one is accepted. A missing signature is
+  `approved_wallets_unsigned`, a signature that does not match the list, site, mode, Token(s) and serial from an owner
+  address is `approved_wallets_bad_signature`. `ownerAddresses`, `signatureFile`, `serialFile` and `site` without
+  `requireSigned: true` are refused (`approved_wallets_invalid`), so a signature is never assumed to be checked when it
+  is not. No signing key is ever in the SDK.
+- **Options checked at setup:** `localApprovedWallets()` given an array, a string, a number or an object with only
+  unknown keys throws `approved_wallets_invalid` at once.
 
 ## 0.6.11: Approved Wallets on your own server (npm and PHP drop-in)
 
@@ -84,7 +110,7 @@ npm `@tokenlock/sdk` stays **0.6.6**. The PHP drop-in is **0.6.7**: the Approved
 
 ## 0.6.6: sign-in errors that name the cause; Token only settings fix
 
-Current release: npm `@tokenlock/sdk` **0.6.11**, PHP drop-in **0.6.11**. No access decision changes:
+Current release: npm `@tokenlock/sdk` **0.6.12**, PHP drop-in **0.6.12**. No access decision changes:
 
 - **Self-verify reasons (Node and PHP, the same text):** `not_registered` reads "This wallet is not an Approved Wallet
   for this site." (Node used older wording), and the Approved Wallets sign-in with no policy configured reads "This

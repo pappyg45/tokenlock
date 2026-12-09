@@ -373,17 +373,17 @@ test('S10 viewer: 405, 503, 401, 403, 200 escaped, CSV formula cells, no-store +
 // r38 retarget (0.6.9). Was: test('S11 pins: 0.6.8 everywhere, edge entry has no node: import, CSV columns equal PHP, docs copy rules', () => {
 test('S11 pins: 0.6.9 everywhere, edge entry has no node: import, CSV columns equal PHP, docs copy rules', () => {
   // r38 retarget (0.6.9). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.8');
-  assert.equal(JSON.parse(read('package.json')).version, '0.6.11');
+  assert.equal(JSON.parse(read('package.json')).version, '0.6.12');
   // r38 retarget (0.6.9). Was: const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.8'); assert.equal(lock.packages[''].version, '0.6.8');
-  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.11'); assert.equal(lock.packages[''].version, '0.6.11');
+  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.12'); assert.equal(lock.packages[''].version, '0.6.12');
   // r38 retarget (0.6.9). Was: assert.match(read('src/core.ts'), /export const VERSION = '0\.6\.8';/);
-  assert.match(read('src/core.ts'), /export const VERSION = '0\.6\.11';/);
+  assert.match(read('src/core.ts'), /export const VERSION = '0\.6\.12';/);
   // r38 retarget (0.6.9). Was: assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.8';/);
-  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.11';/);
+  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.12';/);
   // r38 retarget (0.6.9). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.8'\);/);
-  assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.11'\);/);
+  assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.12'\);/);
   // r38 retarget (0.6.9). Was: assert.equal(L.SIGNIN_LOG_VERSION, '0.6.8');
-  assert.equal(L.SIGNIN_LOG_VERSION, '0.6.11');
+  assert.equal(L.SIGNIN_LOG_VERSION, '0.6.12');
   const pkg = JSON.parse(read('package.json'));
   assert.ok(pkg.exports['./signin-log'] && pkg.exports['./signin-log/node']);
   assert.deepEqual(Object.keys(pkg.dependencies || {}), [], 'still zero runtime dependencies');

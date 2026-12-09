@@ -16,8 +16,79 @@ Every access mode can run the sign-in and the Token check on your own server. Yo
 
 How to turn it on: [Token checks on your own server](../docs/token-check-setup.md) and [the sign-in log setup guide](../docs/signin-log-setup.md).
 From 0.6.11 the list of Approved Wallets can live on your server too: [Approved Wallets on your own server](#approved-wallets-on-your-own-server-0611).
+From 0.6.12 passes end when the access rules change, and the list can be signed by its owner: [0.6.12](#passes-follow-the-access-rules-owner-signed-lists-0612).
 
 This drop-in works on PHP 7.4 or newer (shared hosting and cPanel are fine). It needs no Composer packages. It uses `curl` when it is available, and falls back to `file_get_contents` if it is not. [Try access demo](https://tokenlock.ai/). Questions: [hello@tokenlock.ai](mailto:hello@tokenlock.ai).
+
+## Passes follow the access rules; owner-signed lists (0.6.12)
+
+**Passes end when the access rules change.** Every pass this server issues (Approved Wallets, Approved Wallets + TOKEN,
+and Token only with `'token_check'` source `'self'`, with the list on this server or the signed list from tokenlock.ai)
+carries a fingerprint of the rules in force when it was issued: the mode, the required Token(s) and the Approved Wallets
+with each one's status. Every protected page works it out again; when it differs, the pass is refused with
+`pass_policy_changed` ("This site's access rules changed since you signed in. Sign in again.") and the visitor signs in
+again. Changing the Token, adding, removing or revoking an Approved Wallet, or switching the mode signs everyone out
+once. The same Token written in another case or order, or the same list in another order, changes nothing. **Passes from
+0.6.11 or older carry no fingerprint and are refused once you upload 0.6.12: visitors sign in once more.**
+
+Hosted Token only (no `'token_check'` source `'self'`) is not covered: its passes are issued and checked by
+tokenlock.ai, and this server cannot tell when one was issued, or under which Token, without trusting unsigned data.
+After changing the Token of a hosted Token only site, revoke its passes on the hosted API (with `'cache' => false` the
+very next request sees it; see [Revocation window](#revocation-window)), or wait for them to expire, or check the Token
+on this server instead (`'token_check' => array('source' => 'self', ...)`), where the fingerprint applies.
+
+**Owner-signed lists.** With `'require_signed' => true`, the list of Approved Wallets is used only when an owner address
+signed it, so someone who can only change the list file cannot add a wallet:
+
+```php
+'approved_wallets_local' => array(
+    'mode' => 'wallets',
+    'require_signed' => true,
+    'owner_addresses' => array('bc1q…'),   // 1 to 10 addresses that may sign the list
+    // the list file and 'addresses' as before; the signature file, by default:
+    // <tokenlock-data>/approved-wallets.<this copy>.sig (else approved-wallets.sig), or 'signature_file' => '/path'
+),
+```
+
+1. Print the text to sign, on any computer with PHP (offline: no network, no `config.php`, no keys):
+   `php php/tools/approved-wallets-text.php --site=https://example.com --mode=wallets --serial=1 --file=approved-wallets.txt`
+   (Approved Wallets + TOKEN: `--mode=wallets_token --tokens=TOKENLOCK`). It looks like this:
+
+   ```
+   TOKENLOCK approved-wallets v1
+   serial: 1
+   site: https://example.com
+   network: mainnet
+   mode: Approved Wallets
+   tokens: none
+   wallets: 2
+   1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2
+   bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq
+   ```
+
+   The site is your `public_origin`; the Approved Wallets are normalized and sorted; there is no newline after the
+   last address (`--out=file` writes the exact bytes). The npm SDK's `approvedWalletsText()` gives the same bytes.
+2. Sign that text with an owner address in your wallet ("Sign message"; BIP-322 or legacy signatures both work).
+3. Put this in the signature file next to the list (same rules as the list file: outside the web root, not a symlink,
+   not writable by group or others):
+
+   ```
+   serial: 1
+   signature: <the signature your wallet shows>
+   ```
+
+- **Serial.** Raise it each time you sign a new list. The highest serial accepted is kept in the private data folder
+  (`approved-wallets.<this copy>.serial`); an older signed list with a lower serial is refused
+  (`approved_wallets_rollback`), so it cannot be put back. The same serial is accepted again.
+- **Refusals** (sign-in refused, protected pages 503, the code in the server error log and the sign-in log's
+  `policy_error` line): no signature file (`approved_wallets_unsigned`); a signature that does not match this list,
+  site, mode, Token(s) and serial from an owner address (`approved_wallets_bad_signature`); a lower serial
+  (`approved_wallets_rollback`); a missing or bad `'owner_addresses'`, no `public_origin`, or no private data folder to
+  keep the serial in (`approved_wallets_invalid`).
+- **Without `'require_signed' => true`** the list is a plain list, as in 0.6.11: a signature file is not read, and
+  `'owner_addresses'` or `'signature_file'` alone is a settings error (so nobody assumes a signature is checked when it
+  is not).
+- Each check verifies one wallet signature (a few milliseconds with GMP), on every request, like the list itself.
 
 ## Approved Wallets on your own server (0.6.11)
 
@@ -55,15 +126,16 @@ needed. Passes and failures of all three local modes are in your local sign-in l
   protected pages. It never lets everyone in. The server error log names the entry or line number to fix (never the
   list). With a `'self_verify'` block as well, sign-in is refused with 500: keep one of the two. A block that is
   present but empty (`'approved_wallets_local' => array()`) is refused with 500 too: it never falls back to the old mode.
-  Leave the setting out to keep the old mode.
+  From 0.6.12 so is a list in place of the options (`array('bc1q…')`) or a block with none of the settings below
+  (`approved_wallets_bad_shape`). Leave the setting out (or set it to `null`) to keep the old mode.
 - **Pages.** Each Approved Wallet in a plain list may open every page this copy protects. For rules per page, keep the
   signed list from the TOKENLOCK dashboard (`'self_verify'`).
 - **Pass key.** `'token_check' => 'pass_secret'` (or `'pass_secret_env'`) when set, else the key this server makes for
   itself in the private data folder, as for Token only.
 - **Sign-in log.** Every challenge and sign-in, pass or fail, is in the local log (`via` self-verify) with
   `policy_source` `local`; the CSV export has a `policy_source` column at the end.
-- **Owner-signed lists** come in a later version. `'require_signed' => true` is reserved for them: until then it
-  refuses every list.
+- **Owner-signed lists** (0.6.12): `'require_signed' => true` with `'owner_addresses'`; see
+  [owner-signed lists](#passes-follow-the-access-rules-owner-signed-lists-0612).
 
 ## Settings for sign-in on your own server (0.6.10)
 
@@ -95,9 +167,26 @@ that holds the copy, its sign-in page and its after-sign-in page (`/` for `/toke
 pages elsewhere, for example a copy at `/wallets/tokenlock` locking pages under `/members/`, set
 `'cookie_path' => '/'` (or a folder above all of them), or the browser will not send the pass to those pages.
 
-## Upgrading to 0.6.11 (current)
+## Upgrading to 0.6.12 (current)
 
-Current release: **0.6.11** (PHP drop-in 0.6.11; npm SDK 0.6.11). Upload the `tokenlock/` files listed below, keeping
+Current release: **0.6.12** (PHP drop-in 0.6.12; npm SDK 0.6.12). Upload the `tokenlock/` files listed below, keeping
+your own `config.php`.
+
+- **Everyone signs in once more.** Passes now carry a fingerprint of the access rules and passes from 0.6.11 have none,
+  so they are refused (`pass_policy_changed`) after the upload. From then on a pass ends when you change the Token, the
+  Approved Wallets or the mode. Hosted Token only is not covered (see
+  [Passes follow the access rules](#passes-follow-the-access-rules-owner-signed-lists-0612)).
+- **`'approved_wallets_local'` must be an array of options.** A list of addresses in its place, or a block with no
+  known setting, now refuses sign-in with 500 `bad_config` (`approved_wallets_bad_shape` in the error log) instead of
+  being treated as off. Left out or `null` is still off.
+- **Owner-signed lists** (optional): `'require_signed' => true` with `'owner_addresses'`, a signature file and
+  `php/tools/approved-wallets-text.php` (keep the tools folder off your web server; it is not part of `tokenlock/`).
+- Files: `approved-wallets.php`, `signin-ui.php`, `self-verify.php`, `token-check.php`, `tokenlock.php`, `signin.php`,
+  `challenge.php`, `verify.php`, `signin.js`, `config.sample.php`, and the version banners (`signin.js?v=0.6.12`).
+
+## Upgrading to 0.6.11
+
+Release: **0.6.11** (PHP drop-in 0.6.11; npm SDK 0.6.11). Upload the `tokenlock/` files listed below, keeping
 your own `config.php`.
 
 - **No behavior change for existing installs.** Without `'approved_wallets_local'`, every mode works exactly as in

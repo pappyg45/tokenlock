@@ -1,6 +1,6 @@
 <?php
 /**
- * TOKENLOCK PHP drop-in 0.6.11: Approved Wallets kept on this server ('approved_wallets_local' in config.php).
+ * TOKENLOCK PHP drop-in 0.6.12: Approved Wallets kept on this server ('approved_wallets_local' in config.php).
  *
  * The list of Approved Wallets comes from config.php and/or a plain file in the private data folder, never from
  * tokenlock.ai. It is turned into the same policy shape as the signed list (tokenlock_sv_local_policy), so every existing

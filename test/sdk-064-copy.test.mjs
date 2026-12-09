@@ -55,16 +55,16 @@ test('C3 sources: Node and PHP pick the first line the same way; PHP copy (not_r
   // r31i retarget (0.6.6). Was: assert.match(js, /TokenlockSignIn = \{ version: '0\.6\.5',/);
   // copyfix (0.6.7). Was: assert.match(js, /TokenlockSignIn = \{ version: '0\\.6\\.6',/);
   // r38 retarget (0.6.9). Was: assert.match(js, /TokenlockSignIn = \{ version: '0\.6\.7',/);
-  assert.match(js, /TokenlockSignIn = \{ version: '0\.6\.11',/);
+  assert.match(js, /TokenlockSignIn = \{ version: '0\.6\.12',/);
   // r31g retarget. Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.4'\);/);
   // r31i retarget (0.6.6). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.5'\);/);
   // copyfix (0.6.7). Was: TOKENLOCK_PHP 0.6.6
   // r38 retarget (0.6.9). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.7'\);/);
-  assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.11'\);/);
+  assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.12'\);/);
   // r31i retarget (npm 0.6.6). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.5'); // 0.6.5 retarget (npm). Was: '0.6.4'
   // r36 retarget (npm 0.6.8). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.6');
   // r38 retarget (0.6.9). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.8');
-  assert.equal(JSON.parse(read('package.json')).version, '0.6.11');
+  assert.equal(JSON.parse(read('package.json')).version, '0.6.12');
 });
 
 test('C4 undo pack: every modified file turns back into the exact published-main d38d99c bytes (was: 0.6.3 8b771757); new files listed apart', () => {

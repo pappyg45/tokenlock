@@ -1,4 +1,4 @@
-/*! TOKENLOCK PHP drop-in 0.6.11: sign-in UI (card button, wallet modal, one-click sign, auto-submit, paste fallback).
+/*! TOKENLOCK PHP drop-in 0.6.12: sign-in UI (card button, wallet modal, one-click sign, auto-submit, paste fallback).
  * Wallet detection follows gate.js 1.1.0, but XCP Wallet is labelled "XCP Wallet" (0.6.4; was "Bitcoin wallet") (window.xcpwallet, with the
  * xcp-wallet#discover / xcp-wallet#initialized wait), then Unisat, Xverse, Leather and Horizon Wallet.
  *
@@ -338,6 +338,6 @@
     };
   }
 
-  window.TokenlockSignIn = { version: '0.6.11', mode: MODE, sign: sign, wallets: wallets, renderSigner: renderSigner, signIn: signIn };
+  window.TokenlockSignIn = { version: '0.6.12', mode: MODE, sign: sign, wallets: wallets, renderSigner: renderSigner, signIn: signIn };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
 })();

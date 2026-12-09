@@ -90,10 +90,15 @@ return array(
     //     // <tokenlock-data>/approved-wallets.<this copy>.txt, <tokenlock-data>/approved-wallets.txt, or name it here:
     //     // 'file' => '/home/you/tokenlock-data/approved-wallets.txt',
     //     // Approved Wallets + TOKEN: name the Token in 'token_check' => 'assets' (and set token_check 'source' => 'self').
+    //     // 0.6.12: accept the list only when an owner address signed it (see php/README.md, "owner-signed lists"):
+    //     // 'require_signed' => true,
+    //     // 'owner_addresses' => array('bc1q…'),
+    //     // 'signature_file' => '/home/you/tokenlock-data/approved-wallets.sig', // default: next to the list file
     // ),
     //
     // An empty list, a missing file or a line that is not a Bitcoin address refuses every sign-in. It never lets everyone in.
-    // Leave the whole setting out to keep the old mode: a block that is present but empty is a configuration error.
+    // Leave the whole setting out to keep the old mode: a block that is present but empty, or a list of addresses in
+    // place of the options, is a configuration error.
     // Each Approved Wallet in a plain list may open every page this copy protects.
 
     // Enterprise access controls (sites with registered keys): the page path, method and environment are sent

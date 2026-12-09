@@ -1,5 +1,60 @@
 # Changelog
 
+## 0.6.12 (npm and PHP drop-in): passes follow the access rules; owner-signed lists
+
+Versions 0.6.12: `package.json`, `package-lock.json`, `src/core.ts` `VERSION`, `SIGNIN_LOG_VERSION`,
+`examples/cloudflare-worker/worker.js`, PHP `TOKENLOCK_PHP`, `signin.js` and the banners of the changed PHP files.
+Signature verifiers (`btcsig.ts`, `btcsig.php`) are unchanged. Nonce lifetime (10 minutes) and the 24 h pass maximum
+are unchanged.
+
+**Upgrade note: every local pass issued by 0.6.11 or older is refused after the upgrade (`pass_policy_changed`), so
+visitors of Approved Wallets, Approved Wallets + TOKEN and Token only (`'token_check'` source `'self'`) sites sign in
+once more.** Hosted Token only passes are unaffected.
+
+- **Passes follow the access rules (PHP and npm).** Local passes (`tl3`) carry a new field `f`: the first 32 hex
+  characters of SHA-256 over a text naming the mode, the required Token(s) (normalized, sorted, as a set) and the
+  Approved Wallets (normalized addresses, sorted, each with its status). It is set at sign-in for all three modes, with
+  the list on this server (`approved_wallets_local` / `localApprovedWallets`) or the signed list (`self_verify` /
+  `signedPolicy`), and Token only with the Token check on this server. Every protected request works it out again from
+  the rules in force; a pass whose `f` differs or is missing is refused with `pass_policy_changed` ("This site's access
+  rules changed since you signed in. Sign in again."). A more specific refusal (expired, wrong site, revoked key, not
+  registered, no Token held) keeps its code. A tampered `f` breaks the pass HMAC (`bad_pass`). The pass re-issued after
+  a Token re-check keeps its original `f`. The same Token in another case or order, or the same list in another order,
+  gives the same fingerprint. npm exports `passFingerprint` and `passFingerprintText`; `verifyLocalPass` takes an
+  optional `fingerprint` (PHP: `'fingerprint'`) for callers that know the rules better than the policy alone (Token
+  only). Shared vectors: `test/fixtures/pass-fingerprint.json`.
+- **Hosted Token only is not covered.** Its `pp1` passes are issued and checked by tokenlock.ai, and the SDK cannot tell
+  when one was issued, or under which Token, without trusting unsigned data (`revoked_before` applies to local passes
+  only). After changing the Token of a hosted Token only site, revoke its passes on the hosted API (with `'cache' =>
+  false` the next request sees it), let them expire, or move the Token check onto your server
+  (`'token_check'` source `'self'` / `tokenSelfVerify`), where the fingerprint applies. Nothing changed on tokenlock.ai.
+- **`'approved_wallets_local'` must be an array of options (PHP).** A non-empty list in its place (for example
+  `array('bc1q…')`) or a block with no recognized setting is 500 `bad_config` on the challenge, verify, protected pages
+  and the sign-in page (no sign-in button), with `approved_wallets_bad_shape` in the error log and the `policy_error`
+  log line. It never falls back to the old mode. Left out or `null` is off; `array()` and `''` stay
+  `approved_wallets_empty_block`. `tokenlock_configure()` gives the same answers as `config.php`. The unused
+  `tokenlock_aw_enabled()` is removed. npm: `localApprovedWallets()` given an array, a string, a number or an object with
+  only unknown keys throws `approved_wallets_invalid` at setup (tests added).
+- **Owner-signed lists (PHP and npm).** `'require_signed' => true` with `'owner_addresses'` (PHP; optional
+  `'signature_file'`) or `requireSigned: true` with `ownerAddresses`, `signatureFile`, `serialFile` and `site` (npm)
+  accept the list only when an owner address signed it with a wallet message signature (BIP-322 or legacy, checked by
+  `tokenlock_verify_message_signature` / `verifyMessageSignature`). The signed text is `TOKENLOCK approved-wallets v1`,
+  then `serial`, `site`, `network`, `mode`, `tokens` and `wallets` lines, then one normalized address a line, sorted;
+  PHP (`tokenlock_aw_signed_text`) and npm (`approvedWalletsText`) write the same bytes (shared vectors with BIP-322
+  P2WPKH, BIP-322 P2TR and legacy signatures: `test/fixtures/approved-wallets-signed.json`). The signature file holds
+  `serial: N` and `signature: …`, with the same file rules as the list. The highest accepted serial is kept in the
+  private data folder (`approved-wallets.<this copy>.serial`, 0600; npm: `serialFile`): a lower serial is
+  `approved_wallets_rollback`, the same serial is accepted, a higher one is stored; a refused signature never moves it.
+  Codes: `approved_wallets_unsigned` (no signature file), `approved_wallets_bad_signature` (the signature does not match
+  this list, site, mode, Token(s) and serial from an owner address), `approved_wallets_rollback`, and
+  `approved_wallets_invalid` (bad owner addresses, no site, the serial cannot be kept). Without `require_signed` the
+  signature file is not read; owner-signing settings without it are `approved_wallets_invalid`. Offline helper:
+  `php/tools/approved-wallets-text.php` (outside the drop-in folder; no network, no config, no keys). Generators:
+  `scripts/gen-approved-wallets-vectors.mjs`, `scripts/gen-pass-fingerprint-vectors.mjs` (throwaway keys).
+- **Tests.** `php/test/sdk-0612.php` and `test/sdk-0612.test.mjs`. Existing tests that mint passes by hand now add the
+  matching `f` (each marked "0.6.12 retarget"); a Token switch now answers `pass_policy_changed` where it answered
+  `bad_pass`. The 0.6.11 end-to-end helpers moved to `php/test/lib/aw-0611.php`.
+
 ## 0.6.11 (npm and PHP drop-in): Approved Wallets on your own server
 
 Versions 0.6.11: `package.json`, `package-lock.json`, `src/core.ts` `VERSION`, `SIGNIN_LOG_VERSION`,

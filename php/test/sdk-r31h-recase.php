@@ -98,11 +98,11 @@ echo "A4 versions and syntax\n";
 // r31i retarget (0.6.6). Was: ok(TOKENLOCK_PHP === '0.6.5', 'TOKENLOCK_PHP is 0.6.5');
 // copyfix (0.6.7). Was: ok(TOKENLOCK_PHP === '0.6.6', 'TOKENLOCK_PHP is 0.6.6');
 // r38 retarget (0.6.9). Was: ok(TOKENLOCK_PHP === '0.6.7', 'TOKENLOCK_PHP is 0.6.7');
-ok(TOKENLOCK_PHP === '0.6.11', 'TOKENLOCK_PHP is 0.6.11');
+ok(TOKENLOCK_PHP === '0.6.12', 'TOKENLOCK_PHP is 0.6.12');
 // r31i retarget (0.6.6). Was: ok(strpos($js, "window.TokenlockSignIn = { version: '0.6.5'") !== false, 'signin.js version 0.6.5');
 // copyfix (0.6.7). Was: ok(strpos($js, "window.TokenlockSignIn = { version: '0.6.6'") !== false, 'signin.js version 0.6.6');
 // r38 retarget (0.6.9). Was: ok(strpos($js, "window.TokenlockSignIn = { version: '0.6.7'") !== false, 'signin.js version 0.6.7');
-ok(strpos($js, "window.TokenlockSignIn = { version: '0.6.11'") !== false, 'signin.js version 0.6.11');
+ok(strpos($js, "window.TokenlockSignIn = { version: '0.6.12'") !== false, 'signin.js version 0.6.12');
 foreach (array('tokenlock/signin-ui.php', 'tokenlock/signin.php', 'tokenlock/tokenlock.php', 'tokenlock/config.sample.php', 'holders/index.php') as $f) {
     $out = array(); $rc = 0;
     exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($ROOT . '/' . $f) . ' 2>&1', $out, $rc);
