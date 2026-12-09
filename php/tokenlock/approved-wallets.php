@@ -384,7 +384,7 @@ function tokenlock_aw_serial_decide($path, $serial, $hash)
         return array('approved_wallets_invalid', 'the serial file cannot be read (it should hold a serial and a hash)');
     }
     $raw = @file_get_contents($path, false, null, 0, 129);
-    if (!is_string($raw) || !preg_match('/^([1-9][0-9]{0,15})\n(?:([0-9a-f]{64})\n)?$/', $raw, $m)) {
+    if (!is_string($raw) || !preg_match('/\A([1-9][0-9]{0,15})\n(?:([0-9a-f]{64})\n)?\z/', $raw, $m)) {
         return array('approved_wallets_invalid', 'the serial file is empty or cannot be read (it should hold a serial and a hash): restore it, or raise the serial and sign again');
     }
     $kept = (int) $m[1];

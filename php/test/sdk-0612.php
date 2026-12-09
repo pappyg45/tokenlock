@@ -549,4 +549,39 @@ section('4c. every request: a changed file is seen at once, a failure is never r
     rmrf($T);
 });
 
+section('4d. the serial file must end exactly: an extra trailing newline or whitespace is refused (same as npm)', function () use ($code) {
+    $O = wallet();
+    $A = wallet();
+    $T = aw_dir('exact');
+    $ser = $T . '/data/approved-wallets.serial';
+    $sig = $T . '/data/approved-wallets.sig';
+    $block = array('mode' => 'wallets', 'addresses' => array($A['address']), 'require_signed' => true, 'owner_addresses' => array($O['address']));
+    $h = function ($serial) use ($A) {
+        list($t) = tokenlock_aw_signed_text($serial, 'https://good.example', 'mainnet', 'wallets', array(), array($A['address']));
+        return hash('sha256', $t);
+    };
+    // present serial 7, validly signed by the owner
+    aw_write($sig, signed_file($O, 7, array($A['address'])));
+    foreach (array(
+        "7\n\n" => 'a legacy-looking file with an extra newline ("7\n\n")',
+        "7\n" . $h(7) . "\n\n" => 'a new-format file with an extra trailing newline',
+        "7\n" . $h(7) . "\n " => 'a new-format file with trailing whitespace',
+        "7\n " => 'a legacy-looking file with trailing whitespace',
+        "7 \n" => 'a serial followed by a space',
+        "7\r\n" => 'a CRLF serial line',
+    ) as $bad => $label) {
+        file_put_contents($ser, $bad);
+        same($code(aw_chk($T, $block)), 'approved_wallets_invalid', "$label: refused (approved_wallets_invalid)");
+        same(file_get_contents($ser), $bad, "$label: the file is not rewritten");
+    }
+    // valid new format "<serial>\n<sha256>\n"
+    file_put_contents($ser, "7\n" . $h(7) . "\n");
+    same($code(aw_chk($T, $block)), 'ok', 'valid new format, same serial and text: accepted');
+    same(file_get_contents($ser), "7\n" . $h(7) . "\n", 'valid new format: unchanged');
+    // valid legacy "<serial>\n": accepted once, then the hash is kept
+    file_put_contents($ser, "7\n");
+    same($code(aw_chk($T, $block)), 'ok', 'valid legacy one-line file: the same serial is accepted once');
+    same(file_get_contents($ser), "7\n" . $h(7) . "\n", 'valid legacy: the hash is stored');
+    rmrf($T);
+});
 done();

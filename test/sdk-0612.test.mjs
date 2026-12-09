@@ -324,3 +324,29 @@ test('F4. serial and content: same text accepted, other text at the same serial 
   assert.equal(readFileSync(S.serial, 'utf8').split('\n')[0], '15', 'ends at the highest serial');
   assert.equal(readFileSync(S.serial, 'utf8'), `15\n${hash(15, [A.address])}\n`);
 });
+
+test('F7. the serial file must end exactly: an extra trailing newline or whitespace is refused (same as PHP)', async () => {
+  const O = wallet(), A = wallet();
+  const S = signedSource({ ownerAddresses: [O.address] });
+  const h = (serial) => createHash('sha256').update(SV.approvedWalletsText({ serial, site: SITE, mode: 'wallets', addresses: [A.address] })).digest('hex');
+  write(S.sig, sigFile(O, 7, [A.address]));
+  const at = () => S.make({ addresses: [A.address] });
+  for (const [bad, label] of [
+    ['7\n\n', 'a legacy-looking file with an extra newline ("7\\n\\n")'],
+    ['7\n' + h(7) + '\n\n', 'a new-format file with an extra trailing newline'],
+    ['7\n' + h(7) + '\n ', 'a new-format file with trailing whitespace'],
+    ['7\n ', 'a legacy-looking file with trailing whitespace'],
+    ['7 \n', 'a serial followed by a space'],
+    ['7\r\n', 'a CRLF serial line'],
+  ]) {
+    writeFileSync(S.serial, bad);
+    assert.equal(await errCode(() => at().get()), 'approved_wallets_invalid', label + ': refused (approved_wallets_invalid)');
+    assert.equal(readFileSync(S.serial, 'utf8'), bad, label + ': the file is not rewritten');
+  }
+  writeFileSync(S.serial, '7\n' + h(7) + '\n');
+  assert.equal(await errCode(() => at().get()), 'ok', 'valid new format, same serial and text: accepted');
+  assert.equal(readFileSync(S.serial, 'utf8'), '7\n' + h(7) + '\n', 'valid new format: unchanged');
+  writeFileSync(S.serial, '7\n');
+  assert.equal(await errCode(() => at().get()), 'ok', 'valid legacy one-line file: the same serial is accepted once');
+  assert.equal(readFileSync(S.serial, 'utf8'), '7\n' + h(7) + '\n', 'valid legacy: the hash is stored');
+});
