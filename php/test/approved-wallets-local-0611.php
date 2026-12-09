@@ -22,7 +22,9 @@ function aw_site($tag)
     global $ROOT;
     $T = tmpdir('aw-' . $tag);
     mkdir($T . '/www/tokenlock', 0755, true);
-    foreach (glob($ROOT . '/tokenlock/*.{php,js,css}', GLOB_BRACE) as $f) {
+    // One glob per extension: brace patterns in glob() are not available on every PHP build (musl/Alpine, among others).
+    $files = array_merge(glob($ROOT . '/tokenlock/*.php') ?: array(), glob($ROOT . '/tokenlock/*.js') ?: array(), glob($ROOT . '/tokenlock/*.css') ?: array());
+    foreach ($files as $f) {
         if (basename($f) !== 'config.php') {
             copy($f, $T . '/www/tokenlock/' . basename($f));
         }
