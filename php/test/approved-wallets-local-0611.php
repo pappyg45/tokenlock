@@ -349,8 +349,10 @@ section('6-12/16. fail closed: empty, missing, invalid, unsafe file, conflict, n
     // 10: with a self_verify block: settings error, and the signed list is never fetched
     $sv = array('site_id' => 'site_x', 'public_keys' => array('k1' => str_repeat('a', 64)), 'pass_secret' => str_repeat('p', 40));
     @unlink($T . '/outbound.jsonl');
-    $deny(aw_cfg($T, array('mode' => 'wallets', 'addresses' => array($A['address'])), array('self_verify' => $sv)), 'approved_wallets_conflict', 'with a self_verify block', 500);
+    $deny(aw_cfg($T, array('mode' => 'wallets', 'addresses' => array($A['address'])), array('self_verify' => $sv)), 'bad_config', 'with a self_verify block', 500);
     same(aw_outbound($T), array(), 'conflict: nothing fetched from tokenlock.ai');
+    ok(in_array('approved_wallets_conflict', array_map(function ($r) { return $r['code']; }, array_filter(aw_log($T), function ($r) { return $r['event'] === 'policy_error'; })), true),
+        'conflict: the policy_error log line names approved_wallets_conflict');
     // 11: Approved Wallets + TOKEN without token_check 'self'
     $deny(aw_cfg($T, array('mode' => 'wallets_token', 'addresses' => array($A['address']))), 'bad_config', 'Approved Wallets + TOKEN without token_check', 500);
     // 12: no pass secret and no usable data folder

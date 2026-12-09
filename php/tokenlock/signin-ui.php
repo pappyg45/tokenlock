@@ -208,12 +208,13 @@ function tokenlock_ui_local_aw()
         return $memo;
     }
     $cfg = tokenlock_config();
-    $fail = function ($code, $why) use (&$memo) {
+    $fail = function ($code, $why, $detail = null) use (&$memo) {
         error_log('[TOKENLOCK] approved_wallets_local: ' . $why . '; sign-in refused.');
-        return $memo = array('mode' => null, 'policy' => null, 'error' => $code, 'source' => 'local');
+        return $memo = array('mode' => null, 'policy' => null, 'error' => $code, 'detail' => $detail, 'source' => 'local');
     };
     if (tokenlock_ui_self_verify_cfg() !== null) {
-        return $fail('approved_wallets_conflict', "it cannot be combined with a 'self_verify' block (the signed list from tokenlock.ai): keep one of the two");
+        // A settings error (bad_config, 500); the log line names approved_wallets_conflict. The signed list is never fetched.
+        return $fail('bad_config', "it cannot be combined with a 'self_verify' block (the signed list from tokenlock.ai): keep one of the two", 'approved_wallets_conflict');
     }
     $bad = tokenlock_config_problem();
     if ($bad !== null) {
@@ -264,12 +265,6 @@ function tokenlock_ui_policy_source_extra($m)
     return $n !== null ? array('policy_source' => $n) : array();
 }
 
-/** 0.6.11: the mode errors that are settings to fix (500), not outages (503). */
-function tokenlock_ui_config_error($code)
-{
-    return $code === 'bad_config' || $code === 'approved_wallets_conflict';
-}
-
 /**
  * The access mode, decided on the server. Returns array('mode' => token|wallets|wallets_token|null, 'policy' => array|null,
  * 'error' => null|code). 'mode' is null (and 'error' set) whenever the mode cannot be established: callers must deny.
@@ -291,7 +286,7 @@ function tokenlock_ui_mode()
     }
     if ($memo['mode'] === null) {
         // 0.6.8: the mode could not be established (policy fetch failed, expired, invalid; GMP off; bad config).
-        tokenlock_log_event(array('event' => 'policy_error', 'via' => 'self-verify', 'result' => 'fail', 'code' => is_string($memo['error']) ? $memo['error'] : 'policy_unavailable',
+        tokenlock_log_event(array('event' => 'policy_error', 'via' => 'self-verify', 'result' => 'fail', 'code' => !empty($memo['detail']) ? $memo['detail'] : (is_string($memo['error']) ? $memo['error'] : 'policy_unavailable'),
             'extra' => tokenlock_ui_aw_on() ? array('policy_source' => 'local') : null)); // 0.6.11
     }
     return $memo;
@@ -304,7 +299,7 @@ function tokenlock_ui_mode_inner()
     if (tokenlock_ui_aw_on()) {
         // 0.6.11: the list of Approved Wallets is kept on this server: it decides the mode (no signed list is fetched).
         $l = tokenlock_ui_local_aw();
-        return $memo = array('mode' => $l['mode'], 'policy' => $l['policy'], 'error' => $l['error']);
+        return $memo = array('mode' => $l['mode'], 'policy' => $l['policy'], 'error' => $l['error'], 'detail' => isset($l['detail']) ? $l['detail'] : null);
     }
     $cfgAll = tokenlock_config();
     $selfToken = isset($cfgAll['token_check']['source']) && $cfgAll['token_check']['source'] === 'self';
@@ -394,8 +389,6 @@ function tokenlock_ui_problem($code)
         case 'policy_relaxation':
         case 'policy_rollback':
             return "An update to this site\xE2\x80\x99s access policy was refused because it would loosen or roll back access, so sign-in is paused. If you run this site, $dash, then reload this page.";
-        case 'approved_wallets_conflict':
-            return "This site\xE2\x80\x99s sign-in settings are invalid, so sign-in is refused. The site owner can find the reason in the server error log.";
         case 'approved_wallets_invalid':
         case 'approved_wallets_unsigned':
             return "This site\xE2\x80\x99s list of Approved Wallets could not be used, so sign-in is refused. If you run this site, the server error log names the line to fix.";
@@ -579,7 +572,7 @@ function tokenlock_ui_refuse_mode($m)
     }
     tokenlock_headers_retry();
     // 0.6.6: `error` names the cause, the same text as the sign-in page (was "Sign-in is not available right now. Try again in a minute.").
-    tokenlock_send_json(tokenlock_ui_config_error($m['error']) ? 500 : 503, array('ok' => false, 'code' => $m['error'] ? $m['error'] : 'unavailable', 'error' => tokenlock_ui_problem($m['error'])));
+    tokenlock_send_json($m['error'] === 'bad_config' ? 500 : 503, array('ok' => false, 'code' => $m['error'] ? $m['error'] : 'unavailable', 'error' => tokenlock_ui_problem($m['error'])));
 }
 
 /** Retry-After on a temporary refusal. Returns true when the header could be sent. */
@@ -812,7 +805,7 @@ function tokenlock_ui_require()
     $path = tokenlock_canonical_path(tokenlock_request_path());
     $api = $path !== null && tokenlock_is_api_request($path);
     if ($m['mode'] === null) {
-        if (tokenlock_ui_config_error($m['error'])) {
+        if ($m['error'] === 'bad_config') {
             tokenlock_send_bad_config($api);
         }
         tokenlock_ui_unavailable($api);
