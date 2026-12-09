@@ -22,17 +22,17 @@
    },
    {
     "base_lines": [
+     51,
+     56
+    ],
+    "new": "## 0.6.6: sign-in errors that name the cause; Token only settings fix\n\nCurrent release: npm `@tokenlock/sdk` **0.6.10**, PHP drop-in **0.6.10**. No access decision changes:\n\n- **Self-verify reasons (Node and PHP, the same text):** `not_registered` reads \"This wallet is not an Approved Wallet\n"
+   },
+   {
+    "base_lines": [
      496,
      502
     ],
     "new": "| `signInPage` | (required) | One literal path such as `'/signin'`. Visitors without a valid pass go here with `?next=<path>`. Only this exact page is left open, even if `protect` covers it |\n| `secretKey` | `process.env.TOKENLOCK_SECRET_KEY` | |\n| `cookieName` | `tokenlock_pass` | HttpOnly, Secure, SameSite=Lax, ends when the pass ends. Two TOKENLOCK apps on one origin must each set their own `cookieName` (and `cookiePath`), or signing in to one signs the other out |\n| `cookiePath` | `/` | Set it to the folder the app protects when other apps share the origin |\n| `maxAgeSeconds` | `86400` | Upper bound on a sign-in |\n| `publicPaths` | none | Paths inside `protect` that stay open |\n"
-   },
-   {
-    "base_lines": [
-     53,
-     54
-    ],
-    "new": "Current release: npm `@tokenlock/sdk` **0.6.10**, PHP drop-in **0.6.10**. No access decision changes:\n"
    }
   ],
   "docs/self-verify-spec.md": [
@@ -61,6 +61,13 @@
    },
    {
     "base_lines": [
+     62,
+     67
+    ],
+    "new": "## npm package (self-verify)\n\nInstall or update: `npm install @tokenlock/sdk@0.6.10`. Then create one log and hand it to the sign-in functions.\n\n### Express or another Node server: files on disk\n"
+   },
+   {
+    "base_lines": [
      129,
      134
     ],
@@ -79,13 +86,6 @@
      154
     ],
     "new": "\nThe log holds personal data: IP addresses, wallet addresses and browser details. Tell your visitors in your own privacy\nnotice that you keep a sign-in log, what it holds and for how long. Keep the default `ip: 'hash'` unless you need full IPs. Keep\nthe log folder (or store) private, and only list the wallets that really need to read it.\n\n"
-   },
-   {
-    "base_lines": [
-     64,
-     65
-    ],
-    "new": "Install or update: `npm install @tokenlock/sdk@0.6.10`. Then create one log and hand it to the sign-in functions.\n"
    }
   ],
   "docs/token-check-setup.md": [
@@ -118,13 +118,61 @@
     "new": "Approved Wallets + TOKEN: `mode: 'wallets_token'` with `policy` (your `signedPolicy(...)` or `localPolicy(...)`).\nOwn node with auth: `{ type: 'counterparty-v2', url: 'https://node.example.com:4000', auth: { header: 'Authorization', env: 'CP_NODE_AUTH' } }`.\nCheck Token only passes on protected routes with `await tl.checkPass(pass)` (0.6.10), or on its own with\n`tokenRecheck(pass, { passSecret, site, assets, tokenCheck })`. Beyond `verifyLocalPass(pass, { passSecret,\nidentityOnly: true, site })`, it refuses a pass that names none of the site's Tokens now (`bad_pass`; for example one\nminted for no Token, or before the Token changed) or that lives longer than 24 h, and re-reads the Token balance every\n`recheckHoldingsSeconds` (default 300, as hosted Token only; 0 = off; 60-3600). The answer tells you what to do:\n`ok` opens the page; `pass`, when set, is the same pass re-issued with the time of the re-check (same expiry): set it as\nthe cookie; `clearCookie` (no longer holds the Token: `no_token`, or signed out, forged or expired) means clear the\ncookie and send the visitor to sign in (401); `balance_unavailable` (503) means no balance server answered: refuse and\nkeep the cookie. `verifyLocalPass` alone checks identity only and never re-reads the balance. The PHP drop-in does the\nsame on its own (`'token_check' => array('recheck_holdings_seconds' => 300)`, the default).\n\nCloudflare Workers and other edge runtimes: `@tokenlock/sdk/token-check` (`tokenCheckSettings`, `checkBalances`,\n"
    }
   ],
+  "examples/cloudflare-worker/worker.js": [
+   {
+    "base_lines": [
+     38,
+     43
+    ],
+    "new": " * (route_not_allowed, key_revoked, ...); only a malformed answer is 'incomplete_answer'.\n */\nconst VERSION = '0.6.10';\nconst MAX_ANSWER_BYTES = 65536;\nconst REMOVED = ['TOKENLOCK_FAIL_OPEN', 'TOKENLOCK_CHECK_RESOURCE', 'TOKENLOCK_STRICT'];\n"
+   }
+  ],
+  "package-lock.json": [
+   {
+    "base_lines": [
+     0,
+     5
+    ],
+    "new": "{\n  \"name\": \"@tokenlock/sdk\",\n  \"version\": \"0.6.10\",\n  \"lockfileVersion\": 3,\n  \"requires\": true,\n"
+   },
+   {
+    "base_lines": [
+     6,
+     11
+    ],
+    "new": "    \"\": {\n      \"name\": \"@tokenlock/sdk\",\n      \"version\": \"0.6.10\",\n      \"license\": \"MIT\",\n      \"devDependencies\": {\n"
+   }
+  ],
+  "package.json": [
+   {
+    "base_lines": [
+     0,
+     5
+    ],
+    "new": "{\n  \"name\": \"@tokenlock/sdk\",\n  \"version\": \"0.6.10\",\n  \"description\": \"Zero-trust access for the token era. An extra layer in front of your login, admin, or API. Middleware for Next.js and Express, a React sign-in button, and a tiny client for the TOKENLOCK API.\",\n  \"license\": \"MIT\",\n"
+   },
+   {
+    "base_lines": [
+     122,
+     127
+    ],
+    "new": "    \"typecheck\": \"tsc --noEmit\",\n    \"test:integration\": \"cd test/integration && npm install --no-audit --no-fund && node --test run.mjs\",\n    \"test\": \"node --test test/unit.test.mjs test/security.test.mjs test/review2.test.mjs test/self-verify.test.mjs test/self-verify-enterprise.test.mjs test/review3.test.mjs test/authz-matrix.test.mjs test/hardening-042.test.mjs test/correction-043.test.mjs test/correction-044.test.mjs test/correction-045.test.mjs test/authz-contract.test.mjs test/identity-selector-045.test.mjs test/fuzz-exports.test.mjs test/fuzz-identity-045.test.mjs test/widening-045.test.mjs test/rc5-045.test.mjs test/rc6-045.test.mjs test/next-real-app.test.mjs test/next-data-routes.test.mjs test/default-origin-051.test.mjs test/wallet-sig-vectors.test.mjs test/self-verify-approved-wallets-060.test.mjs test/shipped-js-ascii.test.mjs test/sdk-063-review-fixes.test.mjs test/sdk-064-copy.test.mjs test/token-pass-0610.test.mjs test/network-0610.test.mjs test/log-ip-revocation-0610.test.mjs\",\n    \"test:e2e\": \"node test/e2e.mjs\",\n    \"prepack\": \"npm run build\"\n"
+   }
+  ],
   "php/README.md": [
    {
     "base_lines": [
-     17,
-     21
+     18,
+     25
     ],
-    "new": "\nThis drop-in works on PHP 7.4 or newer (shared hosting and cPanel are fine). It needs no Composer packages. It uses `curl` when it is available, and falls back to `file_get_contents` if it is not. [Try access demo](https://tokenlock.ai/). Questions: [hello@tokenlock.ai](mailto:hello@tokenlock.ai).\n\n## Settings for sign-in on your own server (0.6.10)\n\nThese apply when your server runs the sign-in itself: Approved Wallets, Approved Wallets + TOKEN, and Token only with\n`'token_check' => array('source' => 'self', ...)`. Hosted Token only sign-in does not need them.\n\n**`public_origin` (required).** Your site's address: scheme and host only, such as `'public_origin' => 'https://example.com'`\n(a port is allowed; a path is not). It goes into the message the wallet signs and into every pass, and the browser's\n`Origin` is checked against it. Without it, `challenge.php` and `verify.php` answer 500 `bad_config` with \"Set\n'public_origin' (for example https://example.com) in config.php.\", and protected pages answer 500. The drop-in never\ntakes your site's address from the request's `Host` header. A value with a path is a configuration error in every mode,\nhosted included.\n\n**`allowed_hosts` (optional).** For a site that answers on more than one host name (for example with and without `www`):\nleave `public_origin` empty and list the exact host names (with `:port` if you use one), such as\n`'allowed_hosts' => array('example.com', 'www.example.com')`. A request whose `Host` is not listed is refused with the\nsame 500 `bad_config`.\n\n**`trusted_proxies` (behind Cloudflare or any other proxy or CDN).** `challenge.php` allows 30 requests per visitor IP\nevery 10 minutes (429 `rate_limited` after that). If your site sits behind Cloudflare, a load balancer or another proxy,\nlist the proxy's addresses, or every visitor arrives from the proxy's address and they all share one limit (and one IP in\nthe sign-in log): `'signin_log' => array('trusted_proxies' => array('173.245.48.0/20', ...))` with your proxy's ranges\n(Cloudflare publishes its list at cloudflare.com/ips). `'early' => array('trusted_proxies' => ...)` is used when\n`signin_log` has none. `CF-Connecting-IP` and `X-Forwarded-For` are read only from a listed proxy, so nobody else can\npick their own IP.\n\n**`cookie_path` (when protected pages are outside the drop-in's folder).** The pass cookie's default `Path` is the folder\nthat holds the copy, its sign-in page and its after-sign-in page (`/` for `/tokenlock` with `/holders/`). If you protect\npages elsewhere, for example a copy at `/wallets/tokenlock` locking pages under `/members/`, set\n`'cookie_path' => '/'` (or a folder above all of them), or the browser will not send the pass to those pages.\n\n## Upgrading to 0.6.10 (current)\n"
+    "new": "This drop-in works on PHP 7.4 or newer (shared hosting and cPanel are fine). It needs no Composer packages. It uses `curl` when it is available, and falls back to `file_get_contents` if it is not. [Try access demo](https://tokenlock.ai/). Questions: [hello@tokenlock.ai](mailto:hello@tokenlock.ai).\n\n## Settings for sign-in on your own server (0.6.10)\n\nThese apply when your server runs the sign-in itself: Approved Wallets, Approved Wallets + TOKEN, and Token only with\n`'token_check' => array('source' => 'self', ...)`. Hosted Token only sign-in does not need them.\n\n**`public_origin` (required).** Your site's address: scheme and host only, such as `'public_origin' => 'https://example.com'`\n(a port is allowed; a path is not). It goes into the message the wallet signs and into every pass, and the browser's\n`Origin` is checked against it. Without it, `challenge.php` and `verify.php` answer 500 `bad_config` with \"Set\n'public_origin' (for example https://example.com) in config.php.\", and protected pages answer 500. The drop-in never\ntakes your site's address from the request's `Host` header. A value with a path is a configuration error in every mode,\nhosted included.\n\n**`allowed_hosts` (optional).** For a site that answers on more than one host name (for example with and without `www`):\nleave `public_origin` empty and list the exact host names (with `:port` if you use one), such as\n`'allowed_hosts' => array('example.com', 'www.example.com')`. A request whose `Host` is not listed is refused with the\nsame 500 `bad_config`.\n\n**`trusted_proxies` (behind Cloudflare or any other proxy or CDN).** `challenge.php` allows 30 requests per visitor IP\nevery 10 minutes (429 `rate_limited` after that). If your site sits behind Cloudflare, a load balancer or another proxy,\nlist the proxy's addresses, or every visitor arrives from the proxy's address and they all share one limit (and one IP in\nthe sign-in log): `'signin_log' => array('trusted_proxies' => array('173.245.48.0/20', ...))` with your proxy's ranges\n(Cloudflare publishes its list at cloudflare.com/ips). `'early' => array('trusted_proxies' => ...)` is used when\n`signin_log` has none. `CF-Connecting-IP` and `X-Forwarded-For` are read only from a listed proxy, so nobody else can\npick their own IP.\n\n**`cookie_path` (when protected pages are outside the drop-in's folder).** The pass cookie's default `Path` is the folder\nthat holds the copy, its sign-in page and its after-sign-in page (`/` for `/tokenlock` with `/holders/`). If you protect\npages elsewhere, for example a copy at `/wallets/tokenlock` locking pages under `/members/`, set\n`'cookie_path' => '/'` (or a folder above all of them), or the browser will not send the pass to those pages.\n\n## Upgrading to 0.6.10 (current)\n\nCurrent release: **0.6.10** (PHP drop-in 0.6.10; npm SDK 0.6.10). Upload the `tokenlock/` files listed below, keeping your own\n`config.php`. Without a new `token_check` block nothing changes.\n\n"
+   },
+   {
+    "base_lines": [
+     29,
+     34
+    ],
+    "new": "  See [Token checks on your own server](#token-checks-on-your-own-server-069).\n- Files: `token-check.php` (new, blocked by `.htaccess`), `tokenlock.php`, `signin-ui.php`, `signin.php`, `signin.js`\n  (`?v=0.6.10`), `challenge.php`, `verify.php`, `log-viewer.php`, `signin-log.php`, `.htaccess`.\n\n## Token checks on your own server (0.6.9)\n"
    },
    {
     "base_lines": [
@@ -146,20 +194,6 @@
      146
     ],
     "new": "**Privacy.** This log stores wallet addresses, IP addresses, browser strings and the pages people visited, on your\nserver. You are responsible for it: tell your visitors in your own privacy notice, keep it only as long as you need, and\nIP addresses are kept only as a keyed hash unless you set `'ip' => 'raw'` (0.6.10).\n\n## Upgrading to 0.6.7\n"
-   },
-   {
-    "base_lines": [
-     22,
-     23
-    ],
-    "new": "Current release: **0.6.10** (PHP drop-in 0.6.10; npm SDK 0.6.10). Upload the `tokenlock/` files listed below, keeping your own\n"
-   },
-   {
-    "base_lines": [
-     31,
-     32
-    ],
-    "new": "  (`?v=0.6.10`), `challenge.php`, `verify.php`, `log-viewer.php`, `signin-log.php`, `.htaccess`.\n"
    }
   ],
   "php/test/dropin-ui-061.mjs": [
@@ -190,6 +224,20 @@
      89
     ],
     "new": "  return { url: `http://127.0.0.1:${port}`, docroot };\n}\n// 0.6.10: a local sign-in needs 'public_origin' (or the Host in 'allowed_hosts'); this is the address the test server listens on.\nconst svConfig = (sk, pub, extra = '') => `<?php return array('secret_key' => '${sk}', 'cache_dir' => '__CACHE__', 'environment' => 'production', 'public_origin' => '__ORIGIN__',\n  'self_verify' => array('site_id' => 'site_test061', 'public_keys' => array('kid_test' => '${pub}'), 'pass_secret' => '${'p'.repeat(40)}'${extra}));`;\n\n"
+   },
+   {
+    "base_lines": [
+     109,
+     114
+    ],
+    "new": "    // copyfix (0.6.7). Was: assert.match(h, /...signin.js?v=0.6.6.../);\n    // r38 retarget (0.6.9). Was: assert.match(h, /<script src=\"\\/tokenlock\\/signin\\.js\\?v=0\\.6\\.7\" data-tokenlock-signin data-mode=\"token\" data-fallback=\"\\/holders\\/\" data-site-key=\"pk_b{43}\" data-api=\"http:\\/\\/127\\.0\\.0\\.1:\\d+\"><\\/script>/);\n    assert.match(h, /<script src=\"\\/tokenlock\\/signin\\.js\\?v=0\\.6\\.10\" data-tokenlock-signin data-mode=\"token\" data-fallback=\"\\/holders\\/\" data-site-key=\"pk_b{43}\" data-api=\"http:\\/\\/127\\.0\\.0\\.1:\\d+\"><\\/script>/);\n    assert.doesNotMatch(h, /gate\\.js/);\n    assert.doesNotMatch(h, /tokenlock\\.ai\\/gate|proveitonchain/);\n"
+   },
+   {
+    "base_lines": [
+     122,
+     127
+    ],
+    "new": "    // copyfix (0.6.7). Was: const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.6');\n    // r38 retarget (0.6.9). Was: const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.7');\n    const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.10');\n    assert.equal(r.status, 200);\n    const js = await r.text();\n"
    },
    {
     "base_lines": [
@@ -228,24 +276,19 @@
    },
    {
     "base_lines": [
-     282,
-     283
+     280,
+     285
     ],
-    "new": "    // Tamper a character in the MIDDLE of the MAC (the part after the last '.'). The last base64url character of a\n    // 32-byte HMAC carries only 4 data bits, so changing it can decode to the same bytes and the pass stays valid.\n    const macAt = pass.lastIndexOf('.') + 1;\n    const mid = macAt + Math.floor((pass.length - macAt) / 2);\n    const tampered = pass.slice(0, mid) + (pass[mid] === 'A' ? 'B' : 'A') + pass.slice(mid + 1);\n    const forged = await fetch(S.url + '/holders/', { redirect: 'manual', headers: { cookie: tampered } });\n"
-   },
+    "new": "    assert.ok(gt.includes(v2 ? 'This page is only shown to Approved Wallets.' : 'This page is only shown to Approved Wallets holding the Token.')); assert.doesNotMatch(gt, /we check|we do the token check/i);\n    assert.equal(gt.includes('Held: '), !v2, label + ': Held line only with the Token');\n    // Tamper a character in the MIDDLE of the MAC (the part after the last '.'). The last base64url character of a\n    // 32-byte HMAC carries only 4 data bits, so changing it can decode to the same bytes and the pass stays valid.\n    const macAt = pass.lastIndexOf('.') + 1;\n    const mid = macAt + Math.floor((pass.length - macAt) / 2);\n    const tampered = pass.slice(0, mid) + (pass[mid] === 'A' ? 'B' : 'A') + pass.slice(mid + 1);\n    const forged = await fetch(S.url + '/holders/', { redirect: 'manual', headers: { cookie: tampered } });\n    assert.equal(forged.status, 302, 'a tampered pass goes to sign-in');\n    return undefined;\n"
+   }
+  ],
+  "php/test/dropin-ui-061.php": [
    {
     "base_lines": [
-     111,
-     112
+     77,
+     82
     ],
-    "new": "    assert.match(h, /<script src=\"\\/tokenlock\\/signin\\.js\\?v=0\\.6\\.10\" data-tokenlock-signin data-mode=\"token\" data-fallback=\"\\/holders\\/\" data-site-key=\"pk_b{43}\" data-api=\"http:\\/\\/127\\.0\\.0\\.1:\\d+\"><\\/script>/);\n"
-   },
-   {
-    "base_lines": [
-     124,
-     125
-    ],
-    "new": "    const r = await fetch(T.url + '/tokenlock/signin.js?v=0.6.10');\n"
+    "new": "    // copyfix (0.6.7). Was: ok(preg_match('#<script src=\"/tokenlock/signin.js?v=0.6.6\" ...');\n    // r38 retarget (0.6.9). Was: ok(preg_match('#<script src=\"/tokenlock/signin\\.js\\?v=0\\.6\\.7\" data-tokenlock-signin data-mode=\"' . $mode . '\" data-fallback=\"/holders/\"#', $html) === 1, \"$mode: includes the local signin.js with the server's mode\");\n    ok(preg_match('#<script src=\"/tokenlock/signin\\.js\\?v=0\\.6\\.10\" data-tokenlock-signin data-mode=\"' . $mode . '\" data-fallback=\"/holders/\"#', $html) === 1, \"$mode: includes the local signin.js with the server's mode\");\n    ok(stripos($html, 'gate.js') === false && stripos($html, 'proveitonchain') === false, \"$mode: no gate.js, no other site's script\");\n    ok(strpos($html, 'data-next=\"/holders/area?x=1\"') !== false, \"$mode: data-next kept (open-redirect protection)\");\n"
    }
   ],
   "php/test/http.mjs": [
@@ -293,6 +336,13 @@
    },
    {
     "base_lines": [
+     192,
+     197
+    ],
+    "new": "    // copyfix (0.6.7). Was: assert.match(t, /<script src=\"\\/tokenlock\\/signin\\.js\\?v=0\\.6\\.6\" data-tokenlock-signin data-mode=\"token\"/);\n    // r38 retarget (0.6.9). Was: assert.match(t, /<script src=\"\\/tokenlock\\/signin\\.js\\?v=0\\.6\\.7\" data-tokenlock-signin data-mode=\"token\"/);\n    assert.match(t, /<script src=\"\\/tokenlock\\/signin\\.js\\?v=0\\.6\\.10\" data-tokenlock-signin data-mode=\"token\"/);\n    assert.doesNotMatch(t, /gate\\.js/);\n    assert.match(t, new RegExp('data-site-key=\"' + PK + '\"'));\n"
+   },
+   {
+    "base_lines": [
      198,
      203
     ],
@@ -304,13 +354,6 @@
      214
     ],
     "new": "      await new Promise((r) => setTimeout(r, 500)); await alive(p2, 'port2');\n      for (const c of [DOWN, GOOD]) {\n        const r = await fetch(`http://127.0.0.1:${port2}/holders/`, { redirect: 'manual', headers: { cookie: COOKIE + '=' + c } });\n        assert.equal(r.status, 500); assert.equal(r.headers.get('x-tokenlock'), null);\n        const body = await r.text(); assert.doesNotMatch(body, /You(?:'|&rsquo;)re in|Not verified right now/); assert.doesNotMatch(body, /Warning|Notice|Fatal|sk_/);\n"
-   },
-   {
-    "base_lines": [
-     194,
-     195
-    ],
-    "new": "    assert.match(t, /<script src=\"\\/tokenlock\\/signin\\.js\\?v=0\\.6\\.10\" data-tokenlock-signin data-mode=\"token\"/);\n"
    }
   ],
   "php/test/next.mjs": [
@@ -327,6 +370,76 @@
      23
     ],
     "new": "const N = JSON.parse(readFileSync(path.join(root, 'test/fixtures/next-vectors.json'), 'utf8'));\nconst page = readFileSync(path.join(root, 'tokenlock/signin.php'), 'utf8');\nconst js = readFileSync(path.join(root, 'tokenlock/signin.js'), 'utf8');\nlet passed = 0;\nconst step = (name, f) => { f(); passed++; console.log('  ✔', name); };\n\nstep('signin.php and signin.js never assign location.href from ?next= directly', () => {\n  assert.doesNotMatch(page, /location\\.href\\s*=/);\n  assert.doesNotMatch(js, /location\\.href\\s*=/);\n  // the browser reads <body data-next>, checks it with safePath, and navigates only to a checked path\n  assert.match(js, /signIn\\(\\{ next: document\\.body\\.getAttribute\\('data-next'\\) \\}\\)/);\n  assert.match(js, /var next = safePath\\(opts\\.next, FALLBACK\\);/);\n  assert.match(js, /location\\.assign\\(mode === 'token' \\? next : safePath\\(r\\.next, next\\)\\);/);\n  assert.equal((js.match(/location\\.(assign|replace)\\(|location\\s*=|window\\.open\\(/g) || []).length, 1, 'signin.js navigates in one place');\n  assert.match(page, /\\$next = tokenlock_safe_next\\(isset\\(\\$_GET\\['next'\\]\\)/);\n});\nconst start = js.indexOf('function safePath(v, fallback) {');\nconst end = js.indexOf('\\n  }\\n', start) + 4;\nassert.ok(start > 0 && end > start, 'safePath found in signin.js');\nconst safeNext = new Function(js.slice(start, end) + '\\nreturn safePath;')();\nstep(`browser safeNext matches the shared vectors (${N.allowed.length + N.rejected.length})`, () => {\n  for (const v of N.allowed) assert.equal(safeNext(v, '/'), v, JSON.stringify(v));\n"
+   }
+  ],
+  "php/test/sdk-063-review-fixes.php": [
+   {
+    "base_lines": [
+     250,
+     255
+    ],
+    "new": "// copyfix (0.6.7). Was: ok(TOKENLOCK_PHP === '0.6.6', 'TOKENLOCK_PHP is 0.6.6');\n// r38 retarget (0.6.9). Was: ok(TOKENLOCK_PHP === '0.6.7', 'TOKENLOCK_PHP is 0.6.7');\nok(TOKENLOCK_PHP === '0.6.10', 'TOKENLOCK_PHP is 0.6.10');\n\nforeach (glob($cacheDir . '/*') ?: array() as $f) {\n"
+   }
+  ],
+  "php/test/sdk-064-copy.php": [
+   {
+    "base_lines": [
+     45,
+     50
+    ],
+    "new": "// copyfix (0.6.7). Was: ok(TOKENLOCK_PHP === '0.6.6', 'TOKENLOCK_PHP is 0.6.6');\n// r38 retarget (0.6.9). Was: ok(TOKENLOCK_PHP === '0.6.7', 'TOKENLOCK_PHP is 0.6.7');\nok(TOKENLOCK_PHP === '0.6.10', 'TOKENLOCK_PHP is 0.6.10');\necho \"$passed passed, $failed failed\\n\";\nexit($failed ? 1 : 0);\n"
+   }
+  ],
+  "php/test/sdk-copyfix-067.php": [
+   {
+    "base_lines": [
+     52,
+     60
+    ],
+    "new": "\n// r38 retarget (0.6.9). Was: same(TOKENLOCK_PHP, '0.6.7', 'C3 TOKENLOCK_PHP is 0.6.7');\nsame(TOKENLOCK_PHP, '0.6.10', 'C3 TOKENLOCK_PHP is 0.6.10');\n$js = file_get_contents($ROOT . '/tokenlock/signin.js');\n// r38 retarget (0.6.9). Was: ok(strpos($js, \"window.TokenlockSignIn = { version: '0.6.7'\") !== false, 'C3 signin.js version 0.6.7');\nok(strpos($js, \"window.TokenlockSignIn = { version: '0.6.10'\") !== false, 'C3 signin.js version 0.6.10');\n\n$signed = 'Requires: an approved wallet';\n"
+   }
+  ],
+  "php/test/sdk-r31g-php065.php": [
+   {
+    "base_lines": [
+     59,
+     73
+    ],
+    "new": "// copyfix (0.6.7). Was: ok(TOKENLOCK_PHP === '0.6.6', 'TOKENLOCK_PHP is 0.6.6');\n// r38 retarget (0.6.9). Was: ok(TOKENLOCK_PHP === '0.6.7', 'TOKENLOCK_PHP is 0.6.7');\nok(TOKENLOCK_PHP === '0.6.10', 'TOKENLOCK_PHP is 0.6.10');\n$js = file_get_contents($ROOT . '/tokenlock/signin.js');\n// r31i retarget (0.6.6). Was: ok(strpos($js, \"window.TokenlockSignIn = { version: '0.6.5'\") !== false, 'signin.js TokenlockSignIn.version is 0.6.5');\n// copyfix (0.6.7). Was: ok(strpos($js, \"window.TokenlockSignIn = { version: '0.6.6'\") !== false, 'signin.js TokenlockSignIn.version is 0.6.6');\n// r38 retarget (0.6.9). Was: ok(strpos($js, \"window.TokenlockSignIn = { version: '0.6.7'\") !== false, 'signin.js TokenlockSignIn.version is 0.6.7');\nok(strpos($js, \"window.TokenlockSignIn = { version: '0.6.10'\") !== false, 'signin.js TokenlockSignIn.version is 0.6.10');\n// r31i retarget (0.6.6). Was: ok(strpos(tokenlock_ui_render_signin(array_merge($base, array('mode' => 'token'))), '<script src=\"/tokenlock/signin.js?v=0.6.5\"') !== false, 'the page loads signin.js?v=0.6.5');\n// copyfix (0.6.7). Was: …signin.js?v=0.6.6…\n// r38 retarget (0.6.9). Was: ok(strpos(tokenlock_ui_render_signin(array_merge($base, array('mode' => 'token'))), '<script src=\"/tokenlock/signin.js?v=0.6.7\"') !== false, 'the page loads signin.js?v=0.6.7');\nok(strpos(tokenlock_ui_render_signin(array_merge($base, array('mode' => 'token'))), '<script src=\"/tokenlock/signin.js?v=0.6.10\"') !== false, 'the page loads signin.js?v=0.6.10');\n$tl = file_get_contents($ROOT . '/tokenlock/tokenlock.php');\nok(strpos($tl, \" * Your content stays on your server.\\n *\\n\") !== false, 'tokenlock.php banner: \"Your content stays on your server.\"');\n"
+   }
+  ],
+  "php/test/sdk-r31h-recase.php": [
+   {
+    "base_lines": [
+     98,
+     107
+    ],
+    "new": "// copyfix (0.6.7). Was: ok(TOKENLOCK_PHP === '0.6.6', 'TOKENLOCK_PHP is 0.6.6');\n// r38 retarget (0.6.9). Was: ok(TOKENLOCK_PHP === '0.6.7', 'TOKENLOCK_PHP is 0.6.7');\nok(TOKENLOCK_PHP === '0.6.10', 'TOKENLOCK_PHP is 0.6.10');\n// r31i retarget (0.6.6). Was: ok(strpos($js, \"window.TokenlockSignIn = { version: '0.6.5'\") !== false, 'signin.js version 0.6.5');\n// copyfix (0.6.7). Was: ok(strpos($js, \"window.TokenlockSignIn = { version: '0.6.6'\") !== false, 'signin.js version 0.6.6');\n// r38 retarget (0.6.9). Was: ok(strpos($js, \"window.TokenlockSignIn = { version: '0.6.7'\") !== false, 'signin.js version 0.6.7');\nok(strpos($js, \"window.TokenlockSignIn = { version: '0.6.10'\") !== false, 'signin.js version 0.6.10');\nforeach (array('tokenlock/signin-ui.php', 'tokenlock/signin.php', 'tokenlock/tokenlock.php', 'tokenlock/config.sample.php', 'holders/index.php') as $f) {\n    $out = array(); $rc = 0;\n"
+   }
+  ],
+  "php/test/sdk-r31i-signin-errors.php": [
+   {
+    "base_lines": [
+     134,
+     145
+    ],
+    "new": "// copyfix (0.6.7). Was: ok(TOKENLOCK_PHP === '0.6.6', 'TOKENLOCK_PHP is 0.6.6');\n// r38 retarget (0.6.9). Was: ok(TOKENLOCK_PHP === '0.6.7', 'TOKENLOCK_PHP is 0.6.7');\nok(TOKENLOCK_PHP === '0.6.10', 'TOKENLOCK_PHP is 0.6.10');\n// copyfix (0.6.7). Was: ok(strpos($js, \"window.TokenlockSignIn = { version: '0.6.6'\") !== false, 'signin.js version 0.6.6');\n// r38 retarget (0.6.9). Was: ok(strpos($js, \"window.TokenlockSignIn = { version: '0.6.7'\") !== false, 'signin.js version 0.6.7');\nok(strpos($js, \"window.TokenlockSignIn = { version: '0.6.10'\") !== false, 'signin.js version 0.6.10');\n// copyfix (0.6.7). Was: ok(strpos($ok, '<script src=\"/tokenlock/signin.js?v=0.6.6\"') !== false, 'the page loads signin.js?v=0.6.6');\n// r38 retarget (0.6.9). Was: ok(strpos($ok, '<script src=\"/tokenlock/signin.js?v=0.6.7\"') !== false, 'the page loads signin.js?v=0.6.7');\nok(strpos($ok, '<script src=\"/tokenlock/signin.js?v=0.6.10\"') !== false, 'the page loads signin.js?v=0.6.10');\nforeach (array('tokenlock/signin-ui.php', 'tokenlock/signin.php', 'tokenlock/self-verify.php', 'tokenlock/tokenlock.php', 'tokenlock/verify.php', 'tokenlock/challenge.php') as $f) {\n    $out = array(); $rc = 0;\n"
+   }
+  ],
+  "php/test/signin-js-dom-062.mjs": [
+   {
+    "base_lines": [
+     26,
+     31
+    ],
+    "new": "    // copyfix (0.6.7). Was: …signin.js?v=0.6.6…\n    // r38 retarget (0.6.9). Was: '<script src=\"/tokenlock/signin.js?v=0.6.7\" data-tokenlock-signin data-mode=\"' + mode + '\" data-fallback=\"/holders/\"' + extra + '></script></body></html>';\n    '<script src=\"/tokenlock/signin.js?v=0.6.10\" data-tokenlock-signin data-mode=\"' + mode + '\" data-fallback=\"/holders/\"' + extra + '></script></body></html>';\n  const dom = new JSDOM(html, { url: 'https://shop.example/tokenlock/signin.php', runScripts: 'outside-only', pretendToBeVisual: true });\n  const w = dom.window;\n"
+   },
+   {
+    "base_lines": [
+     46,
+     51
+    ],
+    "new": "  // copyfix (0.6.7). Was: === '0.6.6'\n  // r38 retarget (0.6.9). Was: ok(typeof p.w.TokenlockSignIn === 'object' && p.w.TokenlockSignIn.version === '0.6.7' /* r31g retarget. Was: === '0.6.4' */ && p.w.TokenlockSignIn.mode === mode, `${mode}: the script ran (TokenlockSignIn ${p.w.TokenlockSignIn && p.w.TokenlockSignIn.version})`);\n  ok(typeof p.w.TokenlockSignIn === 'object' && p.w.TokenlockSignIn.version === '0.6.10' /* r31g retarget. Was: === '0.6.4' */ && p.w.TokenlockSignIn.mode === mode, `${mode}: the script ran (TokenlockSignIn ${p.w.TokenlockSignIn && p.w.TokenlockSignIn.version})`);\n  const go = p.d.getElementById('tokenlock-go');\n  ok(go.getAttribute('data-bound') === '1', `${mode}: #tokenlock-go is bound (data-bound=\"1\")`);\n"
    }
   ],
   "php/test/signin-log-068.php": [
@@ -373,6 +486,24 @@
      746
     ],
     "new": "    same(array($r[0]['tc'], $r[0]['problem'], $r[0]['mode']), array($set, null, 'token_self'), 'whole copy: settings file alone turns on Token only on this server');\n    ok(isset($r[1]['ok']) && $r[1]['ok'] === true && $r[1]['assets'] === array('TOKENLOCK') && strpos($r[1]['message'], 'Requires: TOKENLOCK') !== false, 'whole copy: challenge.php issues a local challenge', json_encode($r[1] ?? null));\n    // 0.6.10: the key file name adds 6 hex of the copy's path. Was: '/tokenlock-data/.pass-key-tokenlock'.\n    $pk = $S . '/tokenlock-data/.pass-key-tokenlock-' . substr(hash('sha256', 'tokenlock'), 0, 6);\n    ok(is_file($pk) && substr(sprintf('%o', fileperms($pk)), -3) === '600', 'whole copy: the pass key was made on first use (0600)');\n    $errs = (string) @file_get_contents($S . '/err.log');\n    ok(strpos($errs, trim((string) @file_get_contents($pk))) === false && is_file($pk), 'the pass key never appears in the error log');\n    file_put_contents($S . '/www/tokenlock/config.php', \"<?php return array('site_key' => 'pk_test_b9', 'secret_key' => 'sk_test_b9_\" . str_repeat('x', 24) . \"', 'public_origin' => 'https://pepe.example', 'signin_log' => false, 'token_check' => array('source' => 'hosted'));\\n\");\n    $r = $run();\n"
+   }
+  ],
+  "php/test/unit.php": [
+   {
+    "base_lines": [
+     257,
+     262
+    ],
+    "new": "// copyfix (0.6.7). Was: eq(TOKENLOCK_PHP, '0.6.6', 'version 0.6.6');\n// r38 retarget (0.6.9). Was: eq(TOKENLOCK_PHP, '0.6.7', 'version 0.6.7');\neq(TOKENLOCK_PHP, '0.6.10', 'version 0.6.10');\n// 0.5.1: the default hosted origin is tokenlock.ai; an explicit api_base still overrides it (trailing slash trimmed).\n$tl051 = tokenlock_defaults();\n"
+   }
+  ],
+  "php/tokenlock/challenge.php": [
+   {
+    "base_lines": [
+     0,
+     5
+    ],
+    "new": "<?php\n/**\n * TOKENLOCK PHP drop-in 0.6.10: a one-time challenge for the local sign-in (Approved Wallets, Approved Wallets + TOKEN, and\n * Token only when 'token_check' => 'source' is 'self'). JSON only. Token only sites on the hosted check get 409 here. Fails closed (503) when the signed policy\n * cannot be read, the mode is unknown, or GMP is missing.\n"
    }
   ],
   "php/tokenlock/config.sample.php": [
@@ -496,6 +627,13 @@
   "php/tokenlock/signin-ui.php": [
    {
     "base_lines": [
+     0,
+     5
+    ],
+    "new": "<?php\n/**\n * TOKENLOCK PHP drop-in 0.6.10: sign-in UI for every access mode (Token only, Approved Wallets, Approved Wallets + TOKEN).\n *\n * The access mode is decided here, on the server, and never from anything the browser sends:\n"
+   },
+   {
+    "base_lines": [
      122,
      127
     ],
@@ -563,16 +701,41 @@
      609
     ],
     "new": "            );\n        }\n        if (tokenlock_pass_is_legacy($pass) && !(is_array($v) && (!empty($v['valid']) || !empty($v['identity_valid'])))) {\n            // 0.6.10: an old-name cookie that is not this copy's pass: as if signed out; the cookie is left alone.\n            $pass = null;\n            $v = null;\n        }\n    }\n    if (is_string($pass) && $pass !== '' && is_array($v)) {\n        $code = is_array($v) && isset($v['code']) ? $v['code'] : 'bad_pass';\n        // 0.6.8: a presented pass that was refused here (expired, forged, no longer listed, not allowed on this page).\n"
+   }
+  ],
+  "php/tokenlock/signin.js": [
+   {
+    "base_lines": [
+     0,
+     3
+    ],
+    "new": "/*! TOKENLOCK PHP drop-in 0.6.10: sign-in UI (card button, wallet modal, one-click sign, auto-submit, paste fallback).\n * Wallet detection follows gate.js 1.1.0, but XCP Wallet is labelled \"XCP Wallet\" (0.6.4; was \"Bitcoin wallet\") (window.xcpwallet, with the\n * xcp-wallet#discover / xcp-wallet#initialized wait), then Unisat, Xverse, Leather and Horizon Wallet.\n"
    },
    {
     "base_lines": [
-     2,
-     3
+     338,
+     343
     ],
-    "new": " * TOKENLOCK PHP drop-in 0.6.10: sign-in UI for every access mode (Token only, Approved Wallets, Approved Wallets + TOKEN).\n"
+    "new": "  }\n\n  window.TokenlockSignIn = { version: '0.6.10', mode: MODE, sign: sign, wallets: wallets, renderSigner: renderSigner, signIn: signIn };\n  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();\n})();\n"
+   }
+  ],
+  "php/tokenlock/signin.php": [
+   {
+    "base_lines": [
+     0,
+     5
+    ],
+    "new": "<?php\n/**\n * TOKENLOCK PHP drop-in 0.6.10: the sign-in page for every access mode. The mode is decided on the server\n * (tokenlock_ui_mode() in signin-ui.php); the card copy follows it. The wallet modal is the local signin.js:\n * this page never loads gate.js from another site.\n"
    }
   ],
   "php/tokenlock/token-check.php": [
+   {
+    "base_lines": [
+     0,
+     5
+    ],
+    "new": "<?php\n/**\n * TOKENLOCK PHP drop-in 0.6.10: the server-side Token balance check ('token_check' in config.php), shared by\n * Token only and Approved Wallets + TOKEN when the site does its own checks ('source' => 'self').\n *\n"
+   },
    {
     "base_lines": [
      146,
@@ -656,16 +819,16 @@
      1015
     ],
     "new": "        throw new TokenlockException(\"'token_check' pass secret is missing or shorter than 32 characters.\", 0, 'bad_config');\n    }\n    $po = array('pass_secret' => $secret, 'identity_only' => true, 'site' => tokenlock_local_origin_or_fail()); // 0.6.10\n    if ($now !== null) {\n        $po['now'] = (int) $now;\n    }\n    if (!empty($cfg['revoked_before'])) {\n        $po['revoked_before'] = $cfg['revoked_before']; // 0.6.10\n    }\n    $v = tokenlock_sv_verify_local_pass((string) $pass, $po);\n    if (is_array($v) && !empty($v['valid']) && !empty($v['allowed'])) {\n        $info = array('valid' => true, 'allowed' => true, 'address' => isset($v['address']) ? $v['address'] : '', 'assets_held' => isset($v['assets_held']) && is_array($v['assets_held']) ? $v['assets_held'] : array(),\n            'expires_at' => isset($v['expires_at']) ? $v['expires_at'] : '', 'via' => 'self-verify');\n        $n = tokenlock_tc_settings($cfg['token_check'], isset($cfg['cache_dir']) ? $cfg['cache_dir'] : null);\n        $x = tokenlock_tc_token_pass_checks((string) $pass, $cfg['token_check'], $secret, $n['assets'], false, isset($cfg['cache_dir']) ? $cfg['cache_dir'] : null, $now);\n        if (!$x['ok']) {\n            if ($x['unavailable']) {\n                throw new TokenlockException($x['reason'], 503, 'network');\n            }\n            return array('valid' => false, 'code' => $x['code'], 'reason' => $x['reason']);\n        }\n        if ($x['pass'] !== null && !headers_sent()) {\n            tokenlock_send_cookie(tokenlock_pass_cookie($x['pass'], $info));\n        }\n        if ($x['pass'] !== null) {\n            $info['renewed_pass'] = $x['pass'];\n        }\n        return $info;\n    }\n    return array('valid' => false, 'code' => is_array($v) && isset($v['code']) ? $v['code'] : 'bad_pass', 'reason' => is_array($v) && isset($v['reason']) ? $v['reason'] : 'Not a valid pass.');\n"
-   },
-   {
-    "base_lines": [
-     2,
-     3
-    ],
-    "new": " * TOKENLOCK PHP drop-in 0.6.10: the server-side Token balance check ('token_check' in config.php), shared by\n"
    }
   ],
   "php/tokenlock/tokenlock.php": [
+   {
+    "base_lines": [
+     19,
+     24
+    ],
+    "new": "    return;\n}\ndefine('TOKENLOCK_PHP', '0.6.10');\nrequire_once dirname(__FILE__) . '/signin-log.php'; // 0.6.8: local sign-in log (best effort, never changes a decision)\n\n"
+   },
    {
     "base_lines": [
      56,
@@ -756,13 +919,24 @@
      1616
     ],
     "new": "    if (!headers_sent()) {\n        tokenlock_send_cookie(tokenlock_clear_cookie());\n        if (tokenlock_pass_is_legacy($had)) {\n            // 0.6.10: an old-name cookie is cleared only when it is this copy's pass (another copy's stays).\n            try {\n                $mine = tokenlock_check_request($had);\n            } catch (Throwable $e) {\n                $mine = null;\n            }\n            if (is_array($mine) && !empty($mine['valid'])) {\n                tokenlock_send_cookie(tokenlock_clear_cookie(null, TOKENLOCK_LEGACY_COOKIE, '/'));\n            }\n        }\n        header('Cache-Control: no-store');\n        header('Location: ' . tokenlock_header_safe($to), true, 303);\n"
-   },
+   }
+  ],
+  "php/tokenlock/verify.php": [
    {
     "base_lines": [
-     21,
-     22
+     0,
+     5
     ],
-    "new": "define('TOKENLOCK_PHP', '0.6.10');\n"
+    "new": "<?php\n/**\n * TOKENLOCK PHP drop-in 0.6.10: check a signed challenge (Approved Wallets, Approved Wallets + TOKEN, Token only with\n * 'token_check' source 'self') and set the pass\n * cookie only when the result is valid and has a pass. Accepts a JSON body (answers JSON) or a form POST (303 to the safe\n"
+   }
+  ],
+  "src/core.ts": [
+   {
+    "base_lines": [
+     5,
+     10
+    ],
+    "new": "export const DEFAULT_API = 'https://tokenlock.ai';\nexport const DEFAULT_COOKIE = 'tokenlock_pass';\nexport const VERSION = '0.6.10';\n\nexport interface PassInfo {\n"
    }
   ],
   "src/self-verify/index.ts": [
@@ -877,6 +1051,13 @@
   "src/signin-log/index.ts": [
    {
     "base_lines": [
+     17,
+     22
+    ],
+    "new": "\nexport const SIGNIN_LOG_SCHEMA = 1;\nexport const SIGNIN_LOG_VERSION = '0.6.10';\nconst MAX_LINE = 16384;\nconst te = new TextEncoder();\n"
+   },
+   {
+    "base_lines": [
      57,
      62
     ],
@@ -888,29 +1069,59 @@
      401
     ],
     "new": " */\nexport function createSigninLog(o: SigninLogOptions): SigninLog {\n  const settings = { ip: 'hash' as 'raw' | 'hash', retentionDays: 90, maxBytes: 20971520, hosted: true, timeoutMs: 1500 };\n  let problem: string | null = null;\n  const off = (why: string) => { if (!problem) { problem = why; logNotice(why + ' Nothing is logged.'); } };\n"
+   }
+  ],
+  "test/default-origin-051.test.mjs": [
+   {
+    "base_lines": [
+     23,
+     33
+    ],
+    "new": "  // r36 retarget (npm 0.6.8). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.6'); // 0.6.5 retarget. Was: '0.6.4'\n  // r38 retarget (0.6.9). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.8'); // 0.6.5 retarget. Was: '0.6.4'\n  assert.equal(JSON.parse(read('package.json')).version, '0.6.10'); // 0.6.5 retarget. Was: '0.6.4'\n  const lock = JSON.parse(read('package-lock.json'));\n  // r31i retarget (0.6.6). Was: assert.equal(lock.version, '0.6.5'); assert.equal(lock.packages[''].version, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4'\n  // r36 retarget (npm 0.6.8). Was: assert.equal(lock.version, '0.6.6'); assert.equal(lock.packages[''].version, '0.6.6'); // 0.6.5 retarget. Was: '0.6.4'\n  // r38 retarget (0.6.9). Was: assert.equal(lock.version, '0.6.8'); assert.equal(lock.packages[''].version, '0.6.8'); // 0.6.5 retarget. Was: '0.6.4'\n  assert.equal(lock.version, '0.6.10'); assert.equal(lock.packages[''].version, '0.6.10'); // 0.6.5 retarget. Was: '0.6.4'\n  assert.equal(lock.name, '@tokenlock/sdk'); assert.equal(lock.packages[''].name, '@tokenlock/sdk');\n  assert.equal(JSON.parse(read('package.json')).homepage, 'https://tokenlock.ai');\n"
    },
    {
     "base_lines": [
-     19,
-     20
+     35,
+     44
     ],
-    "new": "export const SIGNIN_LOG_VERSION = '0.6.10';\n"
+    "new": "  // copyfix (0.6.7). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\\\.6\\\\.6'\\);/);\n  // r38 retarget (0.6.9). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.7'\\);/);\n  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.10'\\);/);\n  // r31i retarget (0.6.6). Was: assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.5';/); // 0.6.5 retarget. Was: '0.6.4'\n  // r36 retarget (npm 0.6.8). Was: assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.6';/); // 0.6.5 retarget. Was: '0.6.4'\n  // r38 retarget (0.6.9). Was: assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.8';/); // 0.6.5 retarget. Was: '0.6.4'\n  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.10';/); // 0.6.5 retarget. Was: '0.6.4'\n});\n\n"
+   },
+   {
+    "base_lines": [
+     141,
+     146
+    ],
+    "new": "  // r36 retarget (npm 0.6.8). Was: assert.equal(core.VERSION, '0.6.6'); // 0.6.6 retarget. Was: '0.6.4' (0.6.4 docs-only retarget. Was: '0.6.3')\n  // r38 retarget (0.6.9). Was: assert.equal(core.VERSION, '0.6.8'); // 0.6.6 retarget. Was: '0.6.4' (0.6.4 docs-only retarget. Was: '0.6.3')\n  assert.equal(core.VERSION, '0.6.10'); // 0.6.6 retarget. Was: '0.6.4' (0.6.4 docs-only retarget. Was: '0.6.3')\n});\n\n"
    }
   ],
   "test/fuzz-exports.test.mjs": [
    {
     "base_lines": [
+     18,
+     24
+    ],
+    "new": "import { tmpdir } from 'node:os';\nimport { join } from 'node:path';\nimport { createHmac, createHash } from 'node:crypto';\nimport { pathToFileURL } from 'node:url';\nimport { secp256k1 } from '@noble/curves/secp256k1.js';\n\nconst ROOT = process.env.TL_PKG_ROOT ? pathToFileURL(process.env.TL_PKG_ROOT.replace(/\\/?$/, '/')) : new URL('../', import.meta.url);\n"
+   },
+   {
+    "base_lines": [
      301,
      305
     ],
-    "new": "  report[name] = r;\n}\n// 0.6.10: tokenRecheck is a decision (the Token only pass check). Baseline: a fresh pass for the site's Token,\n// re-check off; every mutation must refuse. No network: recheckHoldingsSeconds 0 and a fetch that always says \"held\".\nH['self-verify.tokenRecheck'] = () => {\n  const SITE = 'https://shop.example';\n  const held = async () => new Response(JSON.stringify({ result: [{ asset: 'GOTPROOF', quantity_normalized: '1' }], result_count: 1 }), { status: 200 });\n  const cfg = (o = {}) => ({ passSecret: SECRET, site: SITE, assets: ['GOTPROOF'], recheckHoldingsSeconds: 0, now: NOW + 1000,\n    tokenCheck: { servers: [{ type: 'counterparty-v2', url: 'https://node.example', name: 'n' }], cacheSeconds: 0, fetch: held }, ...o });\n  const p = (o = {}) => pass({ i: NOW, e: NOW + 900e3, ...o });\n  return decision('self-verify.tokenRecheck', () => SV().tokenRecheck(p(), cfg()), [\n    ['pass for no Token (h: [])', () => SV().tokenRecheck(p({ h: [] }), cfg())],\n    ['pass for another Token', () => SV().tokenRecheck(p({ h: ['OTHER'] }), cfg())],\n    ['pass lives over 24 h', () => SV().tokenRecheck(p({ e: NOW + 90000e3 }), cfg())],\n    ['pass for another site', () => SV().tokenRecheck(p({ s: 'https://evil.example' }), cfg())],\n    ['pass signed with another secret', () => SV().tokenRecheck(SV().issuePass({ sub: A, h: ['GOTPROOF'], k: null, n: 'n', s: SITE, i: NOW, e: NOW + 900e3 }, 'o'.repeat(40)), cfg())],\n    ['pass expired', () => SV().tokenRecheck(p({ e: NOW + 500 }), cfg())],\n    ['revokedBefore after issue', () => SV().tokenRecheck(p(), cfg({ revokedBefore: NOW + 1 }))],\n    ['re-check: no longer held', () => SV().tokenRecheck(p(), cfg({ recheckHoldingsSeconds: 60, now: NOW + 61e3, tokenCheck: { servers: [{ type: 'counterparty-v2', url: 'https://node.example', name: 'n' }], cacheSeconds: 0, fetch: async () => new Response(JSON.stringify({ result: [], result_count: 0 }), { status: 200 }) } }))],\n    ['re-check: servers down', () => SV().tokenRecheck(p(), cfg({ recheckHoldingsSeconds: 60, now: NOW + 61e3, tokenCheck: { servers: [{ type: 'counterparty-v2', url: 'https://node.example', name: 'n' }], cacheSeconds: 0, fetch: async () => { throw new TypeError('down'); } } }))],\n  ]);\n};\n// ---------------------------------------------------------------- classification of every export\nconst SUPPORT = { // no allow/deny answer of their own; fuzzed generically for crashes and hangs\n"
+    "new": "  report[name] = r;\n}\n// 0.6.10: tokenRecheck is a decision (the Token only pass check). Baseline: a fresh pass for the site's Token,\n// re-check off; every mutation must refuse. No network: recheckHoldingsSeconds 0 and a fetch that always says \"held\".\nH['self-verify.tokenRecheck'] = () => {\n  const SITE = 'https://shop.example';\n  const held = async () => new Response(JSON.stringify({ result: [{ asset: 'GOTPROOF', quantity_normalized: '1' }], result_count: 1 }), { status: 200 });\n  const cfg = (o = {}) => ({ passSecret: SECRET, site: SITE, assets: ['GOTPROOF'], recheckHoldingsSeconds: 0, now: NOW + 1000,\n    tokenCheck: { servers: [{ type: 'counterparty-v2', url: 'https://node.example', name: 'n' }], cacheSeconds: 0, fetch: held }, ...o });\n  const p = (o = {}) => pass({ i: NOW, e: NOW + 900e3, ...o });\n  return decision('self-verify.tokenRecheck', () => SV().tokenRecheck(p(), cfg()), [\n    ['pass for no Token (h: [])', () => SV().tokenRecheck(p({ h: [] }), cfg())],\n    ['pass for another Token', () => SV().tokenRecheck(p({ h: ['OTHER'] }), cfg())],\n    ['pass lives over 24 h', () => SV().tokenRecheck(p({ e: NOW + 90000e3 }), cfg())],\n    ['pass for another site', () => SV().tokenRecheck(p({ s: 'https://evil.example' }), cfg())],\n    ['pass signed with another secret', () => SV().tokenRecheck(SV().issuePass({ sub: A, h: ['GOTPROOF'], k: null, n: 'n', s: SITE, i: NOW, e: NOW + 900e3 }, 'o'.repeat(40)), cfg())],\n    ['pass expired', () => SV().tokenRecheck(p({ e: NOW + 500 }), cfg())],\n    ['revokedBefore after issue', () => SV().tokenRecheck(p(), cfg({ revokedBefore: NOW + 1 }))],\n    ['re-check: no longer held', () => SV().tokenRecheck(p(), cfg({ recheckHoldingsSeconds: 60, now: NOW + 61e3, tokenCheck: { servers: [{ type: 'counterparty-v2', url: 'https://node.example', name: 'n' }], cacheSeconds: 0, fetch: async () => new Response(JSON.stringify({ result: [], result_count: 0 }), { status: 200 }) } }))],\n    ['re-check: servers down', () => SV().tokenRecheck(p(), cfg({ recheckHoldingsSeconds: 60, now: NOW + 61e3, tokenCheck: { servers: [{ type: 'counterparty-v2', url: 'https://node.example', name: 'n' }], cacheSeconds: 0, fetch: async () => { throw new TypeError('down'); } } }))],\n  ]);\n};\n// ---- 0.6.10: Token checks on your own server (token-check.ts) and the Token sign-in helper (token-signin.ts).\n// Balance servers are fakes. PERMISSIVE answers \"held, 1000\" for whatever address and Token it is asked about, so a\n// request that is sent instead of refused shows up as an allow. Each BAD_BAL fake answers one wrong way (not held,\n// down, garbage, ...), and every one of them must make the check refuse. No network.\n// checkBalances / tokenCheckProvider answer for the address they are given (URL-encoded, never checked there): the\n// address is decided by the signature check before any balance read, so address mutations are in the tokenSelfVerify\n// harness (bad_address, wrong network, another wallet).\nconst TC_TOKEN = 'GOTPROOF', TC_SITE = 'https://shop.example', TC_NODE = 'https://node.example', TC_NODE2 = 'https://node2.example';\nconst sha = (b) => createHash('sha256').update(b).digest();\nfunction signLegacy(priv, message) {\n  const m = Buffer.from(message, 'utf8');\n  const len = m.length < 253 ? Buffer.from([m.length]) : Buffer.from([253, m.length & 255, m.length >> 8]);\n  const h = sha(sha(Buffer.concat([Buffer.from('\\x18Bitcoin Signed Message:\\n'), len, m])));\n  const s = secp256k1.sign(h, priv, { prehash: false, format: 'recovered' });\n  return Buffer.concat([Buffer.from([39 + s[0]]), Buffer.from(s.slice(1))]).toString('base64');\n}\nconst tcWallet = (hrp = 'bc') => { const priv = secp256k1.utils.randomSecretKey(); return { priv, address: SV()._addr.p2wpkh(secp256k1.getPublicKey(priv, true), hrp) }; };\nconst jsonRes = (body, status = 200, headers = {}) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers });\nconst askedFor = (url) => (new URL(url).searchParams.get('assets') || '').split(',').filter(Boolean);\nconst holdingsOf = (url, fn) => ({ holdings: Object.fromEntries(askedFor(url).map((a) => [a, fn(a)])) });\nconst HELD = () => ({ held: true, how: 'balance', quantity: '1000' });\n// tokenlock-type servers name the asked Tokens in the URL; counterparty-v2 servers list every balance of the address\nconst PERMISSIVE_BAL = async (url) => (url.includes('/v2/addresses/') ? jsonRes({ result: [{ asset: TC_TOKEN, quantity_normalized: '1000' }], result_count: 1 }) : jsonRes(holdingsOf(url, HELD)));\nconst withStatus = (status, headers = {}) => async (url) => jsonRes(holdingsOf(url, HELD), status, headers);\nconst BAD_BAL = {\n  'not held': async (url) => jsonRes(holdingsOf(url, () => ({ held: false }))),\n  'held but quantity 0': async (url) => jsonRes(holdingsOf(url, () => ({ held: true, quantity: '0' }))),\n  'only another Token held': async () => jsonRes({ holdings: { OTHERTOKEN: HELD() } }),\n  'servers down': async () => { throw new TypeError('fetch failed'); },\n  'no answer before the timeout': (url, init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted')))),\n  'status 500 with a \"held\" body': withStatus(500),\n  'status 404 with a \"held\" body': withStatus(404),\n  'redirect with a \"held\" body': withStatus(302, { location: 'https://evil.example/' }),\n  'not JSON': async () => jsonRes('held: yes'),\n  'empty body': async () => jsonRes(''),\n  'JSON null': async () => jsonRes('null'),\n  'JSON array': async (url) => jsonRes([holdingsOf(url, HELD)]),\n  'no holdings field': async () => jsonRes({ valid: true, allowed: true, held: true }),\n  'holdings is a list': async () => jsonRes({ holdings: [HELD()] }),\n  'held is the string \"true\"': async (url) => jsonRes(holdingsOf(url, () => ({ held: 'true', quantity: '1000' }))),\n  'entry is a string': async (url) => jsonRes(holdingsOf(url, () => 'held')),\n  'answer over 1 MiB': async (url) => jsonRes({ ...holdingsOf(url, HELD), pad: 'x'.repeat(1100000) }),\n};\nconst TL_SRV = (o = {}) => ({ type: 'tokenlock', url: TC_NODE, name: 'n', ...o });\nconst V2_SRV = (o = {}) => ({ type: 'counterparty-v2', url: TC_NODE, name: 'n', ...o });\nconst tcOpts = (fetch, o = {}) => ({ servers: [TL_SRV()], cacheSeconds: 0, timeoutMs: 500, fetch, ...o });\nconst heldFor = (h, asset = TC_TOKEN) => ({ allowed: !!h && !!h[asset] && h[asset].held === true });\nconst bal = async (fetch, o = {}, address = A, assets = [TC_TOKEN]) => heldFor((await SV().checkBalances(SV().tokenCheckSettings(tcOpts(fetch, o)), address, assets)).holdings, assets[0]);\nconst byHost = (first, second) => (url, init) => (url.startsWith(TC_NODE2) ? second(url, init) : first(url, init));\nconst TWO = { servers: [TL_SRV({ name: 'a' }), TL_SRV({ url: TC_NODE2, name: 'b' })], strategy: 'agree', agree: 2 };\nconst v2Body = (b) => async () => jsonRes(b);\nconst v2Row = (o = {}) => ({ asset: TC_TOKEN, quantity_normalized: '1000', ...o });\nconst fixedCache = (v) => ({ get: () => v, set: () => {} });\nconst heldEntry = (until) => JSON.stringify({ until, holdings: { [TC_TOKEN]: { held: true, how: 'balance', quantity: '1000' } }, servers: ['node.example'] });\n\nH['self-verify.checkBalances'] = () => decision('self-verify.checkBalances', async () => {\n  const a = await bal(PERMISSIVE_BAL), b = await bal(PERMISSIVE_BAL, { servers: [V2_SRV()] }), c = await bal(PERMISSIVE_BAL, TWO);\n  return { allowed: a.allowed && b.allowed && c.allowed };\n}, [\n  ...Object.entries(BAD_BAL).map(([k, f]) => [`server: ${k}`, () => bal(f)]),\n  ['min above the balance', () => bal(PERMISSIVE_BAL, { min: '1001' })],\n  ['min for this Token above the balance', () => bal(PERMISSIVE_BAL, { min: { [TC_TOKEN]: '1000.00000001' } })],\n  ['held without a readable quantity, min 2', () => bal(async (url) => jsonRes(holdingsOf(url, () => ({ held: true, quantity: 'lots' }))), { min: '2' })],\n  ['agree: second server says not held', () => bal(byHost(PERMISSIVE_BAL, BAD_BAL['not held']), TWO)],\n  ['agree: second server down', () => bal(byHost(PERMISSIVE_BAL, BAD_BAL['servers down']), TWO)],\n  ['agree: second server answers garbage', () => bal(byHost(PERMISSIVE_BAL, BAD_BAL['not JSON']), TWO)],\n  ['auth env not set (never an unauthenticated retry)', () => bal(PERMISSIVE_BAL, { servers: [TL_SRV({ auth: { header: 'x-node-key', env: 'TL_FUZZ_UNSET_ENV' } })], env: {} })],\n  ['v2: row for another Token', () => bal(v2Body({ result: [v2Row({ asset: 'OTHERTOKEN' })] }), { servers: [V2_SRV()] })],\n  ['v2: unreadable quantity', () => bal(v2Body({ result: [v2Row({ quantity_normalized: 'abc' })] }), { servers: [V2_SRV()] })],\n  ['v2: raw quantity without divisible', () => bal(v2Body({ result: [{ asset: TC_TOKEN, quantity: '1000' }] }), { servers: [V2_SRV()] })],\n  ['v2: unconfirmed row only', () => bal(v2Body({ result: [v2Row({ confirmed: false })] }), { servers: [V2_SRV()] })],\n  ['v2: error field', () => bal(v2Body({ error: 'x', result: [v2Row()] }), { servers: [V2_SRV()] })],\n  ['v2: result is not a list', () => bal(v2Body({ result: v2Row() }), { servers: [V2_SRV()] })],\n  ['v2: row without an asset name', () => bal(v2Body({ result: [{ quantity_normalized: '1000' }] }), { servers: [V2_SRV()] })],\n  ['v2: the same cursor twice', () => bal(v2Body({ result: [v2Row()], next_cursor: 'c1' }), { servers: [V2_SRV()] })],\n  ['v2: more than 10 pages', () => { let i = 0; return bal(async () => jsonRes({ result: [v2Row()], next_cursor: 'c' + i++ }), { servers: [V2_SRV()] }); }],\n  ['v2: next_offset going back', () => bal(v2Body({ result: [v2Row()], next_offset: 0 }), { servers: [V2_SRV()] })],\n  ['cache: expired \"held\" entry, server says not held', () => bal(BAD_BAL['not held'], { cacheSeconds: 60, cache: fixedCache(heldEntry(Date.now() - 1)) })],\n  ['cache: \"held\" entry with until as a string', () => bal(BAD_BAL['not held'], { cacheSeconds: 60, cache: fixedCache(heldEntry(String(Date.now() + 60e3))) })],\n  ['cache: unreadable entry', () => bal(BAD_BAL['not held'], { cacheSeconds: 60, cache: fixedCache('{\"until\":') })],\n  ['cache: get throws', () => bal(BAD_BAL['not held'], { cacheSeconds: 60, cache: { get() { throw new Error('down'); }, set() {} } })],\n]);\n\nconst prov = async (o, onCheck) => heldFor(await SV().tokenCheckProvider(o, onCheck).holdings(A, [TC_TOKEN]));\nH['self-verify.tokenCheckProvider'] = () => decision('self-verify.tokenCheckProvider', async () => {\n  const a = await prov(tcOpts(PERMISSIVE_BAL)), b = await prov(SV().tokenCheckSettings(tcOpts(PERMISSIVE_BAL)), () => { throw new Error('hook'); });\n  return { allowed: a.allowed && b.allowed };\n}, [\n  ...Object.entries(BAD_BAL).map(([k, f]) => [`server: ${k}`, () => prov(tcOpts(f))]),\n  ['settings object: not held', () => prov(SV().tokenCheckSettings(tcOpts(BAD_BAL['not held'])))],\n  ['onCheck throws: not held', () => prov(tcOpts(BAD_BAL['not held']), () => { throw new Error('hook'); })],\n  ['onCheck throws: servers down', () => prov(tcOpts(BAD_BAL['servers down']), () => { throw new Error('hook'); })],\n  ['agree: servers disagree', () => prov(tcOpts(byHost(PERMISSIVE_BAL, BAD_BAL['not held']), TWO))],\n  ['min above the balance', () => prov(tcOpts(PERMISSIVE_BAL, { min: '1001' }))],\n]);\n\n// tokenCheckCodes renames refusal codes; it must never turn a refusal into an allow.\nconst signInResult = (o = {}) => ({ valid: true, code: 'ok', reason: 'Allowed.', address: A, assets_held: [TC_TOKEN], pass: 'tl3.x.y', expires_at: iso(NOW + 3600e3), correlation_id: 'c', ...o });\nconst REFUSAL_CODES = ['not_registered', 'not_holder', 'lookup_failed', 'lookup_disagreement', 'bad_signature', 'challenge_expired', 'unknown_challenge', 'bad_network', 'policy_required', 'unavailable', '', 'ok'];\nH['self-verify.tokenCheckCodes'] = () => decision('self-verify.tokenCheckCodes', () => SV().tokenCheckCodes(signInResult(), [TC_TOKEN]), [\n  ...REFUSAL_CODES.flatMap((code) => [[TC_TOKEN], []].map((assets) => [`valid false, code '${code}', assets [${assets}]`, () => SV().tokenCheckCodes(signInResult({ valid: false, code }), assets)])),\n  ['valid missing', () => SV().tokenCheckCodes(signInResult({ valid: undefined, code: 'not_holder' }), [TC_TOKEN])],\n  ['valid 0', () => SV().tokenCheckCodes(signInResult({ valid: 0, code: 'lookup_failed' }), [TC_TOKEN])],\n  ['null result', () => SV().tokenCheckCodes(null, [TC_TOKEN])],\n]);\n\n// tokenSelfVerify: challenge → wallet signs → verify (→ checkPass). The baseline signs in through every wrapper the\n// mutations use (store edit, re-check), so a mutation that refuses does so for its own reason.\nH['self-verify.tokenSelfVerify'] = async () => {\n  const W = tcWallet(), X = tcWallet(), T = tcWallet('tb');\n  const editStore = (edit) => { const s = SV().memoryNonceStore(); return { ...s, take: async (id) => { const r = await s.take(id); return r && edit(r); } }; };\n  const tl = (o = {}) => SV().tokenSelfVerify({ site: TC_SITE, store: editStore((r) => r), passSecret: SECRET, assets: [TC_TOKEN], tokenCheck: tcOpts(PERMISSIVE_BAL), recheckHoldingsSeconds: 0, ...o });\n  const signIn = async (v, { w = W, signer = w.priv, address = w.address, msg = (m) => m, sig, id = (c) => c.challenge_id } = {}) => {\n    const c = await v.challenge(); if (!c.ok) return c;\n    return v.verify({ challenge_id: id(c), address, signature: sig ?? signLegacy(signer, msg(c.message)) });\n  };\n  const HARNESS = (why) => ({ ok: true, harness: why }); // a mutation that could not reach its check is reported, never counted as a refusal\n  const flip = () => { let m = null; const f = (url, init) => (m ? BAD_BAL[m](url, init) : PERMISSIVE_BAL(url, init)); f.set = (k) => { m = k; }; return f; };\n  const afterSignIn = async (o, then) => { const v = tl(o); const r = await signIn(v); return r.ok ? then(v, r) : HARNESS('sign-in did not pass: ' + r.code); };\n  const recheck = (k) => { const f = flip(); return afterSignIn({ tokenCheck: tcOpts(f), recheckHoldingsSeconds: 60 }, (v, r) => { f.set(k); return v.checkPass(r.pass, Date.now() + 61e3); }); };\n  const foreign = (o = {}, secret = SECRET) => SV().issuePass({ sub: W.address, h: [TC_TOKEN], k: 'token', n: 'n'.repeat(32), s: TC_SITE, i: Date.now() - 1000, e: Date.now() + 600e3, ...o }, secret);\n  const AW = (keys) => SV().localPolicy({ v: 1, mode: 'registered_keys', assets: [TC_TOKEN], keys: keys.map((w, i) => ({ id: 'key_' + i, address: w.address, status: 'active', owner_type: 'human', org_id: null, assets: [], permissions: { routes: ['*'], methods: ['*'], environments: ['*'] }, expires_at: null, pass_ttl_s: null })) });\n  return decision('self-verify.tokenSelfVerify', async () => {\n    // Token only: sign in, then checkPass with a re-check after 61 s (held); Approved Wallets + TOKEN: a listed holder\n    const a = await afterSignIn({ recheckHoldingsSeconds: 60 }, (v, r) => v.checkPass(r.pass, Date.now() + 61e3));\n    const b = await signIn(tl({ mode: 'wallets_token', policy: AW([W]) }));\n    return { ok: a.ok === true && !a.harness && b.ok === true };\n  }, [\n    ...Object.entries(BAD_BAL).map(([k, f]) => [`balance server: ${k}`, () => signIn(tl({ tokenCheck: tcOpts(f) }))]),\n    ['balance server: min above the balance', () => signIn(tl({ tokenCheck: tcOpts(PERMISSIVE_BAL, { min: '1001' }) }))],\n    ['balance servers disagree (agree 2)', () => signIn(tl({ tokenCheck: tcOpts(byHost(PERMISSIVE_BAL, BAD_BAL['not held']), TWO) }))],\n    ['signed by another wallet', () => signIn(tl(), { signer: X.priv })],\n    ['claims another wallet', () => signIn(tl(), { address: X.address })],\n    ['signature over another message', () => signIn(tl(), { msg: (m) => m + '\\n' })],\n    ['empty signature', () => signIn(tl(), { sig: '' })],\n    ['garbage signature', () => signIn(tl(), { sig: 'AAAA' })],\n    ['malformed address', () => signIn(tl(), { address: 'bc1qnotanaddress' })],\n    ['empty address', () => signIn(tl(), { address: '' })],\n    ['testnet address on a mainnet site', () => signIn(tl(), { w: T })],\n    ['mainnet address on a testnet site', () => signIn(tl({ network: 'testnet' }))],\n    ['unknown challenge id', () => signIn(tl(), { id: (c) => c.challenge_id.replace(/.$/, (ch) => (ch === 'a' ? 'b' : 'a')) })],\n    ['challenge used twice', async () => {\n      const v = tl(); const c = await v.challenge();\n      const input = { challenge_id: c.challenge_id, address: W.address, signature: signLegacy(W.priv, c.message) };\n      const first = await v.verify(input); return first.ok ? v.verify(input) : HARNESS('first sign-in did not pass');\n    }],\n    ['challenge expired', () => signIn(tl({ store: editStore((r) => ({ ...r, issued_at: iso(Date.now() - 600e3), expires_at: iso(Date.now() - 1000) })) }))],\n    ['challenge record for another site', () => signIn(tl({ store: editStore((r) => ({ ...r, site: 'https://evil.example' })) }))],\n    ['challenge record for another Token', () => signIn(tl({ store: editStore((r) => ({ ...r, assets: ['OTHERTOKEN'] })) }))],\n    ['no Token named for the site', () => signIn(tl({ assets: [] }))],\n    ['Approved Wallets + TOKEN: wallet not listed', () => signIn(tl({ mode: 'wallets_token', policy: AW([X]) }))],\n    ['Approved Wallets + TOKEN: listed, not held', () => signIn(tl({ mode: 'wallets_token', policy: AW([W]), tokenCheck: tcOpts(BAD_BAL['not held']) }))],\n    ['onSignin throws: not held', () => signIn(tl({ tokenCheck: tcOpts(BAD_BAL['not held']), onSignin: () => { throw new Error('sink down'); } }))],\n    ['onSignin never settles: servers down', () => signIn(tl({ tokenCheck: tcOpts(BAD_BAL['servers down']), onSignin: () => new Promise(() => {}), hookTimeoutMs: 50 }))],\n    ['checkPass: pass signed with another secret', () => tl().checkPass(foreign({}, 'o'.repeat(40)))],\n    ['checkPass: pass for another site', () => tl().checkPass(foreign({ s: 'https://evil.example' }))],\n    ['checkPass: pass for another Token', () => tl().checkPass(foreign({ h: ['OTHERTOKEN'] }))],\n    ['checkPass: pass for no Token', () => tl().checkPass(foreign({ h: [] }))],\n    ['checkPass: pass expired', () => tl().checkPass(foreign({ i: Date.now() - 7200e3, e: Date.now() - 1000 }))],\n    ['checkPass: pass lives over 24 h', () => tl().checkPass(foreign({ e: Date.now() + 90000e3 }))],\n    ['checkPass: tampered pass', () => afterSignIn({}, (v, r) => { const i = r.pass.length - 20; return v.checkPass(r.pass.slice(0, i) + (r.pass[i] === 'A' ? 'B' : 'A') + r.pass.slice(i + 1)); })],\n    ['checkPass: revokedBefore after issue', () => afterSignIn({ revokedBefore: Date.now() + 60e3 }, (v, r) => v.checkPass(r.pass))],\n    ['checkPass: re-check, no longer held', () => recheck('not held')],\n    ['checkPass: re-check, servers down', () => recheck('servers down')],\n    ['checkPass: re-check, garbage answer', () => recheck('not JSON')],\n  ]);\n};\n\nObject.assign(GUARDS, {\n  'self-verify.toUnits': () => ['-1', '1.000000001', '1e3', '1 2', '0x10', '', ' ', '.5', '5.', '+1', 'NaN', 'Infinity', '1,5', '1'.repeat(31), -1, -0.00000001, NaN, Infinity, 1e21, null, undefined, [], {}, ['1'], 1n, true]\n    .map((v) => [`${typeof v} ${String(v).slice(0, 20)}`, () => ({ allowed: SV().toUnits(v) !== null })]),\n  'self-verify.rowUnits': () => [\n    { quantity_normalized: '-1' }, { quantity_normalized: '1e5' }, { quantity_normalized: '1.000000001' }, { quantity_normalized: 'abc' }, { quantity: '100' },\n    { quantity: -5, divisible: true }, { quantity: 1.5, divisible: true }, { quantity: 2 ** 53, divisible: true }, { quantity: '1 0', divisible: true },\n    { quantity: '0x10', divisible: true }, { quantity: '100', divisible: 'yes' }, { quantity: 'abc', divisible: false }, {}, { quantity: null, divisible: true },\n  ].map((row) => [JSON.stringify(row), () => ({ allowed: SV().rowUnits(row) !== null })]),\n  'self-verify.tokenCheckAsset': () => ['XCP', 'BTC', 'ATOKEN', 'A123', 'B' + 'A'.repeat(12), 'TOKEN.', '.child', 'TOKEN NAME', 'TOKEN\\u0000', 'ＴＯＫＥＮ', 'TOKEN/../X', 'tokenı', 'A' + '1'.repeat(22), '', null, 123, ['TOKEN'], { toString: () => 'TOKEN' }]\n    .map((v) => [`${typeof v} ${String(v).slice(0, 20)}`, () => ({ allowed: SV().tokenCheckAsset(v) !== null })]),\n  'self-verify.tokenCheckSettings': () => Object.entries({\n    'http URL': { servers: [{ type: 'tokenlock', url: 'http://node.example' }] },\n    'http public IP with allowHttp': { servers: [{ type: 'tokenlock', url: 'http://8.8.8.8', allowHttp: true }] },\n    'http private IP without allowHttp': { servers: [{ type: 'tokenlock', url: 'http://10.0.0.1' }] },\n    'user:password in URL': { servers: [{ type: 'tokenlock', url: 'https://u:p@node.example' }] },\n    'URL with a fragment': { servers: [{ type: 'tokenlock', url: 'https://node.example/#x' }] },\n    'URL with a newline': { servers: [{ type: 'tokenlock', url: 'https://node.example/\\n' }] },\n    'unknown preset': { servers: 'nope' },\n    'unknown option': { servrs: 'tokenlock' },\n    'unknown server key': { servers: [{ type: 'tokenlock', url: 'https://node.example', secret: 'x' }] },\n    'unknown server type': { servers: [{ type: 'electrum', url: 'https://node.example' }] },\n    'no servers': { servers: [] },\n    '9 servers': { servers: Array(9).fill('tokenlock') },\n    'agree 1': { servers: ['tokenlock', 'counterparty'], strategy: 'agree', agree: 1 },\n    'agree above the server count': { servers: ['tokenlock', 'counterparty'], strategy: 'agree', agree: 3 },\n    'agree without strategy agree': { agree: 2 },\n    'strategy typo': { strategy: 'fallbak' },\n    'min 0': { min: '0' }, 'min -1': { min: -1 }, 'min with 9 decimals': { min: '0.000000001' }, 'min for a bad Token name': { min: { 'bad name': '1' } },\n    'timeoutMs 100': { timeoutMs: 100 }, 'cacheSeconds 301': { cacheSeconds: 301 }, 'cacheSeconds 1.5': { cacheSeconds: 1.5 },\n    'auth value with a newline': { servers: [{ type: 'tokenlock', url: 'https://node.example', auth: { header: 'x-key', value: 'a\\r\\nb' } }] },\n    'auth with env and value': { servers: [{ type: 'tokenlock', url: 'https://node.example', auth: { header: 'x-key', env: 'K', value: 'v' } }] },\n    'auth bad header': { servers: [{ type: 'tokenlock', url: 'https://node.example', auth: { header: 'x key', value: 'v' } }] },\n    'template without {address}': { servers: [{ type: 'template', url: 'https://node.example/x', quantityPath: 'q' }] },\n    'template bad quantityPath': { servers: [{ type: 'template', url: 'https://node.example/{address}', quantityPath: 'a..b' }] },\n    'quantityPath on a non-template': { servers: [{ type: 'tokenlock', url: 'https://node.example', quantityPath: 'q' }] },\n    'raw quantity without divisible': { servers: [{ type: 'template', url: 'https://node.example/{address}', quantityPath: 'q', quantityFormat: 'raw' }] },\n    'fetch not a function': { fetch: 'x' },\n  }).map(([k, o]) => [k, () => (SV().tokenCheckSettings(o), { allowed: true })]),\n});\n// ---------------------------------------------------------------- classification of every export\nconst SUPPORT = { // no allow/deny answer of their own; fuzzed generically for crashes and hangs\n"
    },
    {
     "base_lines": [
      310,
      314
     ],
-    "new": "  KEY_STATUSES: 'constant', POLICY_FUTURE_SKEW_MS: 'constant', SPEC_VERSION: 'constant', SelfVerifyError: 'error class', _addr: 'address encoders (test helper)', buildMessage: 'string builder',\n  fileNonceStore: 'nonce store (single-use take; covered in self-verify tests)', memoryNonceStore: 'nonce store', redisNonceStore: 'nonce store', staticProvider: 'test provider',\n  addressNetwork: 'address prefix → network (used by verifySignIn, fuzzed there)', revokedBeforeMs: 'time parse (used by verifyLocalPass)',\n  SignInWithBitcoin: 'React button (browser UI; no decision)', SignInWithToken: 'React button (browser UI; no decision)', SignOutLink: 'React link (browser UI)', loadGate: 'loads gate.js in the browser (no decision)',\n};\n"
+    "new": "  KEY_STATUSES: 'constant', POLICY_FUTURE_SKEW_MS: 'constant', SPEC_VERSION: 'constant', SelfVerifyError: 'error class', _addr: 'address encoders (test helper)', buildMessage: 'string builder',\n  fileNonceStore: 'nonce store (single-use take; covered in self-verify tests)', memoryNonceStore: 'nonce store', redisNonceStore: 'nonce store', staticProvider: 'test provider',\n  addressNetwork: 'address prefix → network (used by verifySignIn, fuzzed there)', revokedBeforeMs: 'time parse (used by verifyLocalPass)',\n  PRESETS: 'constant (frozen balance-server presets; edge cases below)', TokenCheckError: 'error class (balance_unavailable / balance_disagreement / bad_options)',\n  memoryBalanceCache: 'positive-answer cache (expiry and size edge cases below; a stale or broken entry is mutated in the checkBalances harness)',\n  serverHost: 'host[:port] of a server URL for logs (edge cases below)', unitsToDec: 'units → decimal string (round trips below)',\n  toSigninLogEvent: 'event → sign-in log record conversion; never decides (shape and no raw IP below)',\n  SignInWithBitcoin: 'React button (browser UI; no decision)', SignInWithToken: 'React button (browser UI; no decision)', SignOutLink: 'React link (browser UI)', loadGate: 'loads gate.js in the browser (no decision)',\n};\n"
+   },
+   {
+    "base_lines": [
+     350,
+     352
+    ],
+    "new": "  assert.deepEqual(findings, [], `${findings.length} finding(s)`);\n});\n\n// 0.6.10: the token-check support exports (no allow/deny answer of their own): their edge cases.\ntest('token-check support exports: units, presets, cache expiry, server hosts, sign-in log events', async () => {\n  const S = SV();\n  // units: exact 8-decimal fixed point, no float drift, round trips to the canonical decimal\n  for (const [i, o] of [['0', '0'], ['1', '1'], ['1.10', '1.1'], ['0.00000001', '0.00000001'], ['123456789.12345678', '123456789.12345678'], ['9'.repeat(30) + '.99999999', '9'.repeat(30) + '.99999999'], ['007', '7']]) {\n    assert.equal(S.unitsToDec(S.toUnits(i)), o, i);\n  }\n  assert.equal(S.toUnits(0.1 + 0.2), 30000000n, 'a float is read to 8 places, not 0.30000000000000004');\n  assert.equal(S.toUnits(1e20), 10n ** 28n);\n  assert.equal(S.toUnits('1'.repeat(31)), null, 'over 30 digits');\n  assert.deepEqual([S.unitsToDec(0n), S.unitsToDec(1n), S.unitsToDec(100000000n), S.unitsToDec(10n ** 38n)], ['0', '0.00000001', '1', '1' + '0'.repeat(30)]);\n  assert.equal(S.rowUnits({ quantity: '150000000', divisible: true }), 150000000n);\n  assert.equal(S.rowUnits({ quantity: 3, divisible: 0 }), 300000000n, 'indivisible');\n  assert.equal(S.rowUnits({ quantity_normalized: '1.5', quantity: '999', divisible: true }), 150000000n, 'quantity_normalized wins');\n  // presets: frozen, https only, each usable by name\n  assert.ok(Object.isFrozen(S.PRESETS));\n  assert.throws(() => { S.PRESETS.evil = { type: 'tokenlock', url: 'https://evil.example' }; }, TypeError);\n  for (const [name, p] of Object.entries(S.PRESETS)) {\n    assert.match(p.url, /^https:\\/\\//, name);\n    assert.deepEqual(S.tokenCheckSettings({ servers: name }).servers.map((x) => [x.name, x.url]), [[name, p.url]]);\n  }\n  assert.deepEqual([S.tokenCheckAsset(' pepecash '), S.tokenCheckAsset('pepe.Gold'), S.tokenCheckAsset('A12345678901234567')], ['PEPECASH', 'PEPE.Gold', 'A12345678901234567']);\n  // errors: a balance failure is a TokenCheckError with its code and which servers failed\n  const e = await S.checkBalances(S.tokenCheckSettings(tcOpts(BAD_BAL['servers down'])), A, [TC_TOKEN]).then(() => null, (x) => x);\n  assert.ok(e instanceof S.TokenCheckError && e instanceof Error);\n  assert.deepEqual([e.code, e.meta.failed, e.meta.servers], ['balance_unavailable', { 'node.example': 'network' }, []]);\n  assert.equal((() => { try { S.tokenCheckSettings({ timeoutMs: 1 }); } catch (x) { return x instanceof S.TokenCheckError && x.code; } })(), 'bad_options');\n  // cache: entries expire after ttl seconds; ttl 0 is never served; the oldest entry goes first when full\n  const realNow = Date.now; let t = realNow();\n  Date.now = () => t;\n  try {\n    const c = S.memoryBalanceCache(2);\n    c.set('a', '1', 60);\n    assert.equal(c.get('a'), '1');\n    t += 59999; assert.equal(c.get('a'), '1');\n    t += 1; assert.equal(c.get('a'), null, 'expired at ttl');\n    c.set('z', '0', 0); assert.equal(c.get('z'), null, 'ttl 0');\n    c.set('b', '2', 60); c.set('c', '3', 60); c.set('d', '4', 60);\n    assert.deepEqual([c.get('b'), c.get('c'), c.get('d')], [null, '3', '4'], 'size cap: oldest out');\n  } finally { Date.now = realNow; }\n  // server hosts for logs: no credentials, path, query or default port\n  assert.equal(S.serverHost('https://user:pw@Node.Example:8443/v2/x?key=secret#f'), 'node.example:8443');\n  assert.equal(S.serverHost('https://node.example:443/x'), 'node.example');\n  assert.equal(S.serverHost('not a url'), 'unknown');\n  // sign-in log events: the same fields, mode key, time in ms; no pass, no IP, the signature only to derive sig_type\n  const ev = { t: iso(NOW), event: 'signin', via: 'self-verify', mode: 'Token only', result: 'pass', code: 'ok', address: A, tokens_required: [TC_TOKEN], tokens_held: [TC_TOKEN], holder_check: 'held',\n    nonce: 'c'.repeat(32), nonce_issued: iso(NOW - 1000), nonce_expires: iso(NOW + 300e3), pass_id: 'a'.repeat(16), pass_expires: iso(NOW + 3600e3), extra: { balance_servers: 'node.example', balance_cached: undefined } };\n  const rec = S.toSigninLogEvent(ev);\n  assert.deepEqual(Object.keys(rec).sort(), ['address', 'code', 'event', 'extra', 'holder_check', 'mode', 'nonce', 'nonce_expires', 'nonce_issued', 'now', 'pass_expires', 'pass_id', 'result', 'signature', 'tokens_held', 'tokens_required', 'via']);\n  assert.deepEqual([rec.mode, rec.now, rec.signature, rec.extra], ['token', NOW, undefined, { balance_servers: 'node.example' }]);\n  assert.equal(S.toSigninLogEvent({ ...ev, mode: 'Approved Wallets + TOKEN' }).mode, 'wallets_token');\n  assert.equal(S.toSigninLogEvent(ev, '').signature, undefined);\n  assert.equal('now' in S.toSigninLogEvent({ ...ev, t: 'not a time' }), false);\n  const SL = await import(new URL('dist/signin-log.js', ROOT));\n  const log = SL.createSigninLog({ sink: SL.kvLog(SL.memoryKvStore()), proxy: 'vercel' });\n  const sig = 'H' + 'x'.repeat(87);\n  await log.record(S.toSigninLogEvent(ev, sig), new Request('https://shop.example/tokenlock/verify', { method: 'POST', headers: { 'x-real-ip': '203.0.113.7' } }));\n  const [row] = (await log.read({})).rows;\n  assert.equal(row.ip, null, 'no raw IP by default');\n  assert.match(row.ip_hash, /^[0-9a-f]{16}$/);\n  const text = JSON.stringify(row);\n  for (const x of ['203.0.113.7', sig, 'tl3.']) assert.ok(!text.includes(x), 'not in the stored row: ' + x.slice(0, 12));\n});\n"
    }
   ],
   "test/lib/r38-undo.mjs": [
@@ -939,10 +1150,10 @@
    },
    {
     "base_lines": [
-     34,
-     39
+     20,
+     42
     ],
-    "new": "  for (const [k, v] of Object.entries(pkg.exports)) if (typeof v === 'object') for (const c of ['import', 'require']) for (const t of ['types', 'default']) assert.ok(existsSync(new URL(v[c][t], ROOT)), `${k} ${c} ${t} built`);\n  assert.deepEqual(Object.keys(pkg.dependencies || {}), [], 'zero runtime dependencies');\n  // h0610 retarget (0.6.10 candidate): an Unreleased 0.6.10 section may come first. Was:\n  //   assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n## 0\\.6\\.9 \\(npm and PHP drop-in\\)/);\n  assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n(## 0\\.6\\.10 \\(2026-12-09, npm and PHP drop-in\\)[^\\n]*\\n[\\s\\S]*?\\n)?## 0\\.6\\.9 \\(npm and PHP drop-in\\)/);\n  assert.ok(read('CHANGELOG.md').includes('npm 0.6.7 and 0.6.8 were\\n  never published to npm'));\n  assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.10**, PHP drop-in **0.6.10**.'));\n"
+    "new": "test('R1 one version: npm 0.6.9 and PHP drop-in 0.6.9; exports include the new entries', () => {\n  const pkg = JSON.parse(read('package.json'));\n  assert.equal(pkg.version, '0.6.10');\n  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.10'); assert.equal(lock.packages[''].version, '0.6.10');\n  assert.equal(core.VERSION, '0.6.10');\n  assert.equal(L.SIGNIN_LOG_VERSION, '0.6.10');\n  assert.match(read('src/core.ts'), /export const VERSION = '0\\.6\\.10';/);\n  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.10';/);\n  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.10'\\);/);\n  assert.match(read('php/tokenlock/signin.js'), /window\\.TokenlockSignIn = \\{ version: '0\\.6\\.10',/);\n  assert.match(read('php/tokenlock/signin-ui.php'), /signin\\.js\\?v=' \\. \\$h\\(rawurlencode\\(TOKENLOCK_PHP\\)\\)/, 'the page loads signin.js?v=<TOKENLOCK_PHP>');\n  for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js', 'token-check.php']) assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\\.6\\.10:/, f);\n  assert.deepEqual(Object.keys(pkg.exports), ['.', './next', './express', './react', './package.json', './self-verify', './signin-log', './signin-log/node', './token-check']);\n  assert.deepEqual(Object.keys(pkg.typesVersions['*']), ['next', 'express', 'react', 'self-verify', 'signin-log', 'signin-log/node', 'token-check']);\n  for (const [k, v] of Object.entries(pkg.exports)) if (typeof v === 'object') for (const c of ['import', 'require']) for (const t of ['types', 'default']) assert.ok(existsSync(new URL(v[c][t], ROOT)), `${k} ${c} ${t} built`);\n  assert.deepEqual(Object.keys(pkg.dependencies || {}), [], 'zero runtime dependencies');\n  // h0610 retarget (0.6.10 candidate): an Unreleased 0.6.10 section may come first. Was:\n  //   assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n## 0\\.6\\.9 \\(npm and PHP drop-in\\)/);\n  assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n(## 0\\.6\\.10 \\(2026-12-09, npm and PHP drop-in\\)[^\\n]*\\n[\\s\\S]*?\\n)?## 0\\.6\\.9 \\(npm and PHP drop-in\\)/);\n  assert.ok(read('CHANGELOG.md').includes('npm 0.6.7 and 0.6.8 were\\n  never published to npm'));\n  assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.10**, PHP drop-in **0.6.10**.'));\n  assert.ok(read('php/README.md').includes('## Upgrading to 0.6.10 (current)') && !/## Upgrading to 0\\.6\\.[0-8] \\(current\\)/.test(read('php/README.md')));\n});\n\n"
    },
    {
     "base_lines": [
@@ -950,27 +1161,6 @@
      56
     ],
     "new": "  }\n  for (const f of R38_NEW_FILES) { assert.ok(existsSync(new URL(f, ROOT)), f); assert.ok(!R38_FILES.includes(f), f); }\n  // h0610 retarget (0.6.10 candidate): r38's own range ends at b9eeafd (test/undo-0610 checks the rest). Was:\n  //   git('diff', '--name-only', '--diff-filter=M' | 'A' | 'DRTC', R38_BASE) against the working tree\n  assert.deepEqual(git('diff', '--name-only', '--diff-filter=M', R38_BASE, H0610_BASE).split('\\n').filter(Boolean).sort(), [...R38_FILES].sort());\n  assert.deepEqual(git('diff', '--name-only', '--diff-filter=A', R38_BASE, H0610_BASE).split('\\n').filter(Boolean).sort(), [...R38_NEW_FILES].sort());\n  assert.deepEqual(git('diff', '--name-only', '--diff-filter=DRTC', R38_BASE, H0610_BASE).split('\\n').filter(Boolean), [], 'nothing deleted or renamed since 39fce9b');\n  for (const f of COPYFIX_FILES) assert.equal(undoCopyfix(f), copyfixBase(f), 'chain to 8664824: ' + f);\n  assert.match(read('test/lib/copyfix-undo.mjs'), /export function undoCopyfix\\(p, text = [^\\n]*\\{\\n {2}text = undoR38\\(p, text\\);/);\n"
-   },
-   {
-    "base_lines": [
-     22,
-     30
-    ],
-    "new": "  assert.equal(pkg.version, '0.6.10');\n  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.10'); assert.equal(lock.packages[''].version, '0.6.10');\n  assert.equal(core.VERSION, '0.6.10');\n  assert.equal(L.SIGNIN_LOG_VERSION, '0.6.10');\n  assert.match(read('src/core.ts'), /export const VERSION = '0\\.6\\.10';/);\n  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.10';/);\n  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.10'\\);/);\n  assert.match(read('php/tokenlock/signin.js'), /window\\.TokenlockSignIn = \\{ version: '0\\.6\\.10',/);\n"
-   },
-   {
-    "base_lines": [
-     31,
-     32
-    ],
-    "new": "  for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js', 'token-check.php']) assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\\.6\\.10:/, f);\n"
-   },
-   {
-    "base_lines": [
-     39,
-     40
-    ],
-    "new": "  assert.ok(read('php/README.md').includes('## Upgrading to 0.6.10 (current)') && !/## Upgrading to 0\\.6\\.[0-8] \\(current\\)/.test(read('php/README.md')));\n"
    }
   ],
   "test/sdk-063-review-fixes.test.mjs": [
@@ -990,6 +1180,13 @@
    },
    {
     "base_lines": [
+     291,
+     299
+    ],
+    "new": "  // r36 retarget (npm 0.6.8). Was: assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.6**, PHP drop-in **0.6.7**.') && read('README.md').includes('\\nRelease: npm `@tokenlock/sdk` **0.6.5**, PHP drop-in **0.6.4**.') && !read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.5**'));\n  // r38 retarget (0.6.9). Was: assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.8**, PHP drop-in **0.6.8**.') && read('README.md').includes('\\nRelease: npm `@tokenlock/sdk` **0.6.5**, PHP drop-in **0.6.4**.') && !read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.5**'));\n  assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.10**, PHP drop-in **0.6.10**.') && read('README.md').includes('\\nRelease: npm `@tokenlock/sdk` **0.6.5**, PHP drop-in **0.6.4**.') && !read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.5**'));\n  // copyfix (0.6.7). Was: ## Upgrading to 0.6.6 (current) and not 0.6.[45] (current)\n  // r38 retarget (0.6.9). Was: assert.ok(read('php/README.md').includes('## Upgrading to 0.6.7 (current)') && read('php/README.md').includes('\\n## Upgrading to 0.6.6\\n') && read('php/README.md').includes('\\n## Upgrading to 0.6.5\\n') && read('php/README.md').includes('\\n## Upgrading to 0.6.4\\n') && !/## Upgrading to 0\\.6\\.[456] \\(current\\)/.test(read('php/README.md')));\n  assert.ok(read('php/README.md').includes('## Upgrading to 0.6.10 (current)') && read('php/README.md').includes('\\n## Upgrading to 0.6.8\\n') && read('php/README.md').includes('\\n## Upgrading to 0.6.7\\n') && read('php/README.md').includes('\\n## Upgrading to 0.6.6\\n') && read('php/README.md').includes('\\n## Upgrading to 0.6.5\\n') && read('php/README.md').includes('\\n## Upgrading to 0.6.4\\n') && !/## Upgrading to 0\\.6\\.[45678] \\(current\\)/.test(read('php/README.md')));\n  assert.ok(read('README.md').includes('## 0.6.3: safer matchers, a literal sign-in page, and no cache without a hint\\n\\nSDK and PHP drop-in 0.6.3.'), 'the 0.6.3 section stays, no longer \"Current release\"');\n  // Was (README): \"Identity answers on token-only sites are cached up to 60 s unless `cache: false`.\"\n"
+   },
+   {
+    "base_lines": [
      321,
      326
     ],
@@ -997,73 +1194,10 @@
    },
    {
     "base_lines": [
-     293,
-     294
+     336,
+     372
     ],
-    "new": "  assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.10**, PHP drop-in **0.6.10**.') && read('README.md').includes('\\nRelease: npm `@tokenlock/sdk` **0.6.5**, PHP drop-in **0.6.4**.') && !read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.5**'));\n"
-   },
-   {
-    "base_lines": [
-     296,
-     297
-    ],
-    "new": "  assert.ok(read('php/README.md').includes('## Upgrading to 0.6.10 (current)') && read('php/README.md').includes('\\n## Upgrading to 0.6.8\\n') && read('php/README.md').includes('\\n## Upgrading to 0.6.7\\n') && read('php/README.md').includes('\\n## Upgrading to 0.6.6\\n') && read('php/README.md').includes('\\n## Upgrading to 0.6.5\\n') && read('php/README.md').includes('\\n## Upgrading to 0.6.4\\n') && !/## Upgrading to 0\\.6\\.[45678] \\(current\\)/.test(read('php/README.md')));\n"
-   },
-   {
-    "base_lines": [
-     338,
-     339
-    ],
-    "new": "  assert.equal(JSON.parse(read('package.json')).version, '0.6.10'); // 0.6.5 retarget. Was: '0.6.4'\n"
-   },
-   {
-    "base_lines": [
-     342,
-     343
-    ],
-    "new": "  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.10'); assert.equal(lock.packages[''].version, '0.6.10'); // 0.6.5 retarget. Was: '0.6.4'\n"
-   },
-   {
-    "base_lines": [
-     346,
-     347
-    ],
-    "new": "  assert.equal(core.VERSION, '0.6.10'); // 0.6.5 retarget. Was: '0.6.4'\n"
-   },
-   {
-    "base_lines": [
-     350,
-     351
-    ],
-    "new": "  assert.match(read('src/core.ts'), /export const VERSION = '0\\.6\\.10';/); // 0.6.5 retarget. Was: '0.6.4'\n"
-   },
-   {
-    "base_lines": [
-     355,
-     356
-    ],
-    "new": "  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.10'\\);/);\n"
-   },
-   {
-    "base_lines": [
-     359,
-     360
-    ],
-    "new": "  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.10';/); // 0.6.5 retarget. Was: '0.6.4'\n"
-   },
-   {
-    "base_lines": [
-     364,
-     365
-    ],
-    "new": "  assert.match(read('php/tokenlock/signin.js'), /TokenlockSignIn = \\{ version: '0\\.6\\.10',/);\n"
-   },
-   {
-    "base_lines": [
-     369,
-     370
-    ],
-    "new": "  for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js']) assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\\.6\\.10:/, f);\n"
+    "new": "  // r36 retarget (npm 0.6.8). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.6'); // 0.6.5 retarget. Was: '0.6.4'\n  // r38 retarget (0.6.9). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.8'); // 0.6.5 retarget. Was: '0.6.4'\n  assert.equal(JSON.parse(read('package.json')).version, '0.6.10'); // 0.6.5 retarget. Was: '0.6.4'\n  // r31i retarget (0.6.6). Was: const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.5'); assert.equal(lock.packages[''].version, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4'\n  // r36 retarget (npm 0.6.8). Was: const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.6'); assert.equal(lock.packages[''].version, '0.6.6'); // 0.6.5 retarget. Was: '0.6.4'\n  // r38 retarget (0.6.9). Was: const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.8'); assert.equal(lock.packages[''].version, '0.6.8'); // 0.6.5 retarget. Was: '0.6.4'\n  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.10'); assert.equal(lock.packages[''].version, '0.6.10'); // 0.6.5 retarget. Was: '0.6.4'\n  // r31i retarget (0.6.6). Was: assert.equal(core.VERSION, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4'\n  // r36 retarget (npm 0.6.8). Was: assert.equal(core.VERSION, '0.6.6'); // 0.6.5 retarget. Was: '0.6.4'\n  // r38 retarget (0.6.9). Was: assert.equal(core.VERSION, '0.6.8'); // 0.6.5 retarget. Was: '0.6.4'\n  assert.equal(core.VERSION, '0.6.10'); // 0.6.5 retarget. Was: '0.6.4'\n  // r31i retarget (0.6.6). Was: assert.match(read('src/core.ts'), /export const VERSION = '0\\.6\\.5';/); // 0.6.5 retarget. Was: '0.6.4'\n  // r36 retarget (npm 0.6.8). Was: assert.match(read('src/core.ts'), /export const VERSION = '0\\.6\\.6';/); // 0.6.5 retarget. Was: '0.6.4'\n  // r38 retarget (0.6.9). Was: assert.match(read('src/core.ts'), /export const VERSION = '0\\.6\\.8';/); // 0.6.5 retarget. Was: '0.6.4'\n  assert.match(read('src/core.ts'), /export const VERSION = '0\\.6\\.10';/); // 0.6.5 retarget. Was: '0.6.4'\n  // r31g retarget (PHP drop-in 0.6.5). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.4'\\);/);\n  // r31i retarget (0.6.6). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.5'\\);/);\n  // copyfix (0.6.7). Was: TOKENLOCK_PHP 0.6.6\n  // r38 retarget (0.6.9). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.7'\\);/);\n  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.10'\\);/);\n  // r31i retarget (0.6.6). Was: assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.5';/); // 0.6.5 retarget. Was: '0.6.4'\n  // r36 retarget (npm 0.6.8). Was: assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.6';/); // 0.6.5 retarget. Was: '0.6.4'\n  // r38 retarget (0.6.9). Was: assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.8';/); // 0.6.5 retarget. Was: '0.6.4'\n  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.10';/); // 0.6.5 retarget. Was: '0.6.4'\n  // r31g retarget. Was: assert.match(read('php/tokenlock/signin.js'), /TokenlockSignIn = \\{ version: '0\\.6\\.4',/);\n  // r31i retarget (0.6.6). Was: assert.match(read('php/tokenlock/signin.js'), /TokenlockSignIn = \\{ version: '0\\.6\\.5',/);\n  // copyfix (0.6.7). Was: version: '0.6.6'\n  // r38 retarget (0.6.9). Was: assert.match(read('php/tokenlock/signin.js'), /TokenlockSignIn = \\{ version: '0\\.6\\.7',/);\n  assert.match(read('php/tokenlock/signin.js'), /TokenlockSignIn = \\{ version: '0\\.6\\.10',/);\n  // r31g retarget. Was: … assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\\.6\\.4:/, f);\n  // r31i retarget (0.6.6). Was: for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js']) assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\\.6\\.5:/, f);\n  // copyfix (0.6.7). Was: TOKENLOCK PHP drop-in 0.6.6:\n  // r38 retarget (0.6.9). Was: for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js']) assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\\.6\\.7:/, f);\n  for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js']) assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\\.6\\.10:/, f);\n  const files = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' }).split('\\n');\n  assert.ok(!files.some((f) => /(^|\\/)gate\\.js$/.test(f)), 'no gate.js in this repo');\n"
    }
   ],
   "test/sdk-064-copy.test.mjs": [
@@ -1076,103 +1210,42 @@
    },
    {
     "base_lines": [
+     54,
+     68
+    ],
+    "new": "  // copyfix (0.6.7). Was: assert.match(js, /TokenlockSignIn = \\{ version: '0\\\\.6\\\\.6',/);\n  // r38 retarget (0.6.9). Was: assert.match(js, /TokenlockSignIn = \\{ version: '0\\.6\\.7',/);\n  assert.match(js, /TokenlockSignIn = \\{ version: '0\\.6\\.10',/);\n  // r31g retarget. Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.4'\\);/);\n  // r31i retarget (0.6.6). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.5'\\);/);\n  // copyfix (0.6.7). Was: TOKENLOCK_PHP 0.6.6\n  // r38 retarget (0.6.9). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.7'\\);/);\n  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.10'\\);/);\n  // r31i retarget (npm 0.6.6). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.5'); // 0.6.5 retarget (npm). Was: '0.6.4'\n  // r36 retarget (npm 0.6.8). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.6');\n  // r38 retarget (0.6.9). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.8');\n  assert.equal(JSON.parse(read('package.json')).version, '0.6.10');\n});\n\n"
+   },
+   {
+    "base_lines": [
      80,
      85
     ],
     "new": "  // r31i retarget: r31i's pack joins the later packs. Was: const later = [...new Set([...R31G_FILES, ...R31H_FILES])].filter(…).sort();\n  // r38 retarget (0.6.9). Was: const later = [...new Set([...R31G_FILES, ...R31H_FILES, ...R31I_FILES])].filter((f) => !SDK064_FILES.includes(f) && atBase(f)).sort();\n  // h0610 retarget (0.6.10 candidate). Was: const later = [...new Set([...R31G_FILES, ...R31H_FILES, ...R31I_FILES, ...R38_FILES])].filter((f) => !SDK064_FILES.includes(f) && atBase(f)).sort();\n  const later = [...new Set([...R31G_FILES, ...R31H_FILES, ...R31I_FILES, ...R38_FILES, ...H0610_FILES])].filter((f) => !SDK064_FILES.includes(f) && atBase(f)).sort();\n  assert.deepEqual(changed.filter((f) => !SDK064_FILES.includes(f)), later, 'every other modified file is exactly an r31g / r31h hunk file');\n});\n"
-   },
+   }
+  ],
+  "test/sdk-copyfix-067.test.mjs": [
    {
     "base_lines": [
-     56,
-     57
+     24,
+     51
     ],
-    "new": "  assert.match(js, /TokenlockSignIn = \\{ version: '0\\.6\\.10',/);\n"
-   },
-   {
-    "base_lines": [
-     61,
-     62
-    ],
-    "new": "  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.10'\\);/);\n"
-   },
-   {
-    "base_lines": [
-     65,
-     66
-    ],
-    "new": "  assert.equal(JSON.parse(read('package.json')).version, '0.6.10');\n"
+    "new": "  // r36 retarget (npm 0.6.8). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.6');\n  // r38 retarget (0.6.9). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.8');\n  assert.equal(JSON.parse(read('package.json')).version, '0.6.10');\n  // r36 retarget (npm 0.6.8). Was: const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.6'); assert.equal(lock.packages[''].version, '0.6.6');\n  // r38 retarget (0.6.9). Was: const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.8'); assert.equal(lock.packages[''].version, '0.6.8');\n  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.10'); assert.equal(lock.packages[''].version, '0.6.10');\n  // r36 retarget (npm 0.6.8). Was: assert.match(read('src/core.ts'), /export const VERSION = '0\\.6\\.6';/);\n  // r38 retarget (0.6.9). Was: assert.match(read('src/core.ts'), /export const VERSION = '0\\.6\\.8';/);\n  assert.match(read('src/core.ts'), /export const VERSION = '0\\.6\\.10';/);\n  // r36 retarget (npm 0.6.8). Was: assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.6';/);\n  // r38 retarget (0.6.9). Was: assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.8';/);\n  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.10';/);\n  // r38 retarget (0.6.9). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.7'\\);/);\n  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.10'\\);/);\n  // r38 retarget (0.6.9). Was: assert.match(read('php/tokenlock/signin.js'), /window\\.TokenlockSignIn = \\{ version: '0\\.6\\.7',/);\n  assert.match(read('php/tokenlock/signin.js'), /window\\.TokenlockSignIn = \\{ version: '0\\.6\\.10',/);\n  for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js']) {\n    // r38 retarget (0.6.9). Was: assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\\.6\\.7:/, f);\n    assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\\.6\\.10:/, f);\n  }\n  // r36 retarget (npm 0.6.8). Was: assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.6**, PHP drop-in **0.6.7**.'));\n  // r38 retarget (0.6.9). Was: assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.8**, PHP drop-in **0.6.8**.'));\n  assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.10**, PHP drop-in **0.6.10**.'));\n  // r38 retarget (0.6.9). Was: assert.ok(read('php/README.md').includes('## Upgrading to 0.6.7 (current)'));\n  assert.ok(read('php/README.md').includes('## Upgrading to 0.6.10 (current)'));\n});\n\n"
    }
   ],
   "test/sdk-r31i.test.mjs": [
    {
     "base_lines": [
-     101,
+     35,
+     63
+    ],
+    "new": "  // r36 retarget (npm 0.6.8). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.6');\n  // r38 retarget (0.6.9). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.8');\n  assert.equal(JSON.parse(read('package.json')).version, '0.6.10');\n  // r36 retarget (npm 0.6.8). Was: const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.6'); assert.equal(lock.packages[''].version, '0.6.6');\n  // r38 retarget (0.6.9). Was: const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.8'); assert.equal(lock.packages[''].version, '0.6.8');\n  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.10'); assert.equal(lock.packages[''].version, '0.6.10');\n  // r36 retarget (npm 0.6.8). Was: assert.match(read('src/core.ts'), /export const VERSION = '0\\.6\\.6';/);\n  // r38 retarget (0.6.9). Was: assert.match(read('src/core.ts'), /export const VERSION = '0\\.6\\.8';/);\n  assert.match(read('src/core.ts'), /export const VERSION = '0\\.6\\.10';/);\n  // r36 retarget (npm 0.6.8). Was: assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.6';/);\n  // r38 retarget (0.6.9). Was: assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.8';/);\n  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.10';/);\n  // copyfix (0.6.7). Was: define TOKENLOCK_PHP 0.6.6\n  // r38 retarget (0.6.9). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.7'\\);/);\n  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.10'\\);/);\n  // copyfix (0.6.7). Was: version: '0.6.6'\n  // r38 retarget (0.6.9). Was: assert.match(read('php/tokenlock/signin.js'), /window\\.TokenlockSignIn = \\{ version: '0\\.6\\.7',/);\n  assert.match(read('php/tokenlock/signin.js'), /window\\.TokenlockSignIn = \\{ version: '0\\.6\\.10',/);\n  // copyfix (0.6.7). Was: TOKENLOCK PHP drop-in 0.6.6:\n  // r38 retarget (0.6.9). Was: for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js']) assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\\.6\\.7:/, f);\n  for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js']) assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\\.6\\.10:/, f);\n  // only the lock's own two version fields moved\n  const d = git('diff', '-U0', R31I_BASE, '--', 'package-lock.json').split('\\n').filter((l) => /^[+-] /.test(l));\n  // r36 retarget (npm 0.6.8). Was: assert.deepEqual([...d].sort(), ['-  \"version\": \"0.6.5\",', '-      \"version\": \"0.6.5\",', '+  \"version\": \"0.6.6\",', '+      \"version\": \"0.6.6\",'].sort());\n  // r38 retarget (0.6.9). Was: assert.deepEqual([...d].sort(), ['-  \"version\": \"0.6.5\",', '-      \"version\": \"0.6.5\",', '+  \"version\": \"0.6.8\",', '+      \"version\": \"0.6.8\",'].sort());\n  assert.deepEqual([...d].sort(), ['-  \"version\": \"0.6.5\",', '-      \"version\": \"0.6.5\",', '+  \"version\": \"0.6.10\",', '+      \"version\": \"0.6.10\",'].sort());\n});\n\n"
+   },
+   {
+    "base_lines": [
+     97,
      106
     ],
-    "new": "  // copyfix (0.6.7). Was: /^# Changelog\\n\\n## 0.6.6 (npm: …)\\n[\\s\\S]*?\\n## PHP drop-in 0.6.6 (…)/\n  // r38 retarget (0.6.9). Was: assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n## PHP drop-in 0\\.6\\.7 \\(copy: Approved Wallets \\+ TOKEN heading; Token only footnote\\)\\n[\\s\\S]*?\\n## 0\\.6\\.6 \\(npm: self-verify reasons in Approved Wallets wording; docs recased\\)\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.6 \\(sign-in errors that name the cause\\)\\n/);\n  // h0610 retarget (0.6.10 candidate): an Unreleased 0.6.10 section may come first. Was:\n  //   assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n## 0\\.6\\.9 \\(npm and PHP drop-in\\)[^\\n]*\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.8 \\(local sign-in log[^\\n]*\\)\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.7 \\(copy: Approved Wallets \\+ TOKEN heading; Token only footnote\\)\\n[\\s\\S]*?\\n## 0\\.6\\.6 \\(npm: self-verify reasons in Approved Wallets wording; docs recased\\)\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.6 \\(sign-in errors that name the cause\\)\\n/);\n  assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n(## 0\\.6\\.10 \\(2026-12-09, npm and PHP drop-in\\)[^\\n]*\\n[\\s\\S]*?\\n)?## 0\\.6\\.9 \\(npm and PHP drop-in\\)[^\\n]*\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.8 \\(local sign-in log[^\\n]*\\)\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.7 \\(copy: Approved Wallets \\+ TOKEN heading; Token only footnote\\)\\n[\\s\\S]*?\\n## 0\\.6\\.6 \\(npm: self-verify reasons in Approved Wallets wording; docs recased\\)\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.6 \\(sign-in errors that name the cause\\)\\n/);\n  // r38 retarget (0.6.9). Was: const added = git('diff', '-U0', R31I_BASE, '--', 'README.md', 'docs', 'CHANGELOG.md', 'php/README.md', 'php/tokenlock', 'src').split('\\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).join('\\n');\n  const added = git('diff', '-U0', R31I_BASE, R38_BASE, '--', 'README.md', 'docs', 'CHANGELOG.md', 'php/README.md', 'php/tokenlock', 'src').split('\\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).join('\\n');\n"
-   },
-   {
-    "base_lines": [
-     37,
-     38
-    ],
-    "new": "  assert.equal(JSON.parse(read('package.json')).version, '0.6.10');\n"
-   },
-   {
-    "base_lines": [
-     40,
-     41
-    ],
-    "new": "  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.10'); assert.equal(lock.packages[''].version, '0.6.10');\n"
-   },
-   {
-    "base_lines": [
-     43,
-     44
-    ],
-    "new": "  assert.match(read('src/core.ts'), /export const VERSION = '0\\.6\\.10';/);\n"
-   },
-   {
-    "base_lines": [
-     46,
-     47
-    ],
-    "new": "  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.10';/);\n"
-   },
-   {
-    "base_lines": [
-     49,
-     50
-    ],
-    "new": "  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.10'\\);/);\n"
-   },
-   {
-    "base_lines": [
-     52,
-     53
-    ],
-    "new": "  assert.match(read('php/tokenlock/signin.js'), /window\\.TokenlockSignIn = \\{ version: '0\\.6\\.10',/);\n"
-   },
-   {
-    "base_lines": [
-     55,
-     56
-    ],
-    "new": "  for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js']) assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\\.6\\.10:/, f);\n"
-   },
-   {
-    "base_lines": [
-     60,
-     61
-    ],
-    "new": "  assert.deepEqual([...d].sort(), ['-  \"version\": \"0.6.5\",', '-      \"version\": \"0.6.5\",', '+  \"version\": \"0.6.10\",', '+      \"version\": \"0.6.10\",'].sort());\n"
-   },
-   {
-    "base_lines": [
-     99,
-     100
-    ],
-    "new": "  assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.10**, PHP drop-in **0.6.10**.'));\n"
+    "new": "  // r36 retarget (npm 0.6.8). Was: assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.6**, PHP drop-in **0.6.7**.'));\n  // r38 retarget (0.6.9). Was: assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.8**, PHP drop-in **0.6.8**.'));\n  assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.10**, PHP drop-in **0.6.10**.'));\n  assert.ok(!read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.5**, PHP drop-in **0.6.4**.'), 'the stale current-release line is gone');\n  // copyfix (0.6.7). Was: /^# Changelog\\n\\n## 0.6.6 (npm: …)\\n[\\s\\S]*?\\n## PHP drop-in 0.6.6 (…)/\n  // r38 retarget (0.6.9). Was: assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n## PHP drop-in 0\\.6\\.7 \\(copy: Approved Wallets \\+ TOKEN heading; Token only footnote\\)\\n[\\s\\S]*?\\n## 0\\.6\\.6 \\(npm: self-verify reasons in Approved Wallets wording; docs recased\\)\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.6 \\(sign-in errors that name the cause\\)\\n/);\n  // h0610 retarget (0.6.10 candidate): an Unreleased 0.6.10 section may come first. Was:\n  //   assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n## 0\\.6\\.9 \\(npm and PHP drop-in\\)[^\\n]*\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.8 \\(local sign-in log[^\\n]*\\)\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.7 \\(copy: Approved Wallets \\+ TOKEN heading; Token only footnote\\)\\n[\\s\\S]*?\\n## 0\\.6\\.6 \\(npm: self-verify reasons in Approved Wallets wording; docs recased\\)\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.6 \\(sign-in errors that name the cause\\)\\n/);\n  assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n(## 0\\.6\\.10 \\(2026-12-09, npm and PHP drop-in\\)[^\\n]*\\n[\\s\\S]*?\\n)?## 0\\.6\\.9 \\(npm and PHP drop-in\\)[^\\n]*\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.8 \\(local sign-in log[^\\n]*\\)\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.7 \\(copy: Approved Wallets \\+ TOKEN heading; Token only footnote\\)\\n[\\s\\S]*?\\n## 0\\.6\\.6 \\(npm: self-verify reasons in Approved Wallets wording; docs recased\\)\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.6 \\(sign-in errors that name the cause\\)\\n/);\n  // r38 retarget (0.6.9). Was: const added = git('diff', '-U0', R31I_BASE, '--', 'README.md', 'docs', 'CHANGELOG.md', 'php/README.md', 'php/tokenlock', 'src').split('\\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).join('\\n');\n  const added = git('diff', '-U0', R31I_BASE, R38_BASE, '--', 'README.md', 'docs', 'CHANGELOG.md', 'php/README.md', 'php/tokenlock', 'src').split('\\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).join('\\n');\n"
    }
   ],
   "test/signin-log-068.test.mjs": [
@@ -1192,45 +1265,10 @@
    },
    {
     "base_lines": [
-     370,
-     371
+     368,
+     383
     ],
-    "new": "  assert.equal(JSON.parse(read('package.json')).version, '0.6.10');\n"
-   },
-   {
-    "base_lines": [
-     372,
-     373
-    ],
-    "new": "  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.10'); assert.equal(lock.packages[''].version, '0.6.10');\n"
-   },
-   {
-    "base_lines": [
-     374,
-     375
-    ],
-    "new": "  assert.match(read('src/core.ts'), /export const VERSION = '0\\.6\\.10';/);\n"
-   },
-   {
-    "base_lines": [
-     376,
-     377
-    ],
-    "new": "  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.10';/);\n"
-   },
-   {
-    "base_lines": [
-     378,
-     379
-    ],
-    "new": "  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.10'\\);/);\n"
-   },
-   {
-    "base_lines": [
-     380,
-     381
-    ],
-    "new": "  assert.equal(L.SIGNIN_LOG_VERSION, '0.6.10');\n"
+    "new": "test('S11 pins: 0.6.9 everywhere, edge entry has no node: import, CSV columns equal PHP, docs copy rules', () => {\n  // r38 retarget (0.6.9). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.8');\n  assert.equal(JSON.parse(read('package.json')).version, '0.6.10');\n  // r38 retarget (0.6.9). Was: const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.8'); assert.equal(lock.packages[''].version, '0.6.8');\n  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.10'); assert.equal(lock.packages[''].version, '0.6.10');\n  // r38 retarget (0.6.9). Was: assert.match(read('src/core.ts'), /export const VERSION = '0\\.6\\.8';/);\n  assert.match(read('src/core.ts'), /export const VERSION = '0\\.6\\.10';/);\n  // r38 retarget (0.6.9). Was: assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.8';/);\n  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.10';/);\n  // r38 retarget (0.6.9). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.8'\\);/);\n  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.10'\\);/);\n  // r38 retarget (0.6.9). Was: assert.equal(L.SIGNIN_LOG_VERSION, '0.6.8');\n  assert.equal(L.SIGNIN_LOG_VERSION, '0.6.10');\n  const pkg = JSON.parse(read('package.json'));\n  assert.ok(pkg.exports['./signin-log'] && pkg.exports['./signin-log/node']);\n"
    }
   ],
   "test/token-signin-log-r38.test.mjs": [
@@ -1241,317 +1279,6 @@
     ],
     "new": "  const H = wallet(), X = wallet();\n  const store = L.memoryKvStore();\n  const log = L.createSigninLog({ sink: L.kvLog(store), proxy: 'vercel', site: 'https://pepe.example', ip: 'raw' }); // 0.6.10: raw is opt-in\n  const hook = [];\n  const fetch = mockFetch({ [XCP + H.address]: v2([{ asset: 'TOKENLOCK', quantity_normalized: '1' }]), [XCP + X.address]: v2([]) });\n"
    }
-  ],
-  "examples/cloudflare-worker/worker.js": [
-   {
-    "base_lines": [
-     40,
-     41
-    ],
-    "new": "const VERSION = '0.6.10';\n"
-   }
-  ],
-  "package-lock.json": [
-   {
-    "base_lines": [
-     1,
-     9
-    ],
-    "new": "  \"name\": \"@tokenlock/sdk\",\n  \"version\": \"0.6.10\",\n  \"lockfileVersion\": 3,\n  \"requires\": true,\n  \"packages\": {\n    \"\": {\n      \"name\": \"@tokenlock/sdk\",\n      \"version\": \"0.6.10\",\n"
-   }
-  ],
-  "package.json": [
-   {
-    "base_lines": [
-     2,
-     3
-    ],
-    "new": "  \"version\": \"0.6.10\",\n"
-   }
-  ],
-  "php/test/dropin-ui-061.php": [
-   {
-    "base_lines": [
-     79,
-     80
-    ],
-    "new": "    ok(preg_match('#<script src=\"/tokenlock/signin\\.js\\?v=0\\.6\\.10\" data-tokenlock-signin data-mode=\"' . $mode . '\" data-fallback=\"/holders/\"#', $html) === 1, \"$mode: includes the local signin.js with the server's mode\");\n"
-   }
-  ],
-  "php/test/sdk-063-review-fixes.php": [
-   {
-    "base_lines": [
-     252,
-     253
-    ],
-    "new": "ok(TOKENLOCK_PHP === '0.6.10', 'TOKENLOCK_PHP is 0.6.10');\n"
-   }
-  ],
-  "php/test/sdk-064-copy.php": [
-   {
-    "base_lines": [
-     47,
-     48
-    ],
-    "new": "ok(TOKENLOCK_PHP === '0.6.10', 'TOKENLOCK_PHP is 0.6.10');\n"
-   }
-  ],
-  "php/test/sdk-copyfix-067.php": [
-   {
-    "base_lines": [
-     54,
-     55
-    ],
-    "new": "same(TOKENLOCK_PHP, '0.6.10', 'C3 TOKENLOCK_PHP is 0.6.10');\n"
-   },
-   {
-    "base_lines": [
-     57,
-     58
-    ],
-    "new": "ok(strpos($js, \"window.TokenlockSignIn = { version: '0.6.10'\") !== false, 'C3 signin.js version 0.6.10');\n"
-   }
-  ],
-  "php/test/sdk-r31g-php065.php": [
-   {
-    "base_lines": [
-     61,
-     62
-    ],
-    "new": "ok(TOKENLOCK_PHP === '0.6.10', 'TOKENLOCK_PHP is 0.6.10');\n"
-   },
-   {
-    "base_lines": [
-     66,
-     67
-    ],
-    "new": "ok(strpos($js, \"window.TokenlockSignIn = { version: '0.6.10'\") !== false, 'signin.js TokenlockSignIn.version is 0.6.10');\n"
-   },
-   {
-    "base_lines": [
-     70,
-     71
-    ],
-    "new": "ok(strpos(tokenlock_ui_render_signin(array_merge($base, array('mode' => 'token'))), '<script src=\"/tokenlock/signin.js?v=0.6.10\"') !== false, 'the page loads signin.js?v=0.6.10');\n"
-   }
-  ],
-  "php/test/sdk-r31h-recase.php": [
-   {
-    "base_lines": [
-     100,
-     101
-    ],
-    "new": "ok(TOKENLOCK_PHP === '0.6.10', 'TOKENLOCK_PHP is 0.6.10');\n"
-   },
-   {
-    "base_lines": [
-     104,
-     105
-    ],
-    "new": "ok(strpos($js, \"window.TokenlockSignIn = { version: '0.6.10'\") !== false, 'signin.js version 0.6.10');\n"
-   }
-  ],
-  "php/test/sdk-r31i-signin-errors.php": [
-   {
-    "base_lines": [
-     136,
-     137
-    ],
-    "new": "ok(TOKENLOCK_PHP === '0.6.10', 'TOKENLOCK_PHP is 0.6.10');\n"
-   },
-   {
-    "base_lines": [
-     139,
-     140
-    ],
-    "new": "ok(strpos($js, \"window.TokenlockSignIn = { version: '0.6.10'\") !== false, 'signin.js version 0.6.10');\n"
-   },
-   {
-    "base_lines": [
-     142,
-     143
-    ],
-    "new": "ok(strpos($ok, '<script src=\"/tokenlock/signin.js?v=0.6.10\"') !== false, 'the page loads signin.js?v=0.6.10');\n"
-   }
-  ],
-  "php/test/signin-js-dom-062.mjs": [
-   {
-    "base_lines": [
-     28,
-     29
-    ],
-    "new": "    '<script src=\"/tokenlock/signin.js?v=0.6.10\" data-tokenlock-signin data-mode=\"' + mode + '\" data-fallback=\"/holders/\"' + extra + '></script></body></html>';\n"
-   },
-   {
-    "base_lines": [
-     48,
-     49
-    ],
-    "new": "  ok(typeof p.w.TokenlockSignIn === 'object' && p.w.TokenlockSignIn.version === '0.6.10' /* r31g retarget. Was: === '0.6.4' */ && p.w.TokenlockSignIn.mode === mode, `${mode}: the script ran (TokenlockSignIn ${p.w.TokenlockSignIn && p.w.TokenlockSignIn.version})`);\n"
-   }
-  ],
-  "php/test/unit.php": [
-   {
-    "base_lines": [
-     259,
-     260
-    ],
-    "new": "eq(TOKENLOCK_PHP, '0.6.10', 'version 0.6.10');\n"
-   }
-  ],
-  "php/tokenlock/challenge.php": [
-   {
-    "base_lines": [
-     2,
-     3
-    ],
-    "new": " * TOKENLOCK PHP drop-in 0.6.10: a one-time challenge for the local sign-in (Approved Wallets, Approved Wallets + TOKEN, and\n"
-   }
-  ],
-  "php/tokenlock/signin.js": [
-   {
-    "base_lines": [
-     0,
-     1
-    ],
-    "new": "/*! TOKENLOCK PHP drop-in 0.6.10: sign-in UI (card button, wallet modal, one-click sign, auto-submit, paste fallback).\n"
-   },
-   {
-    "base_lines": [
-     340,
-     341
-    ],
-    "new": "  window.TokenlockSignIn = { version: '0.6.10', mode: MODE, sign: sign, wallets: wallets, renderSigner: renderSigner, signIn: signIn };\n"
-   }
-  ],
-  "php/tokenlock/signin.php": [
-   {
-    "base_lines": [
-     2,
-     3
-    ],
-    "new": " * TOKENLOCK PHP drop-in 0.6.10: the sign-in page for every access mode. The mode is decided on the server\n"
-   }
-  ],
-  "php/tokenlock/verify.php": [
-   {
-    "base_lines": [
-     2,
-     3
-    ],
-    "new": " * TOKENLOCK PHP drop-in 0.6.10: check a signed challenge (Approved Wallets, Approved Wallets + TOKEN, Token only with\n"
-   }
-  ],
-  "src/core.ts": [
-   {
-    "base_lines": [
-     7,
-     8
-    ],
-    "new": "export const VERSION = '0.6.10';\n"
-   }
-  ],
-  "test/default-origin-051.test.mjs": [
-   {
-    "base_lines": [
-     25,
-     26
-    ],
-    "new": "  assert.equal(JSON.parse(read('package.json')).version, '0.6.10'); // 0.6.5 retarget. Was: '0.6.4'\n"
-   },
-   {
-    "base_lines": [
-     30,
-     31
-    ],
-    "new": "  assert.equal(lock.version, '0.6.10'); assert.equal(lock.packages[''].version, '0.6.10'); // 0.6.5 retarget. Was: '0.6.4'\n"
-   },
-   {
-    "base_lines": [
-     37,
-     38
-    ],
-    "new": "  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.10'\\);/);\n"
-   },
-   {
-    "base_lines": [
-     41,
-     42
-    ],
-    "new": "  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.10';/); // 0.6.5 retarget. Was: '0.6.4'\n"
-   },
-   {
-    "base_lines": [
-     143,
-     144
-    ],
-    "new": "  assert.equal(core.VERSION, '0.6.10'); // 0.6.6 retarget. Was: '0.6.4' (0.6.4 docs-only retarget. Was: '0.6.3')\n"
-   }
-  ],
-  "test/sdk-copyfix-067.test.mjs": [
-   {
-    "base_lines": [
-     26,
-     27
-    ],
-    "new": "  assert.equal(JSON.parse(read('package.json')).version, '0.6.10');\n"
-   },
-   {
-    "base_lines": [
-     29,
-     30
-    ],
-    "new": "  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.10'); assert.equal(lock.packages[''].version, '0.6.10');\n"
-   },
-   {
-    "base_lines": [
-     32,
-     33
-    ],
-    "new": "  assert.match(read('src/core.ts'), /export const VERSION = '0\\.6\\.10';/);\n"
-   },
-   {
-    "base_lines": [
-     35,
-     36
-    ],
-    "new": "  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\\.6\\.10';/);\n"
-   },
-   {
-    "base_lines": [
-     37,
-     38
-    ],
-    "new": "  assert.match(read('php/tokenlock/tokenlock.php'), /define\\('TOKENLOCK_PHP', '0\\.6\\.10'\\);/);\n"
-   },
-   {
-    "base_lines": [
-     39,
-     40
-    ],
-    "new": "  assert.match(read('php/tokenlock/signin.js'), /window\\.TokenlockSignIn = \\{ version: '0\\.6\\.10',/);\n"
-   },
-   {
-    "base_lines": [
-     42,
-     43
-    ],
-    "new": "    assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\\.6\\.10:/, f);\n"
-   },
-   {
-    "base_lines": [
-     46,
-     47
-    ],
-    "new": "  assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.10**, PHP drop-in **0.6.10**.'));\n"
-   },
-   {
-    "base_lines": [
-     48,
-     49
-    ],
-    "new": "  assert.ok(read('php/README.md').includes('## Upgrading to 0.6.10 (current)'));\n"
-   }
   ]
  },
  "base_sha256": {
@@ -1560,33 +1287,14 @@
   "docs/self-verify-spec.md": "0770344218f038167f7ddd0dd0ef973303627631dbc3e1b04ca58864f64d6ed5",
   "docs/signin-log-setup.md": "62bd5ab2692c63def98c34e4c41d7013ecf61878b85caef4b3b1f08acd0855c5",
   "docs/token-check-setup.md": "b2df3289604679312b02833383beae3c8c20374bc0fd5fe394b973c371a2f557",
-  "php/README.md": "e6e4b5d6e9f5e5e9e3932f7f69441bb657aa7dc8a746d2f84755ab1485ac4653",
-  "php/test/dropin-ui-061.mjs": "118e3d23acf414cbc8e41431f80e165116c8ff05274ba795ec076d56b923b7ef",
-  "php/test/http.mjs": "bc63667e4c1f4e9b541abc8b5795a45c91c6157d831a8a30a1dc9587876ab418",
-  "php/test/next.mjs": "37287107a571d127402d14e678c1cd0753f0789f9905ac17368bc146bd838ca8",
-  "php/test/signin-log-068.php": "a0cabafec1278ac366ff3a94916fb6f2d063dd265e943f572d67b6382c43c111",
-  "php/test/token-check-069.php": "e5fb85e0bbdb443a41ab1f299b410d4210e2abee7048d9cc4bba968f3646bda5",
-  "php/tokenlock/config.sample.php": "ca6d0b7287d739a65c8c25cc9bc039d83d3417baef2ee3e047b0a223fb50e34c",
-  "php/tokenlock/self-verify.php": "9caf5ac7fb8469b7c46aa946bd0b182b06ef007e84a069996a1a9d03c3197642",
-  "php/tokenlock/signin-log.php": "d9a4cec12391bb9613fc2894b040d43b987ff279e3eb2f06f57eb7058f81d92d",
-  "php/tokenlock/signin-ui.php": "fe8b40dce6c1af323fe6c90cbe7c785a9c37dd80fc77cd6f3bc65504b4edbe46",
-  "php/tokenlock/token-check.php": "fca0caacc1389f7b0203d85a5a68519aba3c37a5fab50b9c90e1e80703f2830f",
-  "php/tokenlock/tokenlock.php": "730ded7ec336bcaf2289d6fb86eddb84098b6d9b9f23d42ce72dec279113240b",
-  "src/self-verify/index.ts": "237579b042c7efdabdbb2259c82d791e52ff3fbed9d647dd4f6665c814ba6ad0",
-  "src/self-verify/token-signin.ts": "947c868f5c3e0677720091c2498c96ff3e639a0c6046cd77790782e9219ee879",
-  "src/signin-log/index.ts": "df1326440d199db6251e01c0ade0477656d5ed81f0b9a541f99ea60410ee9dee",
-  "test/fuzz-exports.test.mjs": "5c01ca7171a1d9ccbe24fbce503342487f3c80b161fb070d4b85c91557f47abb",
-  "test/lib/r38-undo.mjs": "23b1d52d04b4662062a041d181f5e76f74cd0307d37ec95405569aeb4c26c8f0",
-  "test/release-069-r38.test.mjs": "36f7422e412cd2b0ee014da3bf90d51966fe49af9b225016ab8d10e2ae20beb7",
-  "test/sdk-063-review-fixes.test.mjs": "57dcb32d730d0249287788d02bdd7c21cd80b730cb4400d8c08bf83cce59fcad",
-  "test/sdk-064-copy.test.mjs": "d5db5d0d7047b62312678a0ab067bcab609ec1b5453a72d41f33a92614d9d82d",
-  "test/sdk-r31i.test.mjs": "fdeeeec6a3f2d12196e6697032119e7d5d736dd81cddd3ef4dec08fcca491089",
-  "test/signin-log-068.test.mjs": "0c97c546a8af5f3e1716489211873af804a000f3980128a17a3e414d28487fc3",
-  "test/token-signin-log-r38.test.mjs": "6d50fff92c67b511ae6a6ef2a59dce1b84b8bec0755b8379af19e4fc3e4d40bd",
   "examples/cloudflare-worker/worker.js": "d3b14c4500c5d6b67ebb6adc03257cd52a9807f5301cd1a2867e3138d7e2ae22",
   "package-lock.json": "368e10d83a94022ca2e4c14dd59aa173e60a8a395d99261c0e08cf116c53eeaa",
   "package.json": "e0721bb516caa7c114c390b47fa9ad35065c6cf746b540bb017f37ec7580d2ed",
+  "php/README.md": "e6e4b5d6e9f5e5e9e3932f7f69441bb657aa7dc8a746d2f84755ab1485ac4653",
+  "php/test/dropin-ui-061.mjs": "118e3d23acf414cbc8e41431f80e165116c8ff05274ba795ec076d56b923b7ef",
   "php/test/dropin-ui-061.php": "28d6a2d08b9fb93156285ec233386c1f46a31e15c6ce603201a878521ed05b84",
+  "php/test/http.mjs": "bc63667e4c1f4e9b541abc8b5795a45c91c6157d831a8a30a1dc9587876ab418",
+  "php/test/next.mjs": "37287107a571d127402d14e678c1cd0753f0789f9905ac17368bc146bd838ca8",
   "php/test/sdk-063-review-fixes.php": "cf65dce65777dd8a849baf0fed1329fdddd772fcff72c4e5b5bbcb8756c7181f",
   "php/test/sdk-064-copy.php": "d3085c4e7d18f93f239d60b17eed19041ff5b441b29abbd5f2d75d11935fe849",
   "php/test/sdk-copyfix-067.php": "b7d7941dfcf354ad2a4022e30af1ec99340e4ba3012b719b99dbb5a132a89d02",
@@ -1594,14 +1302,33 @@
   "php/test/sdk-r31h-recase.php": "3bb39c5a54e72a0cc64abec1fed04a0e222a72a42adb6de88abfd2f3c6adc350",
   "php/test/sdk-r31i-signin-errors.php": "5ef4d72367965d622aa2f1190285c693d39a8466bbc23e08eef11ef671036cb5",
   "php/test/signin-js-dom-062.mjs": "48864a42b5e7c19eb2f6609784ff973f2ea2599b7e72ac4ec607f2a592fb0ac2",
+  "php/test/signin-log-068.php": "a0cabafec1278ac366ff3a94916fb6f2d063dd265e943f572d67b6382c43c111",
+  "php/test/token-check-069.php": "e5fb85e0bbdb443a41ab1f299b410d4210e2abee7048d9cc4bba968f3646bda5",
   "php/test/unit.php": "9d19116cfbf7c47b65e6d94c65f2318c7928f3404102526171d1edeeb062938e",
   "php/tokenlock/challenge.php": "665584dd6ab29e539be6e8740446eb5b68e09b0997787e0230bdfa34d963c0c8",
+  "php/tokenlock/config.sample.php": "ca6d0b7287d739a65c8c25cc9bc039d83d3417baef2ee3e047b0a223fb50e34c",
+  "php/tokenlock/self-verify.php": "9caf5ac7fb8469b7c46aa946bd0b182b06ef007e84a069996a1a9d03c3197642",
+  "php/tokenlock/signin-log.php": "d9a4cec12391bb9613fc2894b040d43b987ff279e3eb2f06f57eb7058f81d92d",
+  "php/tokenlock/signin-ui.php": "fe8b40dce6c1af323fe6c90cbe7c785a9c37dd80fc77cd6f3bc65504b4edbe46",
   "php/tokenlock/signin.js": "a83e3198c4ff4345b150a2523c80e8b5f0f0fa6e1984fb5475e0d23f4a0d0452",
   "php/tokenlock/signin.php": "4895955cede7e0157a249bd7b68967d84145a8c748112499be7ffdcfea26cb2f",
+  "php/tokenlock/token-check.php": "fca0caacc1389f7b0203d85a5a68519aba3c37a5fab50b9c90e1e80703f2830f",
+  "php/tokenlock/tokenlock.php": "730ded7ec336bcaf2289d6fb86eddb84098b6d9b9f23d42ce72dec279113240b",
   "php/tokenlock/verify.php": "6a0e3fe6084183299734821e7b5fc76eb14fbb08bb0169fc1d62c38e2f2491f7",
   "src/core.ts": "4bf0323fe51727b9880483b106327b7f36c54bc8a97c4bb9fc70ba028d14fe7e",
+  "src/self-verify/index.ts": "237579b042c7efdabdbb2259c82d791e52ff3fbed9d647dd4f6665c814ba6ad0",
+  "src/self-verify/token-signin.ts": "947c868f5c3e0677720091c2498c96ff3e639a0c6046cd77790782e9219ee879",
+  "src/signin-log/index.ts": "df1326440d199db6251e01c0ade0477656d5ed81f0b9a541f99ea60410ee9dee",
   "test/default-origin-051.test.mjs": "6429991ef93c6522d4d51f70303ee066b5292ed6f79e0ec3b48d9be8b849c70d",
-  "test/sdk-copyfix-067.test.mjs": "bded1534e9b483ad1fdfd3a32d3ee3726c2b285f7db7c144a006754431d337e0"
+  "test/fuzz-exports.test.mjs": "5c01ca7171a1d9ccbe24fbce503342487f3c80b161fb070d4b85c91557f47abb",
+  "test/lib/r38-undo.mjs": "23b1d52d04b4662062a041d181f5e76f74cd0307d37ec95405569aeb4c26c8f0",
+  "test/release-069-r38.test.mjs": "36f7422e412cd2b0ee014da3bf90d51966fe49af9b225016ab8d10e2ae20beb7",
+  "test/sdk-063-review-fixes.test.mjs": "57dcb32d730d0249287788d02bdd7c21cd80b730cb4400d8c08bf83cce59fcad",
+  "test/sdk-064-copy.test.mjs": "d5db5d0d7047b62312678a0ab067bcab609ec1b5453a72d41f33a92614d9d82d",
+  "test/sdk-copyfix-067.test.mjs": "bded1534e9b483ad1fdfd3a32d3ee3726c2b285f7db7c144a006754431d337e0",
+  "test/sdk-r31i.test.mjs": "fdeeeec6a3f2d12196e6697032119e7d5d736dd81cddd3ef4dec08fcca491089",
+  "test/signin-log-068.test.mjs": "0c97c546a8af5f3e1716489211873af804a000f3980128a17a3e414d28487fc3",
+  "test/token-signin-log-r38.test.mjs": "6d50fff92c67b511ae6a6ef2a59dce1b84b8bec0755b8379af19e4fc3e4d40bd"
  },
  "new_files": [
   "php/test/cookie-per-copy-0610.php",
@@ -1617,9 +1344,9 @@
   "php/test/token-pass-0610.php",
   "test/lib/h0610-hunks.json",
   "test/lib/h0610-undo.mjs",
-  "test/log-ip-revocation-0610.test.ts",
-  "test/network-0610.test.ts",
-  "test/token-pass-0610.test.ts",
+  "test/log-ip-revocation-0610.test.mjs",
+  "test/network-0610.test.mjs",
+  "test/token-pass-0610.test.mjs",
   "test/undo-0610.test.mjs"
  ]
 }
