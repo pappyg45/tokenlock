@@ -285,7 +285,7 @@ test('P2 README and PHP README: the Token only cache sentences are replaced (old
   // 0.6.4 retarget: the 0.6.3 wording is checked with 0.6.4's hunks peeled (undoSdk064 asserts the remainder is the 0.6.3
   // file); the 0.6.4 release lines are checked live below. Was: const r = read('README.md'), p = read('php/README.md');
   const r = undoSdk064('README.md'), p = undoSdk064('php/README.md');
-  // 0.6.5 retarget. Was (Claude 0.6.4 candidate): read('README.md').includes('Current release: **0.6.4** (SDK and PHP drop-in 0.6.4).')
+  // 0.6.5 retarget. Was (earlier 0.6.4 candidate): read('README.md').includes('Current release: **0.6.4** (SDK and PHP drop-in 0.6.4).')
   // r31g retarget (PHP drop-in 0.6.5; README.md is not changed: it ships with npm, which stays 0.6.5). Was:
   //   assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.5**, PHP drop-in **0.6.4**.') && read('php/README.md').includes('## Upgrading to 0.6.4 (current)'));
   // r31i retarget (npm and PHP drop-in 0.6.6). Was:

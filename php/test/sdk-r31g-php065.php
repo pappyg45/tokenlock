@@ -1,6 +1,6 @@
 <?php
 /**
- * PHP drop-in 0.6.5 (r31g, item F2): wording only. Written with the change by the same author (Claude), so not an
+ * PHP drop-in 0.6.5 (r31g, item F2): wording only. Written with the change by the same author, so not an
  * independent review. No network, no GMP needed.
  *   F2a the Token only sign-in page has no "We do the Token check" and has "Nothing is paid or sent.";
  *   F2b no rendered mode page (sign-in, unavailable, granted line) says "we check the list" or "we do the Token check"

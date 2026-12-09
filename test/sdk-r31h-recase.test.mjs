@@ -1,5 +1,5 @@
 // PHP drop-in 0.6.5 (r31h): "Approved Wallet(s)" casing (item A) and the 0.6.4 undo-pack hunk fix (item C). Written with
-// the change by the same author (Claude), so not an independent review. Offline; no dist/ needed.
+// the change by the same author, so not an independent review. Offline; no dist/ needed.
 //   A3 the signed line "Requires: an approved wallet" is unchanged on purpose: Node's buildMessage (run from
 //      src/self-verify/index.ts with node:module stripTypeScriptTypes, no dist/) and PHP's tokenlock_sv_build_message give
 //      byte-identical messages for every mode;
@@ -17,6 +17,7 @@ import { stripTypeScriptTypes } from 'node:module';
 import { R31H_BASE, R31H_BASE_TREE, R31H_FILES, R31H_NEW_FILES, R31H_BASE_SHA256, undoR31h, r31hBase } from './lib/r31h-undo.mjs';
 import { undoR31g, r31gBase, R31G_FILES } from './lib/r31g-undo.mjs';
 import { R31I_BASE, undoR31i } from './lib/r31i-undo.mjs'; // r31i retarget: this round's checks read the tree with r31i peeled (fb87a7c)
+import { hunkNew as sdk064HunkNew } from './lib/sdk064-undo.mjs';
 
 const ROOT = new URL('..', import.meta.url);
 // r31i retarget: N1 and U1 are about r31h's own changes, so they read with r31i's hunks peeled (the exact fb87a7c bytes,
@@ -75,7 +76,7 @@ test('C1 the 0.6.4 pack inverts every file it lists, from the cada27a9 text, to 
   const P = JSON.parse(read('test/lib/sdk064-hunks.json'));
   for (const [f, hs] of Object.entries(P.files)) {
     let t = git('show', `cada27a927f0ef5af3fa15dfd44b076b9a001fc4:${f}`);
-    for (const [i, h] of hs.entries()) { assert.equal(t.split(h.new).length, 2, `${f} hunk ${i} occurs once`); t = t.split(h.new).join(h.old); }
+    for (const [i, h] of hs.entries()) { const nw = sdk064HunkNew(h); assert.equal(t.split(nw).length, 2, `${f} hunk ${i} occurs once`); t = t.split(nw).join(h.old); }
     assert.equal(sha256(t), P.base_sha256[f], f);
     assert.equal(t, git('show', `${P.base}:${f}`), f);
   }

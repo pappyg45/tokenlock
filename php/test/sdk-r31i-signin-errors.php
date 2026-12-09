@@ -4,7 +4,7 @@
  * Background: on Dec 4-5 2026 the hosted API refused to sign a policy for site 4b30525e (a settings pair the dashboard's
  * Token only Save could leave; fixed on tokenlock.ai). The /wallets/ page failed closed, which was right, but showed the
  * Approved Wallets card and "Sign-in is not available right now. Try again in a minute.", which named neither the mode
- * nor the cause. Written with the change by the same author (Claude), so not an independent review. No network, no GMP.
+ * nor the cause. Written with the change by the same author, so not an independent review. No network, no GMP.
  *   E1 tokenlock_ui_problem(): the exact line per cause (the page and the JSON use the same text)
  *   E2 tokenlock_ui_policy_get(): refusals that name a cause keep their code; everything else is policy_unavailable;
  *      tokenlock_sv_policy_get() (verify) unchanged

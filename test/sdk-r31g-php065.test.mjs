@@ -1,4 +1,4 @@
-// PHP drop-in 0.6.5 (r31g, item F2): wording only; npm stays 0.6.5. Written with the change by the same author (Claude),
+// PHP drop-in 0.6.5 (r31g, item F2): wording only; npm stays 0.6.5. Written with the change by the same author,
 // so not an independent review. Offline.
 //   R1 npm unchanged: no JS / TS under src/, no dist input, package.json / lock / core VERSION / worker still 0.6.5; of the
 //      npm-packed files only CHANGELOG.md changed (docs). The PHP drop-in is 0.6.5.

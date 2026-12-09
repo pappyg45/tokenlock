@@ -223,8 +223,19 @@
         "new": "  // 0.6.4 retarget: files 0.6.4 modified (and 0.6.3 did not) are covered by the 0.6.4 pack. Was:\n  //   assert.deepEqual(changed, [...SDK063_FILES].sort(), 'the hunks cover every modified file');\n  for (const f of SDK063_FILES) assert.ok(changed.includes(f), f);\n  for (const f of changed) assert.ok(SDK063_FILES.includes(f) || SDK064_FILES.includes(f), f + ' is in the 0.6.3 or the 0.6.4 hunks');\n"
       },
       {
-        "old": "  const r = read('README.md'), p = read('php/README.md');\n",
-        "new": "  // 0.6.4 retarget: the 0.6.3 wording is checked with 0.6.4's hunks peeled (undoSdk064 asserts the remainder is the 0.6.3\n  // file); the 0.6.4 release lines are checked live below. Was: const r = read('README.md'), p = read('php/README.md');\n  const r = undoSdk064('README.md'), p = undoSdk064('php/README.md');\n  // 0.6.5 retarget. Was (Claude 0.6.4 candidate): read('README.md').includes('Current release: **0.6.4** (SDK and PHP drop-in 0.6.4).')\n  assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.5**, PHP drop-in **0.6.4**.') && read('php/README.md').includes('## Upgrading to 0.6.4 (current)'));\n  assert.ok(read('README.md').includes('## 0.6.3: safer matchers, a literal sign-in page, and no cache without a hint\\n\\nSDK and PHP drop-in 0.6.3.'), 'the 0.6.3 section stays, no longer \"Current release\"');\n"
+        "new_parts": [
+          "  // 0.6.4 retarget: the 0.6.3 wording is checked with 0.6.4's hunks peeled (undoSdk064 asserts the remainder is the 0.6.3\n  // file); the 0.6.4 release lines are checked live below. Was: const r = read('README.md'), p = read('php/README.md');\n  const r = undoSdk064('README.md'), p = undoSdk064('php/README.md');\n",
+          {
+            "git": "cada27a927f0ef5af3fa15dfd44b076b9a001fc4",
+            "path": "test/sdk-063-review-fixes.test.mjs",
+            "lines": [
+              279,
+              280
+            ]
+          },
+          "  assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.5**, PHP drop-in **0.6.4**.') && read('php/README.md').includes('## Upgrading to 0.6.4 (current)'));\n  assert.ok(read('README.md').includes('## 0.6.3: safer matchers, a literal sign-in page, and no cache without a hint\\n\\nSDK and PHP drop-in 0.6.3.'), 'the 0.6.3 section stays, no longer \"Current release\"');\n"
+        ],
+        "old": "  const r = read('README.md'), p = read('php/README.md');\n"
       },
       {
         "old": "  // 0.6.4 retarget. Was: assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n## 0\\.6\\.3 \\(/);\n  assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n## 0\\.6\\.4 \\(/);\n",

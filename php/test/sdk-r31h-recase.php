@@ -1,7 +1,7 @@
 <?php
 /**
  * PHP drop-in 0.6.5 (r31h, item A): "Approved Wallet(s)" with both capitals wherever a person reads it. Written with the
- * change by the same author (Claude), so not an independent review. No network; the message check needs no GMP.
+ * change by the same author, so not an independent review. No network; the message check needs no GMP.
  *   A1 the three mode sign-in pages, the unavailable page, the wallet-modal strings in signin.js and holders/index.php
  *      have no lowercase "approved wallet(s)" and no "Approved wallet(s)" (case-sensitive);
  *   A2 every new string byte for byte (the em dash unchanged);

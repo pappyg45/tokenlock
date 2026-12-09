@@ -1,4 +1,4 @@
-// npm and PHP drop-in 0.6.6 (r31i). Written with the change by the same author (Claude), so not an independent review.
+// npm and PHP drop-in 0.6.6 (r31i). Written with the change by the same author, so not an independent review.
 // Offline; no dist/ needed (Node strings are read from src/, buildMessage is run from src/ with stripTypeScriptTypes).
 //   V1 versions: npm 0.6.6 (package.json, lock top level, src/core.ts VERSION, the worker example); PHP drop-in 0.6.6
 //   V2 self-verify reasons twinned: not_registered and the Approved Wallets policy_required text are the same in Node and
