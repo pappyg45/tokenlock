@@ -15,7 +15,7 @@ export interface LocalApprovedWalletsOptions {
   addresses?: string[];
   /** A plain list file: one address a line, # starts a comment. Absolute path; refused when it is a symlink, writable by group or others, or over 256 KiB. */
   file?: string;
-  /** Approved Wallets + TOKEN only: the Token(s) a listed wallet must hold. */
+  /** Approved Wallets + TOKEN: the Token(s) a listed wallet must hold (required in that mode; not allowed in Approved Wallets). */
   assets?: string[];
   /** true: only an owner-signed list is accepted. Owner-signed lists are not available in this version, so every list is refused. */
   requireSigned?: boolean;
@@ -96,6 +96,8 @@ function checkOptions(o: LocalApprovedWalletsOptions): { mode: ApprovedWalletsMo
     if (!Array.isArray(o.assets) || o.assets.length > 10) invalid("'assets' must be a list of up to 10 Token names");
     o.assets.forEach((x, i) => { const n = tokenCheckAsset(x); if (n === null) invalid(`'assets' entry ${i + 1} is not a Token name`); assets.push(n as string); });
   }
+  // Approved Wallets + TOKEN needs its Token here: an empty key 'assets' would let a pass of any Token through page checks.
+  if (o.mode === 'wallets_token' && !assets.length) invalid("mode 'wallets_token' (Approved Wallets + TOKEN) needs 'assets': the Token(s) a listed wallet must hold");
   if (o.addresses !== undefined && !Array.isArray(o.addresses)) invalid("'addresses' must be a list of Bitcoin addresses");
   return { mode: o.mode, network, assets };
 }

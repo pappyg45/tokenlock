@@ -177,6 +177,14 @@ test('6-9/16. fail closed: empty, missing, invalid, unsafe file, require signed;
   for (const o of [{ mode: 'approved' }, { mode: 'wallets', adresses: [] }, { mode: 'wallets', assets: ['TOKENLOCK'] }, { mode: 'wallets', network: 'signet' }, { mode: 'wallets', requireSigned: 'yes' }]) {
     assert.equal(await errCode(() => SV.localApprovedWallets(o)), 'approved_wallets_invalid', JSON.stringify(o));
   }
+  // Approved Wallets + TOKEN needs its Token: missing or empty 'assets' fails at setup (as the PHP drop-in, which takes it from token_check)
+  for (const o of [{ mode: 'wallets_token', addresses: [A.address] }, { mode: 'wallets_token', addresses: [A.address], assets: [] }]) {
+    let e = null;
+    try { SV.localApprovedWallets(o); } catch (x) { e = x; }
+    assert.ok(e && e.code === 'approved_wallets_invalid' && /needs 'assets'/.test(e.message), `${JSON.stringify(o.assets)}: refused at setup`);
+  }
+  const wt = await SV.localApprovedWallets({ mode: 'wallets_token', addresses: [A.address], assets: [' tokenlock '] }).get();
+  assert.deepEqual([wt.assets, wt.keys[0].assets], [['TOKENLOCK'], ['TOKENLOCK']], 'with assets: the policy and each key name the Token');
   assert.throws(() => SV.tokenSelfVerify({ site: SITE, store: SV.memoryNonceStore(), passSecret: SECRET, mode: 'wallets' }), /needs `policy`/);
   assert.throws(() => SV.tokenSelfVerify({ site: SITE, store: SV.memoryNonceStore(), passSecret: SECRET, mode: 'wallets', policy: SV.localApprovedWallets({ mode: 'wallets', addresses: [A.address] }), assets: ['TOKENLOCK'] }), /names no Token/);
 });
