@@ -13,6 +13,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
 import net from 'node:net';
+import { createHash } from 'node:crypto';
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PHP = process.env.PHP || 'php';
@@ -31,7 +32,12 @@ async function step(name, fn) {
   try { const r = await fn(); if (r === 'NOT RUN') { results.push(['NOT RUN', name]); console.log('  -', name, '- NOT RUN (needs PHP with GMP)'); return; } results.push(['PASS', name]); console.log('  ✔', name); }
   catch (e) { results.push(['FAIL', name, e.message]); console.log('  ✖', name, '-', e.message); }
 }
-const setCookies = (res) => (res.headers.getSetCookie ? res.headers.getSetCookie() : []).filter((c) => c.startsWith('tokenlock_pass=') && !/^tokenlock_pass=;|Max-Age=0/.test(c));
+// 0.6.10: each copy has its own default cookie name, tokenlock_pass_<first 8 hex of sha256(install key)>; the install key is
+// the copy's folder under the web root plus 6 hex of sha256 of that folder. Every test server here serves a copy of php/,
+// so the copy is /tokenlock. setCookies() counts a pass set under that name or the old (0.6.9) name 'tokenlock_pass'.
+const sha256 = (s) => createHash('sha256').update(s).digest('hex');
+const COOKIE = 'tokenlock_pass_' + sha256('tokenlock-' + sha256('tokenlock').slice(0, 6)).slice(0, 8);
+const setCookies = (res) => (res.headers.getSetCookie ? res.headers.getSetCookie() : []).filter((c) => (c.startsWith(COOKIE + '=') || c.startsWith('tokenlock_pass=')) && !/^tokenlock_pass(_[0-9a-f]{8})?=;|Max-Age=0/.test(c));
 const text = (html) => html.replace(/<[^>]+>/g, ' ').replace(/&mdash;/g, '—').replace(/&rsquo;/g, '’').replace(/&#039;|&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ');
 
 // ------------------------------------------------------------------ mock TOKENLOCK API
@@ -76,15 +82,16 @@ async function server(env, configPhp) {
   copyTree(SRC, docroot);
   const cache = path.join(dir, 'cache');
   fs.mkdirSync(cache);
-  if (configPhp) fs.writeFileSync(path.join(docroot, 'tokenlock', 'config.php'), configPhp.replace('__CACHE__', cache));
   const port = await freePort();
+  if (configPhp) fs.writeFileSync(path.join(docroot, 'tokenlock', 'config.php'), configPhp.replace('__CACHE__', cache).replace('__ORIGIN__', `http://127.0.0.1:${port}`));
   const p = spawn(PHP, ['-S', `127.0.0.1:${port}`, '-t', docroot], { cwd: docroot, env: { ...process.env, TOKENLOCK_API: API, TOKENLOCK_SITE_KEY: PK, TOKENLOCK_CACHE_DIR: cache, ...env }, stdio: 'ignore' });
   procs.push(p);
   await new Promise((r) => setTimeout(r, 250));
   if (p.exitCode !== null) throw new Error('php -S exited at startup');
   return { url: `http://127.0.0.1:${port}`, docroot };
 }
-const svConfig = (sk, pub, extra = '') => `<?php return array('secret_key' => '${sk}', 'cache_dir' => '__CACHE__', 'environment' => 'production',
+// 0.6.10: a local sign-in needs 'public_origin' (or the Host in 'allowed_hosts'); this is the address the test server listens on.
+const svConfig = (sk, pub, extra = '') => `<?php return array('secret_key' => '${sk}', 'cache_dir' => '__CACHE__', 'environment' => 'production', 'public_origin' => '__ORIGIN__',
   'self_verify' => array('site_id' => 'site_test061', 'public_keys' => array('kid_test' => '${pub}'), 'pass_secret' => '${'p'.repeat(40)}'${extra}));`;
 
 let gmp = false;
@@ -155,7 +162,7 @@ try {
   await step('H4 granted page (Token only): You’re in, the Token lead, Signed in as, Held, Sign out; no slot without content.php; slot after the lead when it exists', async () => {
     const out = await fetch(T.url + '/holders/', { redirect: 'manual' });
     assert.equal(out.status, 302); assert.match(out.headers.get('location'), /^\/tokenlock\/signin\.php\?next=/);
-    const r = await fetch(T.url + '/holders/', { headers: { cookie: 'tokenlock_pass=' + GOOD } });
+    const r = await fetch(T.url + '/holders/', { headers: { cookie: COOKIE + '=' + GOOD } });
     assert.equal(r.status, 200);
     const h = await r.text(); const t = text(h);
     // r31g: was for (const s of ['You’re in', 'This page is only shown after we do the Token check.', 'Signed in as', …
@@ -164,7 +171,7 @@ try {
     // r31h: was assert.doesNotMatch(h, /Access: Approved wallet|tokenlock-slot/); (it would stop matching anything after the recase)
     assert.doesNotMatch(h, /Access: Approved Wallet|tokenlock-slot/i);
     fs.writeFileSync(path.join(T.docroot, 'holders', 'content.php'), '<video controls src="/members/video.php"></video>');
-    const v = await (await fetch(T.url + '/holders/', { headers: { cookie: 'tokenlock_pass=' + GOOD } })).text();
+    const v = await (await fetch(T.url + '/holders/', { headers: { cookie: COOKIE + '=' + GOOD } })).text();
     // r31g retarget (the lead text). Was: const iLead = v.indexOf('This page is only shown after'), …
     const iLead = v.indexOf('This page is only shown to wallets holding the Token.'), iSlot = v.indexOf('<div class="tokenlock-slot"><video'), iSigned = v.indexOf('Signed in as');
     assert.ok(iLead > 0 && iLead < iSlot && iSlot < iSigned, 'slot between the lead and Signed in as');
@@ -178,7 +185,7 @@ try {
     fs.writeFileSync(path.join(T.docroot, 'holders', 'video.php'), "<?php require_once dirname(__DIR__) . '/tokenlock/signin-ui.php'; tokenlock_ui_require_json(); header('Content-Type: video/mp4'); echo 'MEDIA';");
     const vOut = await fetch(T.url + '/holders/video.php', { redirect: 'manual' });
     assert.equal(vOut.status, 401, 'signed out: 401'); assert.match(vOut.headers.get('content-type') || '', /application\/json/); assert.equal(vOut.headers.get('location'), null);
-    const vIn = await fetch(T.url + '/holders/video.php', { headers: { cookie: 'tokenlock_pass=' + GOOD } });
+    const vIn = await fetch(T.url + '/holders/video.php', { headers: { cookie: COOKIE + '=' + GOOD } });
     assert.equal(vIn.status, 200); assert.equal(await vIn.text(), 'MEDIA');
     fs.unlinkSync(path.join(T.docroot, 'holders', 'video.php'));
   });
@@ -205,7 +212,7 @@ try {
     const v = await fetch(D.url + '/tokenlock/verify.php', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ challenge_id: 'a'.repeat(32), address: 'bc1qtest', signature: 'AAAA' }) });
     assert.equal(v.status, 503); assert.deepEqual(setCookies(v), []);
     const vj = await v.json(); assert.equal(vj.code, 'policy_unavailable'); assert.equal(vj.error, UNAV, 'verify JSON error = the page line'); // r31i
-    const g = await fetch(D.url + '/holders/', { redirect: 'manual', headers: { cookie: 'tokenlock_pass=tl3.' + 'A'.repeat(20) + '.' + 'B'.repeat(43) } });
+    const g = await fetch(D.url + '/holders/', { redirect: 'manual', headers: { cookie: COOKIE + '=tl3.' + 'A'.repeat(20) + '.' + 'B'.repeat(43) } });
     assert.equal(g.status, 503); assert.doesNotMatch(await g.text(), /You(?:'|&rsquo;)re in/);
   });
 
@@ -267,7 +274,7 @@ try {
     const j = await r.json();
     assert.equal(j.next, '/holders/', 'next stays on this site');
     const ck = setCookies(r);
-    assert.equal(ck.length, 1); assert.match(ck[0], /^tokenlock_pass=tl3\./); assert.match(ck[0], /HttpOnly/);
+    assert.equal(ck.length, 1); assert.match(ck[0], new RegExp('^' + COOKIE + '=tl3\\.')); assert.match(ck[0], /HttpOnly/);
     const again = await verify({ challenge_id: c.challenge_id, address: listed.address, signature: sig });
     assert.equal(again.status, 403, 'a challenge is used once'); assert.deepEqual(setCookies(again), []);
     const pass = ck[0].split(';')[0];
