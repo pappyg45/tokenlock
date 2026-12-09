@@ -1,0 +1,852 @@
+{
+ "format": "new+base_lines",
+ "base": "b9eeafdc9980c2931ad0e1d454c1091bcf9e01f2",
+ "base_tree": "c7a2b89ec2d035919c34cd771bbdae6a076c5a65",
+ "files": {
+  "CHANGELOG.md": [
+   {
+    "base_lines": [
+     0,
+     3
+    ],
+    "new": "# Changelog\n\n## Unreleased (0.6.10 candidate): Security hardening\n\nVersion numbers are unchanged (still 0.6.9 in `package.json`, `TOKENLOCK_PHP` and `signin.js`); bump them when this is\nreleased. Signature verifiers (`btcsig.ts`, `btcsig.php`) are unchanged. Challenges stay at 10 minutes and passes at\n24 h at most.\n\n**Upgrade notes (PHP).** Set `'public_origin'` in `config.php` before upgrading if you use sign-in on your own server\n(Approved Wallets, Approved Wallets + TOKEN, or `token_check` source `self`): without it, sign-in is refused with\n500 `bad_config`. On an addon domain or subdomain whose folder sits inside another site's web root, also set\n`'data_dir'`. Sign-in logs now keep hashed IPs only unless you set `'ip' => 'raw'`.\n`'public_origin'` with a path (such as `https://example.com/shop`) is now a configuration error in every mode, hosted\nToken only included: set the origin only. Protected pages outside the drop-in copy's folder need `'cookie_path'` set\nexplicitly (for example `'/'`), because the default cookie Path is now that folder. Behind Cloudflare or another proxy,\nset `'trusted_proxies'` (in `signin_log` or `early`), or all visitors share one challenge rate limit. See php/README.md\n\"Settings for sign-in on your own server\".\n\n- **Data folder (PHP).** The default `<parent of DOCUMENT_ROOT>/tokenlock-data` is not used when that parent looks\n  like a web root (`public_html`, `www`, `htdocs`, `html`, `httpdocs`, or it holds `index.php`, `index.html` or\n  `.htaccess`). Then the sign-in log is off, and the automatic pass key is not made, so sign-in fails closed. New\n  `'data_dir'`. Every data folder gets a deny-all `.htaccess` and an empty `index.html`.\n- **Origin (PHP).** Local sign-in takes its site from `'public_origin'`, or from the Host only when it is listed\n  in the new `'allowed_hosts'`, never from the bare Host header. Otherwise 500 `bad_config`: \"Set 'public_origin'\n  (for example https://example.com) in config.php.\" `config.sample.php` makes `public_origin` a required line.\n- **Token only passes (PHP + npm).** A local Token only pass must name a Token the site names now and live at\n  most 24 h. Its holder is re-checked every `recheck_holdings_seconds` / `recheckHoldingsSeconds` (default 300; 0 = off;\n  60-3600). No longer held: refused and the cookie cleared. No balance server answers: 503, the cookie kept. npm:\n  `tokenRecheck(pass, cfg)` and `tokenSelfVerify(...).checkPass(pass)`.\n- **Files and abuse (PHP).** Old nonce and balance-cache files are cleaned up on about 1 in 50 writes.\n  `challenge.php` allows 30 requests per IP per 10 minutes (429 `rate_limited`, `Retry-After`). With no `cache_dir`,\n  nonces and caches live in `<tokenlock-data>/nonces` instead of the shared temp folder.\n- **Networks (PHP + npm).** Sign-in accepts mainnet addresses only, unless `'network' => 'testnet'`\n  (`network: 'testnet'`), as the hosted sign-in does. Others answer `bad_address`.\n- **Cookies (PHP).** Each copy of the drop-in has its own default cookie (`tokenlock_pass_<8 hex>`) on the folder\n  it protects, so two copies on one site no longer sign each other out. A 0.6.9 `tokenlock_pass` cookie works once\n  (only when it is this copy's pass) and is renamed. npm: docs only.\n- **Sign-in log IPs (PHP + npm).** Sign-in logs default to `ip: 'hash'`; `'raw'` is opt-in.\n- **Install key (PHP).** The install key adds 6 hex of the copy's path, so `/wallets/tokenlock` and `/wallets-tokenlock` no\n  longer share a pass key. A 0.6.9 key file is renamed once.\n- **Revocation (PHP + npm).** `'revoked_before'` / `revokedBefore`: local passes issued before that time are refused\n  (`pass_revoked`).\n- **Docs.** Legacy BIP-137 header flags are not enforced, the same in all three verifiers.\n\n## 0.6.9 (npm and PHP drop-in): Token checks and a sign-in log on your own server\n"
+   }
+  ],
+  "README.md": [
+   {
+    "base_lines": [
+     40,
+     45
+    ],
+    "new": "\n- **Token checks on your own server (new, opt-in):** Token only and Approved Wallets + TOKEN sites can check the Token on their own server against balance servers they choose (TOKENLOCK's lookup by default, public Counterparty API servers, their own node, or any JSON URL), with ordered fallback or N-of-M agreement, failing closed. PHP: a `token_check` block or a settings file outside the web root. npm: `tokenSelfVerify` / `tokenCheckProvider` in `@tokenlock/sdk/self-verify`, plus the edge-safe `@tokenlock/sdk/token-check`. See [docs/token-check-setup.md](docs/token-check-setup.md).\n- **Sign-in log on your own server:** sign-ins your server checks itself never reach TOKENLOCK, so your server keeps its own log of them (TOKENLOCK never sees it; since 0.6.10 it keeps hashed IPs only unless you opt in to full IPs). No access decision changes.\n- **PHP drop-in:** on by default when a folder above the web root is writable, with an owner-only viewer at `tokenlock/log.php`. See `php/README.md`, \"Local sign-in log\".\n- **npm (new, opt-in):** `@tokenlock/sdk/signin-log` (`createSigninLog`, `kvLog` for Vercel KV / Upstash / Redis, `webhookLog`, the admin-only `signinLogViewer`) and `@tokenlock/sdk/signin-log/node` (`fileLog`, `selfVerifyIdentity`). Pass `signinLog: log` (and `request`) to `createChallenge`, `verifySignIn` and `verifyLocalPass`, or to the Next.js and Express adapters. Same records as the PHP drop-in (schema 1, SHA-256 chain per month, same CSV). Logging never blocks or fails a sign-in.\n"
+   },
+   {
+    "base_lines": [
+     496,
+     502
+    ],
+    "new": "| `signInPage` | (required) | One literal path such as `'/signin'`. Visitors without a valid pass go here with `?next=<path>`. Only this exact page is left open, even if `protect` covers it |\n| `secretKey` | `process.env.TOKENLOCK_SECRET_KEY` | |\n| `cookieName` | `tokenlock_pass` | HttpOnly, Secure, SameSite=Lax, ends when the pass ends. Two TOKENLOCK apps on one origin must each set their own `cookieName` (and `cookiePath`), or signing in to one signs the other out |\n| `cookiePath` | `/` | Set it to the folder the app protects when other apps share the origin |\n| `maxAgeSeconds` | `86400` | Upper bound on a sign-in |\n| `publicPaths` | none | Paths inside `protect` that stay open |\n"
+   }
+  ],
+  "docs/self-verify-spec.md": [
+   {
+    "base_lines": [
+     73,
+     77
+    ],
+    "new": "  (BIP-86 tweak of the recovered key). The header byte must be 27-42; its address-type band is ignored, like the hosted\n  check: the recovered key must derive the address (so Electrum's header 31-34 on `bc1q…` / `3…` works).\n  On purpose and the same in all three verifiers (hosted `server/tokenlock-sig-formats.js`, npm `btcsig.ts`, PHP\n  `btcsig.php`): the header's compression flag and address-type band are not enforced, a high-S legacy signature is\n  accepted, and a legacy signature is accepted for a BIP-86 `bc1p…` address. Each still needs the recovered key to derive\n  the address, so none of them lets anyone sign for an address whose key they do not hold. Any change must be made in\n  all three verifiers together (the shared vectors check that they agree).\n\nMessage, encoding and address rules (the same in every TOKENLOCK verifier):\n"
+   }
+  ],
+  "docs/signin-log-setup.md": [
+   {
+    "base_lines": [
+     24,
+     28
+    ],
+    "new": "   `/home/you/tokenlock-data/signin-log/`. That folder is outside the web root, so nobody can open it from a browser.\n   The drop-in refuses to log anywhere inside the web root.\n\n   **Addon domains and subdomains (0.6.10).** On cPanel-style hosting an addon domain or subdomain is often served from a\n   folder inside the main site's web root, such as `/home/you/public_html/addon.example`. The folder above it is then the\n   main site's web root, so a `tokenlock-data` folder there could be downloaded from the main site. The drop-in therefore\n   does not use the default folder when the folder above your web root is named `public_html`, `www`, `htdocs`, `html` or\n   `httpdocs`, or holds `index.php`, `index.html` or `.htaccess`. The sign-in log is then off, and Token only sign-in on\n   your own server is refused until you name a folder outside every web root in `config.php`:\n   `'data_dir' => '/home/you/tokenlock-data'` (and `'signin_log' => array('dir' => ...)` if the log goes elsewhere).\n   Every data folder also gets a deny-all `.htaccess` and an empty `index.html`.\n2. **Add your wallet to `admins.txt`.** Create the file `admins.txt` in that log folder, with your wallet address on\n   one line (one address per line; lines starting with `#` are notes). Or list the addresses in `config.php`:\n"
+   },
+   {
+    "base_lines": [
+     48,
+     53
+    ],
+    "new": "   inside the web root or one that is not valid, and keeps the hosted sign-in (one line in your error log says why).\n3. **Sign in again.** There is no pass secret to set: on the first sign-in the server makes its own pass key,\n   `tokenlock-data/.pass-key-<install>-<6 hex>` (random, `0600`, one per copy; 0.6.10 adds the 6 hex of the folder path). If it cannot make or read that key, sign-in\n   is refused rather than let anyone in.\n\n"
+   },
+   {
+    "base_lines": [
+     129,
+     134
+    ],
+    "new": "| What | PHP (`config.php`) | npm (`createSigninLog`) |\n| --- | --- | --- |\n| Keep full IPs (opt in; default is hashed IPs only since 0.6.10) | `'signin_log' => array('ip' => 'raw')` | `ip: 'raw'` |\n| Days to keep (default 90) | `'retention_days' => 90` | `retentionDays: 90` |\n| Size cap per month | `'max_bytes' => 20971520` | `maxBytes: 20971520` |\n"
+   },
+   {
+    "base_lines": [
+     135,
+     142
+    ],
+    "new": "| Turn the log off | `'signin_log' => false` | do not pass `signinLog` |\n\n**IP addresses.** Since 0.6.10 each entry has only a hash of the visitor's IP address by default. The hash uses a\nrandom key that stays on your server (`.ip-key` in the log folder), so the same IP always gives the same hash in your\nlog only. To keep the IP address itself as well, set `'ip' => 'raw'` (PHP) or `ip: 'raw'` (npm). Forwarding headers (`X-Forwarded-For`,\n`CF-Connecting-IP`) are only believed when the request comes from a proxy you listed.\n\n"
+   },
+   {
+    "base_lines": [
+     149,
+     154
+    ],
+    "new": "\nThe log holds personal data: IP addresses, wallet addresses and browser details. Tell your visitors in your own privacy\nnotice that you keep a sign-in log, what it holds and for how long. Keep the default `ip: 'hash'` unless you need full IPs. Keep\nthe log folder (or store) private, and only list the wallets that really need to read it.\n\n"
+   }
+  ],
+  "docs/token-check-setup.md": [
+   {
+    "base_lines": [
+     79,
+     83
+    ],
+    "new": "    // 'servers' => 'tokenlock',                    // the default\n    // 'pass_ttl_seconds' => 900,                   // 60-86400\n    // 'recheck_holdings_seconds' => 300,           // 0.6.10: re-read the Token balance of a signed-in pass this\n    //                                              // often (default 300; 0 = off; 60-3600)\n),\n```\n"
+   },
+   {
+    "base_lines": [
+     89,
+     93
+    ],
+    "new": "- `tokenlock-data/token-check.<install>.json` applies to one copy of the drop-in. `<install>` is the copy's folder under\n  the web root with `/` turned into `-`: `/tokenlock` is `tokenlock`, `/wallets/tokenlock` is `wallets-tokenlock`.\n  0.6.10: the exact per-copy name adds 6 hex of SHA-256 of the folder path (`printf 'wallets/tokenlock' | sha256sum |\n  cut -c1-6`), for example `token-check.wallets-tokenlock-1a2b3c.json`, because `/wallets/tokenlock` and\n  `/wallets-tokenlock` share the short name. The short name still works; the exact name wins when both exist.\n- `tokenlock-data/token-check.json` applies to every copy without its own file.\n\n"
+   },
+   {
+    "base_lines": [
+     103,
+     112
+    ],
+    "new": "### The pass key\n\nWith no `pass_secret` / `pass_secret_env`, the first sign-in makes `tokenlock-data/.pass-key-<install>-<6 hex>` (0.6.10; a 0.6.9\n`.pass-key-<install>` is renamed to it once, so nobody is signed out): 32 random bytes\nas hex, `0600`, written to a temp file and linked into place. One key per copy, so a pass from one copy does not open\nanother. It is never logged or shown. If it cannot be read or made (folder not writable, inside the web root, file\ndamaged), sign-in is refused rather than weakened; the damaged file is left for you to delete. Deleting the key signs\neveryone out of that copy.\n\n**Addon domains and subdomains (0.6.10).** On cPanel-style hosting an addon domain or subdomain is often served from a\nfolder inside the main site's web root, such as `/home/you/public_html/addon.example`. The folder above it is then the\nmain site's web root, so a `tokenlock-data` folder there could be downloaded from the main site. The drop-in therefore\ndoes not use the default folder when the folder above your web root is named `public_html`, `www`, `htdocs`, `html` or\n`httpdocs`, or holds `index.php`, `index.html` or `.htaccess`. The sign-in log is then off, and Token only sign-in on\nyour own server is refused until you name a folder outside every web root in `config.php`:\n`'data_dir' => '/home/you/tokenlock-data'` (and `'signin_log' => array('dir' => ...)` if the log goes elsewhere).\nEvery data folder also gets a deny-all `.htaccess` and an empty `index.html`.\n\n### Servers\n"
+   },
+   {
+    "base_lines": [
+     185,
+     190
+    ],
+    "new": "Approved Wallets + TOKEN: `mode: 'wallets_token'` with `policy` (your `signedPolicy(...)` or `localPolicy(...)`).\nOwn node with auth: `{ type: 'counterparty-v2', url: 'https://node.example.com:4000', auth: { header: 'Authorization', env: 'CP_NODE_AUTH' } }`.\nCheck Token only passes on protected routes with `await tl.checkPass(pass)` (0.6.10), or on its own with\n`tokenRecheck(pass, { passSecret, site, assets, tokenCheck })`. Beyond `verifyLocalPass(pass, { passSecret,\nidentityOnly: true, site })`, it refuses a pass that names none of the site's Tokens now (`bad_pass`; for example one\nminted for no Token, or before the Token changed) or that lives longer than 24 h, and re-reads the Token balance every\n`recheckHoldingsSeconds` (default 300, as hosted Token only; 0 = off; 60-3600). The answer tells you what to do:\n`ok` opens the page; `pass`, when set, is the same pass re-issued with the time of the re-check (same expiry): set it as\nthe cookie; `clearCookie` (no longer holds the Token: `no_token`, or signed out, forged or expired) means clear the\ncookie and send the visitor to sign in (401); `balance_unavailable` (503) means no balance server answered: refuse and\nkeep the cookie. `verifyLocalPass` alone checks identity only and never re-reads the balance. The PHP drop-in does the\nsame on its own (`'token_check' => array('recheck_holdings_seconds' => 300)`, the default).\n\nCloudflare Workers and other edge runtimes: `@tokenlock/sdk/token-check` (`tokenCheckSettings`, `checkBalances`,\n"
+   }
+  ],
+  "php/README.md": [
+   {
+    "base_lines": [
+     17,
+     21
+    ],
+    "new": "\nThis drop-in works on PHP 7.4 or newer (shared hosting and cPanel are fine). It needs no Composer packages. It uses `curl` when it is available, and falls back to `file_get_contents` if it is not. [Try access demo](https://tokenlock.ai/). Questions: [hello@tokenlock.ai](mailto:hello@tokenlock.ai).\n\n## Settings for sign-in on your own server (0.6.10)\n\nThese apply when your server runs the sign-in itself: Approved Wallets, Approved Wallets + TOKEN, and Token only with\n`'token_check' => array('source' => 'self', ...)`. Hosted Token only sign-in does not need them.\n\n**`public_origin` (required).** Your site's address: scheme and host only, such as `'public_origin' => 'https://example.com'`\n(a port is allowed; a path is not). It goes into the message the wallet signs and into every pass, and the browser's\n`Origin` is checked against it. Without it, `challenge.php` and `verify.php` answer 500 `bad_config` with \"Set\n'public_origin' (for example https://example.com) in config.php.\", and protected pages answer 500. The drop-in never\ntakes your site's address from the request's `Host` header. A value with a path is a configuration error in every mode,\nhosted included.\n\n**`allowed_hosts` (optional).** For a site that answers on more than one host name (for example with and without `www`):\nleave `public_origin` empty and list the exact host names (with `:port` if you use one), such as\n`'allowed_hosts' => array('example.com', 'www.example.com')`. A request whose `Host` is not listed is refused with the\nsame 500 `bad_config`.\n\n**`trusted_proxies` (behind Cloudflare or any other proxy or CDN).** `challenge.php` allows 30 requests per visitor IP\nevery 10 minutes (429 `rate_limited` after that). If your site sits behind Cloudflare, a load balancer or another proxy,\nlist the proxy's addresses, or every visitor arrives from the proxy's address and they all share one limit (and one IP in\nthe sign-in log): `'signin_log' => array('trusted_proxies' => array('173.245.48.0/20', ...))` with your proxy's ranges\n(Cloudflare publishes its list at cloudflare.com/ips). `'early' => array('trusted_proxies' => ...)` is used when\n`signin_log` has none. `CF-Connecting-IP` and `X-Forwarded-For` are read only from a listed proxy, so nobody else can\npick their own IP.\n\n**`cookie_path` (when protected pages are outside the drop-in's folder).** The pass cookie's default `Path` is the folder\nthat holds the copy, its sign-in page and its after-sign-in page (`/` for `/tokenlock` with `/holders/`). If you protect\npages elsewhere, for example a copy at `/wallets/tokenlock` locking pages under `/members/`, set\n`'cookie_path' => '/'` (or a folder above all of them), or the browser will not send the pass to those pages.\n\n## Upgrading to 0.6.9 (current)\n"
+   },
+   {
+    "base_lines": [
+     83,
+     87
+    ],
+    "new": "and the gate still fails closed exactly as before.\n\n**Two copies on one site (0.6.10).** Each copy of the drop-in now has its own pass cookie by default:\n`tokenlock_pass_<8 hex>` (from the copy's folder), on the folder it protects (the common folder of the copy's parent,\n`sign_in_page` and `after_sign_in`; `/` when unknown). So `/a/tokenlock` and `/b/tokenlock` no longer sign each other out.\nA visitor's 0.6.9 `tokenlock_pass` cookie keeps working once, but only if it is this copy's pass; it is then re-issued\nunder the new name. Set `cookie_name` / `cookie_path` to keep fixed values. Protected pages outside those folders\nneed `cookie_path` set explicitly (see [Settings for sign-in on your own server](#settings-for-sign-in-on-your-own-server-0610)).\n\n**Addon domains and subdomains (0.6.10).** On cPanel-style hosting an addon domain or subdomain is often served from a\nfolder inside the main site's web root, such as `/home/you/public_html/addon.example`. The folder above it is then the\nmain site's web root, so a `tokenlock-data` folder there could be downloaded from the main site. The drop-in therefore\ndoes not use the default folder when the folder above your web root is named `public_html`, `www`, `htdocs`, `html` or\n`httpdocs`, or holds `index.php`, `index.html` or `.htaccess`. The sign-in log is then off, and Token only sign-in on\nyour own server is refused until you name a folder outside every web root in `config.php`:\n`'data_dir' => '/home/you/tokenlock-data'` (and `'signin_log' => array('dir' => ...)` if the log goes elsewhere).\nEvery data folder also gets a deny-all `.htaccess` and an empty `index.html`.\n\n**What a line holds (schema 1).** One JSON object a line, UTC times to the second:\n`schema`, `t`, `event`, `result` (`pass`/`fail`), `code` (the drop-in's own reason codes, such as `ok`,\n"
+   },
+   {
+    "base_lines": [
+     127,
+     132
+    ],
+    "new": "'signin_log' => array(\n    'dir' => '/home/you/tokenlock-data/signin-log',\n    'ip' => 'hash',              // 'hash' (hash only, default since 0.6.10) or 'raw' (IP + hash, opt in)\n    'retention_days' => 90,      // 1-3650\n    'max_bytes' => 20971520,     // per monthly file\n"
+   },
+   {
+    "base_lines": [
+     141,
+     146
+    ],
+    "new": "**Privacy.** This log stores wallet addresses, IP addresses, browser strings and the pages people visited, on your\nserver. You are responsible for it: tell your visitors in your own privacy notice, keep it only as long as you need, and\nIP addresses are kept only as a keyed hash unless you set `'ip' => 'raw'` (0.6.10).\n\n## Upgrading to 0.6.7\n"
+   }
+  ],
+  "php/test/signin-log-068.php": [
+   {
+    "base_lines": [
+     240,
+     245
+    ],
+    "new": "    same($shape($off['not_listed']['answer']), array(false, 'not_registered', null, null, false), 'log off: an unlisted wallet is refused (baseline)');\n    same($shape($off['bad_sig']['answer']), array(false, 'bad_signature', null, null, false), 'log off: a wrong signature is refused (baseline)');\n    // 0.6.10: the challenge rate limit keeps its own folder (tokenlock-data/ratelimit) whether or not the log is on.\n    ok(!is_dir($TMP . '/tokenlock-data/signin-log'), 'log off: no sign-in log folder created');\n\n    $on = array('pass' => $signin('__default__', $W), 'not_listed' => $signin('__default__', $X), 'bad_sig' => $signin('__default__', $W, true));\n"
+   },
+   {
+    "base_lines": [
+     257,
+     262
+    ],
+    "new": "    $p = $sign[0];\n    same(array($p['schema'], $p['address_type'], $p['sig_type'], $p['method'], $p['path'], $p['site']), array(1, 'p2wpkh', 'legacy', 'POST', '/wallets/tokenlock/verify.php', 'https://partners.example'), 'schema 1, address and signature type, method, path (no query), site');\n    // 0.6.10: the default log keeps the keyed hash only. Was: the raw IP and the forwarded text (now ip => 'raw').\n    same(array($p['ip'], $p['ip_source'], strlen((string) $p['ip_hash']), $p['forwarded']), array(null, 'remote_addr', 16, 'present'), 'default: no raw IP, the hash, IP source; forwarded only as \"present\"');\n    same(array($p['ua'], $p['lang'], $p['referer']), array('Mozilla/5.0 test', 'en-US', 'https://partners.example/wallets/signin.php'), 'browser, language, referrer');\n    same(array($p['policy']['seq'], $p['policy']['state_version'], $p['holder_check'], $p['nonce'], $p['nonce'] === $on['pass']['challenge']['challenge_id']), array(7, 3, 'not_checked', $p['nonce'], true), 'policy seq/state_version, holder check, nonce');\n"
+   },
+   {
+    "base_lines": [
+     338,
+     353
+    ],
+    "new": "    ok(strpos(implode(\"\\n\", array_map('file_get_contents', glob($d . '/signins-*'))), '203.0.113.5') === false, \"ip => 'hash': the raw IP is nowhere in the file\");\n    same(substr(sprintf('%o', fileperms($d . '/.ip-key')), -4), '0600', 'local IP hash key file is 0600');\n    use_cfg(array('signin_log' => array('dir' => $d, 'trusted_proxies' => array('10.0.0.0/8'), 'ip' => 'raw')), array('REMOTE_ADDR' => '10.1.2.3', 'HTTP_X_FORWARDED_FOR' => '9.9.9.9, 198.51.100.4, 10.0.0.7'));\n    tokenlock_log_event(array('event' => 'signin'));\n    $l = lines_of($d);\n    $last = end($l);\n    same(array($last['ip'], $last['ip_source']), array('198.51.100.4', 'x-forwarded-for'), 'trusted proxy: the right-most untrusted X-Forwarded-For hop');\n    use_cfg(array('signin_log' => array('dir' => $d, 'trusted_proxies' => array('10.0.0.0/8'), 'ip' => 'raw')), array('REMOTE_ADDR' => '10.1.2.3', 'HTTP_CF_CONNECTING_IP' => '198.51.100.9'));\n    tokenlock_log_event(array('event' => 'signin'));\n    $l = lines_of($d);\n    $last = end($l);\n    same(array($last['ip'], $last['ip_source']), array('198.51.100.9', 'cf-connecting-ip'), 'trusted proxy: CF-Connecting-IP');\n    use_cfg(array('signin_log' => array('dir' => $d, 'ip' => 'raw')), array('REMOTE_ADDR' => '203.0.113.6', 'HTTP_CF_CONNECTING_IP' => '198.51.100.9'));\n    tokenlock_log_event(array('event' => 'signin'));\n    $l = lines_of($d);\n"
+   },
+   {
+    "base_lines": [
+     426,
+     431
+    ],
+    "new": "    $r = tokenlock_log_viewer_response(array(), 'GET', $vis($admin));\n    ok($r['status'] === 503 && $hdrOk($r) && strpos($r['body'], '<table') === false, 'log off: 503, no table');\n    use_cfg(array('signin_log' => array('dir' => $d, 'ip' => 'raw')), array('REQUEST_URI' => '/tokenlock/log.php', 'REMOTE_ADDR' => '192.0.2.44', 'HTTP_USER_AGENT' => '<script>alert(1)</script>'));\n    tokenlock_log_event(array('event' => 'signin', 'result' => 'fail', 'code' => 'bad_signature', 'address' => $other));\n    tokenlock_log_event(array('event' => 'signin', 'result' => 'pass', 'code' => 'ok', 'address' => $admin));\n"
+   }
+  ],
+  "php/test/token-check-069.php": [
+   {
+    "base_lines": [
+     628,
+     634
+    ],
+    "new": "    @mkdir($D, 0700, true);\n    $docroot = realpath($W);\n    // 0.6.10: the 0.6.9 names are the legacy form ($legacy = true); the key itself adds 6 hex of the path.\n    // Was: tokenlock_tc_install_key($W . '/tokenlock', $docroot) === 'tokenlock' (and 'wallets-tokenlock').\n    same(tokenlock_tc_install_key($W . '/tokenlock', $docroot, true), 'tokenlock', 'install key (0.6.9 name): /tokenlock');\n    same(tokenlock_tc_install_key($W . '/wallets/tokenlock', $docroot, true), 'wallets-tokenlock', 'install key (0.6.9 name): /wallets/tokenlock');\n    same(tokenlock_tc_install_key($W . '/tokenlock', $docroot), 'tokenlock-' . substr(hash('sha256', 'tokenlock'), 0, 6), 'install key: /tokenlock + 6 hex of the path');\n    same(tokenlock_tc_install_key($TMP . '/b9/elsewhere', $docroot), null, 'install key: outside the web root = none');\n    same(tokenlock_tc_install_key($W, $docroot), null, 'install key: the web root itself = none');\n"
+   },
+   {
+    "base_lines": [
+     739,
+     746
+    ],
+    "new": "    same(array($r[0]['tc'], $r[0]['problem'], $r[0]['mode']), array($set, null, 'token_self'), 'whole copy: settings file alone turns on Token only on this server');\n    ok(isset($r[1]['ok']) && $r[1]['ok'] === true && $r[1]['assets'] === array('TOKENLOCK') && strpos($r[1]['message'], 'Requires: TOKENLOCK') !== false, 'whole copy: challenge.php issues a local challenge', json_encode($r[1] ?? null));\n    // 0.6.10: the key file name adds 6 hex of the copy's path. Was: '/tokenlock-data/.pass-key-tokenlock'.\n    $pk = $S . '/tokenlock-data/.pass-key-tokenlock-' . substr(hash('sha256', 'tokenlock'), 0, 6);\n    ok(is_file($pk) && substr(sprintf('%o', fileperms($pk)), -3) === '600', 'whole copy: the pass key was made on first use (0600)');\n    $errs = (string) @file_get_contents($S . '/err.log');\n    ok(strpos($errs, trim((string) @file_get_contents($pk))) === false && is_file($pk), 'the pass key never appears in the error log');\n    file_put_contents($S . '/www/tokenlock/config.php', \"<?php return array('site_key' => 'pk_test_b9', 'secret_key' => 'sk_test_b9_\" . str_repeat('x', 24) . \"', 'public_origin' => 'https://pepe.example', 'signin_log' => false, 'token_check' => array('source' => 'hosted'));\\n\");\n    $r = $run();\n"
+   }
+  ],
+  "php/tokenlock/config.sample.php": [
+   {
+    "base_lines": [
+     30,
+     44
+    ],
+    "new": "    'token_only' => true,\n\n    // Required (0.6.10): your site's address, scheme and host only, no path. Sign-in on this server (Approved Wallets,\n    // Approved Wallets + TOKEN, and Token checks on your own server) puts it in the message the wallet signs and in\n    // the pass, and refuses to run without it (500 bad_config). It is never taken from the request's Host header.\n    // If the site answers on both www and non-www, set the one you use, or set 'public_origin' => '' and list\n    // both in 'allowed_hosts' => array('example.com', 'www.example.com').\n    'public_origin' => 'https://example.com',\n\n    // Optional. 0.6.10: defaults to <parent of web root>/tokenlock-data/nonces when that private folder is usable,\n    // else the system temp directory. To keep the cache next to this library (blocked by .htaccess), use: __DIR__ . '/cache'\n    // 'cache_dir' => __DIR__ . '/cache',\n\n    // 'api_base' => 'https://tokenlock.ai',\n    // 0.6.10: by default each copy of the drop-in has its own cookie (tokenlock_pass_<8 hex>) on the folder it protects,\n    // so two copies on one site do not sign each other out. A 0.6.9 'tokenlock_pass' cookie still works once and is renamed.\n    // 'cookie_name' => 'tokenlock_pass', 'cookie_path' => '/',\n    // 'max_age_seconds' => 86400,\n\n"
+   },
+   {
+    "base_lines": [
+     70,
+     74
+    ],
+    "new": "    //     // 'strategy' => 'agree', 'agree' => 2,     // N servers must answer and agree\n    //     // 'min' => '1', 'timeout_ms' => 3000, 'cache_seconds' => 60, 'pass_ttl_seconds' => 900,\n    //     // 'recheck_holdings_seconds' => 300,       // 0.6.10: Token only re-checks a signed-in holder this often (0 = off)\n    // ),\n\n"
+   }
+  ],
+  "php/tokenlock/self-verify.php": [
+   {
+    "base_lines": [
+     115,
+     124
+    ],
+    "new": "\n// ------------------------------------------------------------------ nonce stores (spec §3: replay protection is yours)\n/**\n * 0.6.10: best-effort clean-up of a nonce folder: <nonce>.json older than 30 minutes (challenges live 10) and\n * <nonce>.json.taken.* older than 2 minutes (a take that died half way); at most $max files per run; never throws.\n * Returns how many files were deleted.\n */\nfunction tokenlock_sv_file_store_gc($dir, $max = 500, $now = null)\n{\n    $now = $now === null ? time() : $now;\n    $gone = 0;\n    $h = @opendir($dir);\n    if (!$h) {\n        return 0;\n    }\n    while ($gone < $max && ($f = readdir($h)) !== false) {\n        if (preg_match('/^[0-9a-f]{32}\\.json$/D', $f)) {\n            $age = 1800;\n        } elseif (preg_match('/^[0-9a-f]{32}\\.json\\.taken\\.[0-9a-f]+$/D', $f)) {\n            $age = 120;\n        } else {\n            continue;\n        }\n        $m = @filemtime($dir . '/' . $f);\n        if ($m !== false && $m < $now - $age && @unlink($dir . '/' . $f)) {\n            $gone++;\n        }\n    }\n    closedir($h);\n    return $gone;\n}\n\n/**\n * A store is array('put' => fn($nonce, $record, $expiresAtMs), 'take' => fn($nonce): ?array). take must be atomic.\n * 0.6.10: about 1 in 50 puts also cleans up old files (tokenlock_sv_file_store_gc); $forceGc = every put (tests).\n */\nfunction tokenlock_sv_file_store($dir, $forceGc = false)\n{\n    return array(\n        'put' => function ($n, $r, $e) use ($dir, $forceGc) {\n            if ($forceGc || random_int(1, 50) === 1) {\n                tokenlock_sv_file_store_gc($dir);\n            }\n            if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) {\n                tokenlock_sv_fail('store_unavailable', 'Nonce folder is not writable.', 503);\n"
+   },
+   {
+    "base_lines": [
+     1138,
+     1143
+    ],
+    "new": "{\n    return array(\n        'ok' => 'Signed in.', 'bad_pass' => 'Not a valid pass.', 'bad_name' => 'Names are 4–12 letters A–Z and do not start with A.', 'wrong_site' => 'This pass was issued for another site.', 'pass_revoked' => 'This pass was revoked. Sign in again.', 'bad_site' => '`site` must be your origin, e.g. https://shop.example.', 'route_not_allowed' => 'This key is not allowed on this route.', 'method_not_allowed' => 'This key is not allowed to use this method here.',\n        'environment_not_allowed' => 'This key is not allowed in this environment.', 'bad_path' => 'Not a valid path.', 'unknown_challenge' => 'This sign-in request is unknown or was already used. Start again.',\n        'expired' => 'This sign-in request expired. Start again.', 'bad_signature' => 'The signature does not match this address and message.', 'bad_address' => 'Not a Bitcoin address we support.',\n"
+   },
+   {
+    "base_lines": [
+     1163,
+     1169
+    ],
+    "new": "\n/**\n * 0.6.10: 'mainnet' for bc1… / 1… / 3… addresses, 'testnet' for testnet, signet and regtest (tb1… / bcrt1… /\n * m… / n… / 2…), null for anything else. From the prefix the decoder already accepts (bech32 HRP, base58 version byte).\n */\nfunction tokenlock_sv_address_network($address)\n{\n    $a = trim((string) $address);\n    if (preg_match('/^bc1/i', $a)) {\n        return 'mainnet';\n    }\n    if (preg_match('/^(tb|bcrt)1/i', $a)) {\n        return 'testnet';\n    }\n    $b = tokenlock_b58check_decode($a);\n    if ($b === null || strlen($b) !== 21) {\n        return null;\n    }\n    $v = ord($b[0]);\n    return ($v === 0x00 || $v === 0x05) ? 'mainnet' : (($v === 0x6f || $v === 0xc4) ? 'testnet' : null);\n}\n\n/**\n * Verify a sign-in with no call to our API (except the providers/policy you chose). Fails closed on any lookup error.\n * $cfg: store, holdings (provider callable), pass_secret (32+ chars), optional policy (source callable), clock_skew_seconds,\n * network ('mainnet' default, or 'testnet': testnet, signet and regtest addresses; 0.6.10).\n * 0.6.0: 'holdings' is optional. An Approved Wallets (v2) policy never reads holdings; a Token sign-in without\n * 'holdings' answers lookup_failed.\n"
+   },
+   {
+    "base_lines": [
+     1188,
+     1192
+    ],
+    "new": "    $address = trim((string) ($input['address'] ?? ''));\n    if (!tokenlock_decode_address($address)) {\n        return $out('bad_address');\n    }\n    // 0.6.10: mainnet addresses only, unless 'network' => 'testnet' (testnet, signet and regtest). The signature\n    // verifier is unchanged; this is sign-in policy, as on the hosted sign-in.\n    $net = $cfg['network'] ?? 'mainnet';\n    if ($net !== 'mainnet' && $net !== 'testnet') {\n        tokenlock_sv_fail('bad_options', \"'network' must be 'mainnet' or 'testnet'.\", 500);\n    }\n    if (tokenlock_sv_address_network($address) !== $net) {\n        return $out('bad_address');\n    }\n"
+   },
+   {
+    "base_lines": [
+     1305,
+     1309
+    ],
+    "new": "}\n\n/** 0.6.10: 'revoked_before' as ms since the epoch: an ISO 8601 time with a zone (Z or +hh:mm), else null. */\nfunction tokenlock_sv_revoked_ms($v)\n{\n    if (!is_string($v) || !preg_match('/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,6})?)?(Z|[+-]\\d{2}:\\d{2})$/D', $v)) {\n        return null;\n    }\n    $t = strtotime($v);\n    return $t === false ? null : $t * 1000;\n}\n\n/** Local pass: tl3.<base64url(json)>.<base64url(hmac-sha256)>, keyed by YOUR secret (never ours). */\nfunction tokenlock_sv_issue_pass($p, $secret)\n"
+   },
+   {
+    "base_lines": [
+     1335,
+     1340
+    ],
+    "new": "    }\n    foreach (array_keys($o) as $k) {\n        if (!in_array($k, array('pass_secret', 'policy', 'resource', 'identity_only', 'now', 'site', 'revoked_before'), true)) {\n            return $early('bad_resource');\n        }\n    }\n    // 0.6.10: 'revoked_before' (ISO time or ms): every pass issued before it is refused (pass_revoked), a kill\n    // switch for local passes without rotating the pass secret. Unreadable = configuration error (never ignored).\n    $revokedMs = null;\n    if (isset($o['revoked_before']) && $o['revoked_before'] !== '') {\n        $revokedMs = is_int($o['revoked_before']) ? $o['revoked_before'] : tokenlock_sv_revoked_ms($o['revoked_before']);\n        if ($revokedMs === null) {\n            return $early('bad_resource');\n        }\n"
+   },
+   {
+    "base_lines": [
+     1380,
+     1384
+    ],
+    "new": "        return $early('wrong_site');\n    }\n    if ($revokedMs !== null && (!isset($p['i']) || !is_int($p['i']) || $p['i'] < $revokedMs)) {\n        return $early('pass_revoked');\n    }\n    $now = $o['now'] ?? tokenlock_sv_now();\n    if (!is_int($now) && !is_float($now)) {\n"
+   }
+  ],
+  "php/tokenlock/signin-log.php": [
+   {
+    "base_lines": [
+     18,
+     23
+    ],
+    "new": " *   'signin_log' => array(\n *       'dir' => '/home/you/tokenlock-data/signin-log',\n *       'ip' => 'hash',               // 'hash' (default since 0.6.10: a local keyed hash only) or 'raw' (the IP too)\n *       'retention_days' => 90,       // 1-3650; whole monthly files are removed once all of their days are older\n *       'max_bytes' => 20971520,      // per monthly file, 65536-1073741824; when full, one log_full line, then nothing\n"
+   },
+   {
+    "base_lines": [
+     70,
+     75
+    ],
+    "new": "        return $memo;\n    }\n    $s = array('dir' => null, 'ip' => 'hash', 'retention_days' => 90, 'max_bytes' => 20971520, 'trusted_proxies' => array(),\n        'hosted' => true, 'admins' => array(), 'why' => null);\n    $cfg = function_exists('tokenlock_config') ? tokenlock_config() : array();\n"
+   },
+   {
+    "base_lines": [
+     140,
+     148
+    ],
+    "new": "    $docroot = tokenlock_log_docroot();\n    if ($dir === null) {\n        list($dataDir, , $dataWhy) = tokenlock_data_dir_resolve($cfg, $docroot);\n        if ($dataDir === null) {\n            if ($dataWhy === 'served') {\n                return $memo = $bad(\"the default data folder (next to DOCUMENT_ROOT) looks like another site's web root, so it is not used. Set signin_log => dir (or data_dir) to a folder outside every web root.\");\n            }\n            return $memo = $bad('DOCUMENT_ROOT is unknown, so there is no default folder outside the web root. Set signin_log => dir.');\n        }\n        $dir = $dataDir . '/signin-log';\n    }\n    $ok = tokenlock_log_prepare_dir($dir, $docroot);\n"
+   },
+   {
+    "base_lines": [
+     180,
+     184
+    ],
+    "new": "        return 'the folder must be an absolute path.';\n    }\n    // 0.6.10: a folder that is already prepared (exists, 0700, writable, deny-all files present, outside the web\n    // root) is accepted after a few stat calls: no parent walk, mkdir, chmod or protect writes. Always checked on disk\n    // (never remembered), so a folder removed or loosened later is prepared again.\n    if (!@is_link($dir) && @is_dir($dir) && @is_writable($dir) && @is_file($dir . '/.htaccess') && @is_file($dir . '/index.html')) {\n        $real = @realpath($dir);\n        $perm = @fileperms($dir);\n        if ($real !== false && !tokenlock_log_inside($real, $docroot) && $perm !== false && ($perm & 0077) === 0) {\n            return true;\n        }\n    }\n    // Refuse before creating anything: resolve the deepest existing parent and check it against the web root too.\n    $probe = $dir;\n"
+   },
+   {
+    "base_lines": [
+     193,
+     197
+    ],
+    "new": "        return 'the folder is inside the web root (DOCUMENT_ROOT), so it is refused.';\n    }\n    $created = array();\n    if (!@is_dir($dir)) {\n        $old = umask(0077);\n"
+   },
+   {
+    "base_lines": [
+     199,
+     203
+    ],
+    "new": "        if (!$made && !@is_dir($dir)) {\n            return 'the folder does not exist and could not be created.';\n        }\n        // 0.6.10: every folder mkdir made between the deepest existing parent and $dir.\n        for ($c = rtrim($dir, '/\\\\'); strlen($c) > strlen(rtrim($probe, '/\\\\')) && dirname($c) !== $c; $c = dirname($c)) {\n            $created[] = $c;\n        }\n    }\n"
+   },
+   {
+    "base_lines": [
+     212,
+     217
+    ],
+    "new": "        @chmod($real, 0700);\n    }\n    // 0.6.10: deny-all .htaccess + empty index.html in this folder, in every folder made above, and in the\n    // tokenlock-data folder it sits in, so a folder that a web server does reach serves nothing.\n    $protect = array_merge(array($real), $created);\n    if (basename(dirname($real)) === 'tokenlock-data') {\n        $protect[] = dirname($real);\n    }\n    foreach (array_unique($protect) as $p) {\n        tokenlock_data_dir_protect($p);\n    }\n    return true;\n}\n\n/**\n * 0.6.10: write, only when missing, a deny-all .htaccess (Apache 2.4 and 2.2) and an empty index.html into $dir.\n * Best effort: never throws, returns true when both files exist afterwards.\n */\nfunction tokenlock_data_dir_protect($dir)\n{\n    if (!is_string($dir) || $dir === '' || !@is_dir($dir) || @is_link($dir)) {\n        return false;\n    }\n    $files = array(\n        '.htaccess' => \"# TOKENLOCK private data: never served.\\n<IfModule mod_authz_core.c>\\n    Require all denied\\n</IfModule>\\n\"\n            . \"<IfModule !mod_authz_core.c>\\n    Order allow,deny\\n    Deny from all\\n</IfModule>\\n\",\n        'index.html' => '',\n    );\n    $ok = true;\n    foreach ($files as $name => $body) {\n        $f = rtrim($dir, '/\\\\') . '/' . $name;\n        if (@file_exists($f) || @is_link($f)) {\n            continue;\n        }\n        $h = @fopen($f, 'x');\n        if (!$h) {\n            $ok = false;\n            continue;\n        }\n        if ($body !== '') {\n            @fwrite($h, $body);\n        }\n        @fclose($h);\n        @chmod($f, 0644);\n    }\n    return $ok && @is_file(rtrim($dir, '/\\\\') . '/.htaccess') && @is_file(rtrim($dir, '/\\\\') . '/index.html');\n}\n\n/**\n * 0.6.10: does the folder above DOCUMENT_ROOT look like a web root itself? True when its name is public_html,\n * www, htdocs, html or httpdocs, or it holds index.php, index.html or .htaccess (cPanel addon domains and subdomains\n * often live at ~/public_html/addon.example, so their parent is the main site's web root).\n */\nfunction tokenlock_data_dir_parent_is_served($docroot)\n{\n    if (!is_string($docroot) || $docroot === '') {\n        return false;\n    }\n    $d = rtrim($docroot, '/\\\\');\n    $parent = dirname($d);\n    if ($parent === $d || $parent === '' || $parent === '.') {\n        return false;\n    }\n    if (in_array(strtolower(basename($parent)), array('public_html', 'www', 'htdocs', 'html', 'httpdocs'), true)) {\n        return true;\n    }\n    foreach (array('index.php', 'index.html', '.htaccess') as $f) {\n        if (@file_exists($parent . '/' . $f)) {\n            return true;\n        }\n    }\n    return false;\n}\n\n/**\n * 0.6.10: the private data folder. array(folder|null, explicit, why|null):\n *   - 'data_dir' in the settings (an absolute path) wins; it skips the web-root heuristic (the DOCUMENT_ROOT refusal in\n *     tokenlock_log_prepare_dir still applies);\n *   - otherwise <parent of DOCUMENT_ROOT>/tokenlock-data, unless that parent looks served (why 'served');\n *   - null with why 'no_docroot' when DOCUMENT_ROOT is unknown.\n * $cfg defaults to tokenlock_config(); pass it while the settings are still being built.\n */\nfunction tokenlock_data_dir_resolve($cfg = null, $docroot = null)\n{\n    if ($cfg === null) {\n        $cfg = function_exists('tokenlock_config') ? tokenlock_config() : array();\n    }\n    if (is_array($cfg) && isset($cfg['data_dir']) && is_string($cfg['data_dir']) && $cfg['data_dir'] !== '') {\n        return array(rtrim($cfg['data_dir'], '/\\\\'), true, null);\n    }\n    $docroot = $docroot !== null ? $docroot : tokenlock_log_docroot();\n    if ($docroot === null) {\n        return array(null, false, 'no_docroot');\n    }\n    if (tokenlock_data_dir_parent_is_served($docroot)) {\n        if (function_exists('tokenlock_notice_once')) {\n            tokenlock_notice_once('served_parent', \"[TOKENLOCK] the default data folder next to DOCUMENT_ROOT looks like another site's web root, so it is not used: \"\n                . \"the sign-in log is off and the automatic pass key is not made. Set 'data_dir' (and signin_log => dir) to a folder outside every web root.\");\n        }\n        return array(null, false, 'served');\n    }\n    return array(dirname($docroot) . '/tokenlock-data', false, null);\n}\n\n"
+   }
+  ],
+  "php/tokenlock/signin-ui.php": [
+   {
+    "base_lines": [
+     122,
+     127
+    ],
+    "new": "function tokenlock_ui_local_pass_opts($m)\n{\n    $o = array('pass_secret' => tokenlock_ui_pass_secret(), 'site' => tokenlock_local_origin_or_fail()); // 0.6.10\n    $cfg = tokenlock_config();\n    if (!empty($cfg['revoked_before'])) {\n        $o['revoked_before'] = $cfg['revoked_before']; // 0.6.10\n    }\n    if ($m['policy'] !== null || $m['mode'] !== TOKENLOCK_UI_MODE_TOKEN_SELF) {\n        $o['policy'] = tokenlock_ui_policy_source();\n"
+   },
+   {
+    "base_lines": [
+     182,
+     186
+    ],
+    "new": "    }\n    $memo = tokenlock_ui_mode_inner();\n    if (tokenlock_ui_is_local($memo['mode']) && tokenlock_local_origin() === null) {\n        // 0.6.10: a local sign-in needs 'public_origin' (or the Host in 'allowed_hosts'): refused as bad_config.\n        try {\n            tokenlock_local_origin_or_fail(); // logs the reason once\n        } catch (TokenlockException $e) {\n        }\n        $memo = array('mode' => null, 'policy' => null, 'error' => 'bad_config', 'why' => 'public_origin');\n    }\n    if ($memo['mode'] === null) {\n        // 0.6.8: the mode could not be established (policy fetch failed, expired, invalid; GMP off; bad config).\n"
+   },
+   {
+    "base_lines": [
+     338,
+     343
+    ],
+    "new": "}\n\n/**\n * One-time challenges live on disk next to the verification cache (never under the web root unless you put it there).\n * 0.6.10: with no 'cache_dir', that is <tokenlock-data>/nonces when the data folder is usable (else the system\n * temp folder, with one notice); about 1 in 50 challenges also cleans up old files.\n */\nfunction tokenlock_ui_store()\n{\n"
+   },
+   {
+    "base_lines": [
+     345,
+     354
+    ],
+    "new": "}\n\n/** 0.6.10: challenges per keyed IP hash per window (10 minutes, like a challenge's life). */\ndefine('TOKENLOCK_CHALLENGE_LIMIT', 30);\ndefine('TOKENLOCK_CHALLENGE_WINDOW_S', 600);\n\n/**\n * 0.6.10: count this challenge request against its IP (a keyed hash, never the IP itself), in\n * <tokenlock-data>/ratelimit/<hash>.json under flock. Returns null when allowed, or the seconds to wait. When the data\n * folder is unavailable the limit is skipped with one notice (it never blocks sign-in on its own).\n */\nfunction tokenlock_ui_challenge_limit($now = null)\n{\n    $now = $now === null ? time() : (int) $now;\n    list($data) = tokenlock_data_dir_resolve();\n    $dir = $data === null ? null : $data . '/ratelimit';\n    if ($dir === null || tokenlock_log_prepare_dir($dir, tokenlock_log_docroot()) !== true) {\n        tokenlock_notice_once('ratelimit_off', '[TOKENLOCK] challenge rate limit is off: the private data folder is not available (set data_dir).');\n        return null;\n    }\n    list($ip) = tokenlock_log_client_ip(tokenlock_trusted_proxies()); // the same proxies as the sign-in log\n    $key = tokenlock_log_ip_key($data);\n    if ($key === null || !is_string($ip) || $ip === '') {\n        return null;\n    }\n    if (random_int(1, 50) === 1) {\n        tokenlock_ui_ratelimit_gc($dir, TOKENLOCK_CHALLENGE_WINDOW_S, $now);\n    }\n    $f = $dir . '/' . substr(hash_hmac('sha256', 'challenge|' . $ip, $key), 0, 32) . '.json';\n    $old = umask(0077);\n    $h = @fopen($f, 'c+');\n    umask($old);\n    if (!$h) {\n        return null;\n    }\n    $wait = null;\n    if (@flock($h, LOCK_EX)) {\n        $raw = stream_get_contents($h);\n        $list = is_string($raw) ? json_decode($raw, true) : null;\n        $list = is_array($list) ? array_values(array_filter($list, function ($t) use ($now) {\n            return is_int($t) && $t > $now - TOKENLOCK_CHALLENGE_WINDOW_S && $t <= $now + 60;\n        })) : array();\n        if (count($list) >= TOKENLOCK_CHALLENGE_LIMIT) {\n            $wait = max(1, min($list) + TOKENLOCK_CHALLENGE_WINDOW_S - $now);\n        } else {\n            $list[] = $now;\n            ftruncate($h, 0);\n            rewind($h);\n            fwrite($h, json_encode($list));\n        }\n        flock($h, LOCK_UN);\n    }\n    fclose($h);\n    return $wait;\n}\n\n/** 0.6.10: delete *.json files older than $maxAge seconds in $dir (rate-limit files), at most 500; never throws. */\nfunction tokenlock_ui_ratelimit_gc($dir, $maxAge, $now)\n{\n    $h = @opendir($dir);\n    if (!$h) {\n        return;\n    }\n    $gone = 0;\n    while ($gone < 500 && ($f = readdir($h)) !== false) {\n        if (preg_match('/^[0-9a-f]{32}\\.json$/D', $f) && ($m = @filemtime($dir . '/' . $f)) !== false && $m < $now - $maxAge && @unlink($dir . '/' . $f)) {\n            $gone++;\n        }\n    }\n    closedir($h);\n}\n\n/**\n * 0.6.10: tokenlock_local_origin_or_fail() for the JSON endpoints: 500 bad_config with the fix when there is no\n * 'public_origin' (and the Host is not in 'allowed_hosts'). Nothing is written before this answers.\n */\nfunction tokenlock_ui_local_origin()\n{\n    try {\n        return tokenlock_local_origin_or_fail();\n    } catch (TokenlockException $e) {\n        tokenlock_log_event(array('event' => 'challenge', 'via' => 'self-verify', 'result' => 'fail', 'code' => 'bad_config'));\n        tokenlock_send_json(500, array('ok' => false, 'code' => 'bad_config', 'error' => TOKENLOCK_LOCAL_ORIGIN_FIX));\n    }\n    return ''; // not reached\n}\n\n/**\n * Same-site check for the JSON endpoints: a browser Origin header, when present, must be this site. 0.6.10: for a\n * local sign-in the site is tokenlock_local_origin_or_fail(), never the bare Host header.\n */\nfunction tokenlock_ui_check_origin($local = false)\n{\n    $origin = isset($_SERVER['HTTP_ORIGIN']) ? (string) $_SERVER['HTTP_ORIGIN'] : '';\n    if ($origin !== '' && $origin !== ($local ? tokenlock_ui_local_origin() : tokenlock_self_origin())) {\n        tokenlock_log_event(array('event' => 'bad_origin', 'via' => 'self-verify', 'result' => 'fail', 'code' => 'bad_origin', 'extra' => array('origin' => $origin)));\n        tokenlock_send_json(403, array('ok' => false, 'code' => 'bad_origin', 'error' => 'Wrong site.'));\n"
+   },
+   {
+    "base_lines": [
+     360,
+     364
+    ],
+    "new": "    if ($m['mode'] === TOKENLOCK_UI_MODE_TOKEN) {\n        tokenlock_send_json(409, array('ok' => false, 'code' => 'hosted_sign_in', 'error' => 'This site signs in with the hosted Token check.'));\n    }\n    if (isset($m['why']) && $m['why'] === 'public_origin') {\n        // 0.6.10: local sign-in without 'public_origin' (Host not in 'allowed_hosts'): a settings fix, not an outage.\n        tokenlock_send_json(500, array('ok' => false, 'code' => 'bad_config', 'error' => TOKENLOCK_LOCAL_ORIGIN_FIX));\n    }\n    tokenlock_headers_retry();\n"
+   },
+   {
+    "base_lines": [
+     388,
+     394
+    ],
+    "new": "        tokenlock_ui_refuse_mode($m);\n    }\n    $site = tokenlock_ui_local_origin(); // 0.6.10: before the store is touched\n    tokenlock_ui_check_origin(true);\n    $wait = tokenlock_ui_challenge_limit(); // 0.6.10: 30 challenges per IP per 10 minutes\n    if ($wait !== null) {\n        tokenlock_log_event(array('event' => 'challenge', 'via' => 'self-verify', 'mode' => $m['mode'], 'result' => 'fail', 'code' => 'rate_limited'));\n        if (!headers_sent()) {\n            header('Retry-After: ' . (int) $wait);\n        }\n        tokenlock_send_json(429, array('ok' => false, 'code' => 'rate_limited', 'error' => 'Too many sign-in requests from this network. Try again in a few minutes.'));\n    }\n    $sv = tokenlock_ui_self_verify_cfg();\n    $o = array('site' => $site, 'store' => tokenlock_ui_store());\n    if (isset($sv['pass_ttl_seconds'])) {\n        $o['pass_ttl_seconds'] = (int) $sv['pass_ttl_seconds'];\n"
+   },
+   {
+    "base_lines": [
+     483,
+     487
+    ],
+    "new": "        tokenlock_ui_refuse_mode($m);\n    }\n    $site = tokenlock_ui_local_origin(); // 0.6.10\n    tokenlock_ui_check_origin(true);\n    $cfg = tokenlock_config();\n    $sv = tokenlock_ui_self_verify_cfg();\n"
+   },
+   {
+    "base_lines": [
+     490,
+     500
+    ],
+    "new": "    $taken = null;\n    $innerTake = $store['take'];\n    $store['take'] = function ($cid) use ($innerTake, &$taken, $site) {\n        $r = call_user_func($innerTake, $cid);\n        $taken = $r;\n        // 0.6.10: the pass is issued for the challenge's site, so a challenge made for any other origin (an older\n        // Host-based one, or before 'public_origin' changed) is unknown here. It is used up all the same (single use).\n        if (is_array($r) && (!isset($r['site']) || $r['site'] !== $site)) {\n            return null;\n        }\n        return $r;\n    };\n    $vcfg = array('store' => $store, 'pass_secret' => tokenlock_ui_pass_secret(), 'network' => isset($cfg['network']) ? $cfg['network'] : 'mainnet'); // 0.6.10\n    if ($m['mode'] !== TOKENLOCK_UI_MODE_TOKEN_SELF || $m['policy'] !== null) {\n        $vcfg['policy'] = tokenlock_ui_policy_source();\n"
+   },
+   {
+    "base_lines": [
+     596,
+     601
+    ],
+    "new": "            tokenlock_ui_unavailable($api);\n        }\n        if (is_array($v) && !empty($v['valid']) && !empty($v['allowed']) && isset($v['code']) && $v['code'] === 'ok' && $m['mode'] === TOKENLOCK_UI_MODE_TOKEN_SELF) {\n            // 0.6.10: Token only: the pass must name a Token this site names now, live at most 24 h, and its holder is\n            // re-checked every 'recheck_holdings_seconds' (default 300). Held: the pass is renewed (same expiry).\n            list($assets, $any) = tokenlock_ui_token_requirement($m['policy']);\n            $cfgAll = tokenlock_config();\n            $x = tokenlock_tc_token_pass_checks($pass, isset($cfgAll['token_check']) ? $cfgAll['token_check'] : array(), $po['pass_secret'], $assets, $any, $cfgAll['cache_dir']);\n            if (!$x['ok'] && $x['unavailable']) {\n                tokenlock_log_event(array('event' => 'pass_check', 'via' => 'self-verify', 'mode' => $m['mode'], 'result' => 'fail', 'code' => 'balance_unavailable', 'pass' => $pass));\n                tokenlock_ui_unavailable($api); // fails closed; the pass is kept for when a balance server answers again\n            }\n            if (!$x['ok']) {\n                $v = array('valid' => false, 'allowed' => false, 'code' => $x['code'], 'reason' => $x['reason']);\n            } elseif ($x['pass'] !== null) {\n                tokenlock_send_cookie(tokenlock_pass_cookie($x['pass'], array('expires_at' => isset($v['expires_at']) ? $v['expires_at'] : '')));\n                $renewed = $x['pass'];\n            }\n        }\n        if (is_array($v) && !empty($v['valid']) && !empty($v['allowed']) && isset($v['code']) && $v['code'] === 'ok') {\n            tokenlock_migrate_cookie($pass, $v, isset($renewed) ? $renewed : null); // 0.6.10\n            return array(\n                'mode' => $m['mode'],\n"
+   },
+   {
+    "base_lines": [
+     605,
+     609
+    ],
+    "new": "            );\n        }\n        if (tokenlock_pass_is_legacy($pass) && !(is_array($v) && (!empty($v['valid']) || !empty($v['identity_valid'])))) {\n            // 0.6.10: an old-name cookie that is not this copy's pass: as if signed out; the cookie is left alone.\n            $pass = null;\n            $v = null;\n        }\n    }\n    if (is_string($pass) && $pass !== '' && is_array($v)) {\n        $code = is_array($v) && isset($v['code']) ? $v['code'] : 'bad_pass';\n        // 0.6.8: a presented pass that was refused here (expired, forged, no longer listed, not allowed on this page).\n"
+   }
+  ],
+  "php/tokenlock/token-check.php": [
+   {
+    "base_lines": [
+     146,
+     151
+    ],
+    "new": "        return \"'token_check' must be an array (or left out).\";\n    }\n    $known = array('source', 'servers', 'strategy', 'agree', 'assets', 'min', 'timeout_ms', 'cache_seconds', 'unconfirmed', 'pass_secret', 'pass_secret_env', 'pass_ttl_seconds', 'http',\n        'recheck_holdings_seconds');\n    foreach ($tc as $k => $v) {\n        if (!in_array($k, $known, true)) {\n"
+   },
+   {
+    "base_lines": [
+     202,
+     206
+    ],
+    "new": "    if (isset($tc['pass_ttl_seconds']) && !(is_int($tc['pass_ttl_seconds']) && $tc['pass_ttl_seconds'] >= 60 && $tc['pass_ttl_seconds'] <= 86400)) {\n        return \"'token_check' => 'pass_ttl_seconds' must be a whole number from 60 to 86400.\";\n    }\n    if (isset($tc['recheck_holdings_seconds']) && !(is_int($tc['recheck_holdings_seconds']) && ($tc['recheck_holdings_seconds'] === 0\n        || ($tc['recheck_holdings_seconds'] >= 60 && $tc['recheck_holdings_seconds'] <= 3600)))) {\n        return \"'token_check' => 'recheck_holdings_seconds' must be 0 (off) or a whole number from 60 to 3600.\";\n    }\n    if (isset($tc['pass_secret']) && (!is_string($tc['pass_secret']) || strlen($tc['pass_secret']) < 32)) {\n"
+   },
+   {
+    "base_lines": [
+     743,
+     747
+    ],
+    "new": "\n/**\n * 0.6.10: best-effort clean-up of the balance cache: entries older than $maxAge seconds (twice the cache\n * lifetime), at most $max per run; never throws. Returns how many were deleted.\n */\nfunction tokenlock_tc_cache_gc($dir, $maxAge, $max = 500, $now = null)\n{\n    $now = $now === null ? time() : $now;\n    $gone = 0;\n    $h = @opendir($dir);\n    if (!$h) {\n        return 0;\n    }\n    while ($gone < $max && ($f = readdir($h)) !== false) {\n        if (!preg_match('/^[0-9a-f]{64}\\.json(\\.[0-9a-f]+)?$/D', $f)) {\n            continue;\n        }\n        $m = @filemtime($dir . '/' . $f);\n        if ($m !== false && $m < $now - max(1, (int) $maxAge) && @unlink($dir . '/' . $f)) {\n            $gone++;\n        }\n    }\n    closedir($h);\n    return $gone;\n}\n\n/**\n * The check. Returns array('holdings' => asset => array('held', 'how', 'quantity'), 'servers' => hosts that answered,\n * 'cached' => bool). Throws TokenlockTcNoAnswer('balance_unavailable' | 'balance_disagreement'); $meta gets the\n"
+   },
+   {
+    "base_lines": [
+     798,
+     802
+    ],
+    "new": "        // refusal or an error is never cached, so a new holder is never kept out by an old answer.\n        $dir = dirname($cf);\n        if (!empty($n['force_gc']) || random_int(1, 50) === 1) {\n            tokenlock_tc_cache_gc($dir, 2 * $n['cache_seconds'], 500, $now); // 0.6.10\n        }\n        if (is_dir($dir) || @mkdir($dir, 0700, true)) {\n            $tmp = $cf . '.' . bin2hex(random_bytes(4));\n"
+   },
+   {
+    "base_lines": [
+     857,
+     873
+    ],
+    "new": "}\n\n/**\n * The private data folder (the sign-in log's too): 'data_dir' when set, else <parent of DOCUMENT_ROOT>/tokenlock-data.\n * null when DOCUMENT_ROOT is unknown or, since 0.6.10, when that default parent looks like another site's web root\n * (the automatic pass key and the settings file are then not used: fails closed). $cfg: see tokenlock_data_dir_resolve.\n */\nfunction tokenlock_tc_data_dir($docroot = null, $cfg = null)\n{\n    if (function_exists('tokenlock_data_dir_resolve')) {\n        list($dir) = tokenlock_data_dir_resolve($cfg, $docroot);\n        return $dir;\n    }\n    return null; // signin-log.php not loaded: no checked folder, so none (fails closed)\n}\n\n/**\n * This copy of the drop-in, named by its folder under the web root. 0.6.10: the readable name plus 6 hex of\n * SHA-256 of the exact folder path, so /wallets/tokenlock ('wallets-tokenlock-<6 hex>') and /wallets-tokenlock\n * ('wallets-tokenlock-<other 6 hex>') no longer share a key file. $legacy = true: the 0.6.9 name ('wallets-tokenlock'),\n * read only to migrate. null when the folder is not under DOCUMENT_ROOT.\n */\nfunction tokenlock_tc_install_key($installDir = null, $docroot = null, $legacy = false)\n{\n    $docroot = $docroot !== null ? $docroot : (function_exists('tokenlock_log_docroot') ? tokenlock_log_docroot() : null);\n"
+   },
+   {
+    "base_lines": [
+     875,
+     882
+    ],
+    "new": "        return null;\n    }\n    $rel = trim(str_replace('\\\\', '/', substr($dir, strlen(rtrim($docroot, '/')))), '/');\n    $key = str_replace('/', '-', $rel);\n    if (!preg_match('/^[A-Za-z0-9._-]{1,120}$/D', $key) || $key[0] === '.') {\n        return null;\n    }\n    return $legacy ? $key : $key . '-' . substr(hash('sha256', $rel), 0, 6);\n}\n\n"
+   },
+   {
+    "base_lines": [
+     886,
+     896
+    ],
+    "new": " * half-written key). Never logged or shown. null when it cannot be read or made: sign-in is then refused (fails closed).\n */\nfunction tokenlock_tc_auto_pass_key($dataDir = null, $installKey = null, $docroot = null, $legacyKey = null)\n{\n    static $memo = array();\n    $docroot = $docroot !== null ? $docroot : (function_exists('tokenlock_log_docroot') ? tokenlock_log_docroot() : null);\n    $dataDir = $dataDir !== null ? $dataDir : tokenlock_tc_data_dir($docroot);\n    if ($installKey === null) {\n        $installKey = tokenlock_tc_install_key(null, $docroot);\n        $legacyKey = $legacyKey !== null ? $legacyKey : tokenlock_tc_install_key(null, $docroot, true);\n    }\n    if ($dataDir === null || $installKey === null || !function_exists('tokenlock_log_prepare_dir')) {\n        return null;\n"
+   },
+   {
+    "base_lines": [
+     919,
+     923
+    ],
+    "new": "    };\n    $k = $read();\n    if ($k === null && !file_exists($f) && is_string($legacyKey) && $legacyKey !== '' && $legacyKey !== $installKey) {\n        // 0.6.10: the 0.6.9 key file of this name moves to the new name, once: rename is atomic, so when two\n        // folders shared the old name (the collision being fixed), the first to arrive keeps it and the other makes its\n        // own key. Signed-in visitors of that first copy stay signed in.\n        $oldF = $dataDir . '/.pass-key-' . $legacyKey;\n        if (is_file($oldF) && !is_link($oldF)) {\n            @rename($oldF, $f);\n            clearstatcache(true, $f);\n            $k = $read();\n        }\n    }\n    if ($k === null && !file_exists($f)) {\n        $old = umask(0077);\n"
+   },
+   {
+    "base_lines": [
+     950,
+     955
+    ],
+    "new": " * Returns array(settings|null, problem code|null, file|null).\n */\nfunction tokenlock_tc_settings_file($dataDir = null, $installKey = null, $docroot = null, $hasExt = null, $cfg = null)\n{\n    $hasExt = $hasExt !== null ? $hasExt : function ($e) {\n"
+   },
+   {
+    "base_lines": [
+     956,
+     967
+    ],
+    "new": "    };\n    $docroot = $docroot !== null ? $docroot : (function_exists('tokenlock_log_docroot') ? tokenlock_log_docroot() : null);\n    $dataDir = $dataDir !== null ? $dataDir : tokenlock_tc_data_dir($docroot, $cfg);\n    $legacyKey = null;\n    if ($installKey === null) {\n        $installKey = tokenlock_tc_install_key(null, $docroot);\n        $legacyKey = tokenlock_tc_install_key(null, $docroot, true); // 0.6.10: a 0.6.9 per-copy file still applies\n    }\n    if ($dataDir === null) {\n        return array(null, null, null);\n    }\n    $file = null;\n    foreach (array($installKey !== null ? $dataDir . '/token-check.' . $installKey . '.json' : null,\n        $legacyKey !== null ? $dataDir . '/token-check.' . $legacyKey . '.json' : null, $dataDir . '/token-check.json') as $c) {\n        if ($c !== null && (is_link($c) || file_exists($c))) {\n            $file = $c;\n"
+   },
+   {
+    "base_lines": [
+     993,
+     1002
+    ],
+    "new": "}\n\n/** 0.6.10: the payload of a tl3 pass whose HMAC was already checked, or null. */\nfunction tokenlock_tc_pass_payload($pass)\n{\n    if (!preg_match('/^tl3\\.([A-Za-z0-9_-]+)\\.[A-Za-z0-9_-]{43}$/D', (string) $pass, $m)) {\n        return null;\n    }\n    $p = json_decode((string) tokenlock_sv_b64url_decode($m[1]), true);\n    return is_array($p) ? $p : null;\n}\n\n/**\n * 0.6.10: the Token only checks on a local pass that already verified (identity only):\n *   1. its Tokens ('h') include one this site names now ($assets; with $anyName and no assets, any Token), else bad_pass;\n *   2. its lifetime e - i is at most 24 h, else bad_pass;\n *   3. every 'recheck_holdings_seconds' (default 300; 0 = off) since its 'i' or its last re-check ('r'), the Token check\n *      runs again for its address (the cached check of sign-in). Not held any more: no_token (the caller clears the\n *      cookie). No balance server answered: 'unavailable' (fails closed; the cookie is kept). Held: the pass is re-minted\n *      with 'r' = now and the same 'i' and 'e' (never longer), for the caller to set.\n * $now in ms. Returns array('ok' => true, 'pass' => re-minted pass|null) or array('ok' => false, 'code', 'reason', 'unavailable').\n */\nfunction tokenlock_tc_token_pass_checks($pass, $tcRaw, $secret, $assets, $anyName, $cacheDir, $now = null)\n{\n    $now = $now === null ? tokenlock_sv_now() : (int) $now;\n    $bad = array('ok' => false, 'code' => 'bad_pass', 'reason' => 'Not a valid pass.', 'unavailable' => false);\n    $p = tokenlock_tc_pass_payload($pass);\n    if ($p === null || !isset($p['sub'], $p['i'], $p['e']) || !is_string($p['sub']) || !is_int($p['i']) || !is_int($p['e'])) {\n        return $bad;\n    }\n    $held = (isset($p['h']) && is_array($p['h'])) ? array_values(array_filter($p['h'], 'is_string')) : array();\n    $assets = array_values(array_filter(is_array($assets) ? $assets : array(), 'is_string'));\n    $match = $assets ? array_values(array_intersect($held, $assets)) : ($anyName ? $held : array());\n    if (!$match) {\n        return $bad; // minted for no Token, or for a Token this site no longer names\n    }\n    if ($p['e'] - $p['i'] > 86400000 || $p['e'] <= $p['i']) {\n        return $bad; // never longer than 24 h, whoever minted it\n    }\n    $every = (is_array($tcRaw) && isset($tcRaw['recheck_holdings_seconds'])) ? (int) $tcRaw['recheck_holdings_seconds'] : 300;\n    if ($every <= 0) {\n        return array('ok' => true, 'pass' => null);\n    }\n    $last = max($p['i'], (isset($p['r']) && is_int($p['r']) && $p['r'] <= $now) ? $p['r'] : 0);\n    if ($now - $last <= $every * 1000) {\n        return array('ok' => true, 'pass' => null);\n    }\n    try {\n        $n = tokenlock_tc_settings($tcRaw, $cacheDir);\n        $want = $assets ? $match : $held;\n        $r = tokenlock_tc_check($n, $p['sub'], $want, $m, intdiv($now, 1000));\n    } catch (TokenlockTcNoAnswer $e) {\n        return array('ok' => false, 'code' => 'balance_unavailable', 'reason' => 'Could not check the Token balance right now. Try again in a minute.', 'unavailable' => true);\n    } catch (Throwable $e) {\n        return array('ok' => false, 'code' => 'balance_unavailable', 'reason' => 'Could not check the Token balance right now. Try again in a minute.', 'unavailable' => true);\n    }\n    $still = false;\n    foreach ($r['holdings'] as $h) {\n        $still = $still || (is_array($h) && !empty($h['held']));\n    }\n    if (!$still) {\n        return array('ok' => false, 'code' => 'no_token', 'reason' => 'This wallet no longer holds the Token. Sign in again.', 'unavailable' => false);\n    }\n    $p['r'] = $now;\n    unset($p['v']);\n    return array('ok' => true, 'pass' => tokenlock_sv_issue_pass($p, $secret));\n}\n\n/**\n * 0.6.9: the pass check for tokenlock_require() / tokenlock_pass() / early.php on a token_self site: the local pass\n * (identity only; a Token only site has no route rules), never the hosted API. Same answer shape as the hosted check.\n * 0.6.10: then tokenlock_tc_token_pass_checks(): a re-minted pass is set as the cookie; no balance answer throws\n * (503, the cookie is kept); every other refusal is an invalid pass (the caller clears the cookie). $now: ms, tests only.\n */\nfunction tokenlock_tc_check_local_pass($pass, $cfg, $now = null)\n{\n    if (!extension_loaded('gmp')) {\n"
+   },
+   {
+    "base_lines": [
+     1007,
+     1015
+    ],
+    "new": "        throw new TokenlockException(\"'token_check' pass secret is missing or shorter than 32 characters.\", 0, 'bad_config');\n    }\n    $po = array('pass_secret' => $secret, 'identity_only' => true, 'site' => tokenlock_local_origin_or_fail()); // 0.6.10\n    if ($now !== null) {\n        $po['now'] = (int) $now;\n    }\n    if (!empty($cfg['revoked_before'])) {\n        $po['revoked_before'] = $cfg['revoked_before']; // 0.6.10\n    }\n    $v = tokenlock_sv_verify_local_pass((string) $pass, $po);\n    if (is_array($v) && !empty($v['valid']) && !empty($v['allowed'])) {\n        $info = array('valid' => true, 'allowed' => true, 'address' => isset($v['address']) ? $v['address'] : '', 'assets_held' => isset($v['assets_held']) && is_array($v['assets_held']) ? $v['assets_held'] : array(),\n            'expires_at' => isset($v['expires_at']) ? $v['expires_at'] : '', 'via' => 'self-verify');\n        $n = tokenlock_tc_settings($cfg['token_check'], isset($cfg['cache_dir']) ? $cfg['cache_dir'] : null);\n        $x = tokenlock_tc_token_pass_checks((string) $pass, $cfg['token_check'], $secret, $n['assets'], false, isset($cfg['cache_dir']) ? $cfg['cache_dir'] : null, $now);\n        if (!$x['ok']) {\n            if ($x['unavailable']) {\n                throw new TokenlockException($x['reason'], 503, 'network');\n            }\n            return array('valid' => false, 'code' => $x['code'], 'reason' => $x['reason']);\n        }\n        if ($x['pass'] !== null && !headers_sent()) {\n            tokenlock_send_cookie(tokenlock_pass_cookie($x['pass'], $info));\n        }\n        if ($x['pass'] !== null) {\n            $info['renewed_pass'] = $x['pass'];\n        }\n        return $info;\n    }\n    return array('valid' => false, 'code' => is_array($v) && isset($v['code']) ? $v['code'] : 'bad_pass', 'reason' => is_array($v) && isset($v['reason']) ? $v['reason'] : 'Not a valid pass.');\n"
+   }
+  ],
+  "php/tokenlock/tokenlock.php": [
+   {
+    "base_lines": [
+     56,
+     60
+    ],
+    "new": "        $_tokenlock_config['api_base'] = rtrim($_tokenlock_config['api_base'], '/');\n    }\n    $_tokenlock_config['cache_dir'] = tokenlock_default_cache_dir($_tokenlock_config); // 0.6.10\n    $_tokenlock_config = array_merge($_tokenlock_config, tokenlock_default_cookie($_tokenlock_config)); // 0.6.10\n    return $_tokenlock_config;\n}\n"
+   },
+   {
+    "base_lines": [
+     68,
+     76
+    ],
+    "new": "        'after_sign_in' => '/holders/',\n        'after_sign_out' => '/',\n        // 0.6.10: '' = tokenlock_pass_<8 hex of this copy's install key> and the folder this copy protects, so two copies\n        // on one site no longer overwrite each other's cookie (tokenlock_default_cookie()). Set them to keep fixed values.\n        'cookie_name' => '',\n        'cookie_path' => '',\n        'max_age_seconds' => 86400,\n        // 0.6.10: '' = <tokenlock-data>/nonces when the private data folder is usable, else the system temp folder.\n        'cache_dir' => '',\n        'timeout_seconds' => 8,\n        'public_origin' => '',\n"
+   },
+   {
+    "base_lines": [
+     105,
+     109
+    ],
+    "new": "        // See token-check.php and php/README.md \"Token checks on your own server\".\n        'token_check' => array(),\n        // 0.6.10: the private data folder (automatic pass key, sign-in log, nonces, settings file). '' = default\n        // <parent of DOCUMENT_ROOT>/tokenlock-data, which is not used when that parent looks like another site's web root\n        // (cPanel addon domains). An absolute path outside every web root.\n        'data_dir' => '',\n        // 0.6.10: local sign-in (self_verify, Approved Wallets, token_self) needs 'public_origin'. Without it, the Host\n        // header is accepted only when it is one of these (exact host or host:port), for example array('example.com').\n        'allowed_hosts' => array(),\n        // 0.6.10: which Bitcoin addresses local sign-in accepts: 'mainnet' (default) or 'testnet' (testnet, signet and\n        // regtest, for development). Others are refused as bad_address.\n        'network' => 'mainnet',\n        // 0.6.10: local passes (self_verify, Approved Wallets, token_self) issued before this ISO time are refused, e.g.\n        // '2026-12-08T12:00:00Z': signs everyone out without rotating the pass secret. '' = off.\n        'revoked_before' => '',\n    );\n}\n"
+   },
+   {
+    "base_lines": [
+     179,
+     184
+    ],
+    "new": "        // 0.6.9: 'token_check' may live in a settings file outside the web root (config.php's own 'token_check' wins).\n        require_once dirname(__FILE__) . '/token-check.php';\n        list($tcFile, $tcWhy) = tokenlock_tc_settings_file(null, null, null, null, $cfg); // $cfg: settings still being built\n        if ($tcFile !== null) {\n            $cfg['token_check'] = $tcFile;\n"
+   },
+   {
+    "base_lines": [
+     214,
+     223
+    ],
+    "new": "    }\n    $cfg['api_base'] = is_string($cfg['api_base']) ? rtrim($cfg['api_base'], '/') : $cfg['api_base'];\n    $cfg['cache_dir'] = tokenlock_default_cache_dir($cfg);\n    $cfg = array_merge($cfg, tokenlock_default_cookie($cfg)); // 0.6.10\n    $_tokenlock_config = $cfg;\n    return $_tokenlock_config;\n}\n\n/** 0.6.10: the cookie name 0.6.9 and earlier used by default; still read once, for migration only. */\ndefine('TOKENLOCK_LEGACY_COOKIE', 'tokenlock_pass');\n\n/** 0.6.10: this copy's folder as a URL path ('/a/tokenlock'), or null when it is not under DOCUMENT_ROOT. */\nfunction tokenlock_install_url_path()\n{\n    $docroot = function_exists('tokenlock_log_docroot') ? tokenlock_log_docroot() : null;\n    $dir = @realpath(dirname(__FILE__));\n    if ($docroot === null || $dir === false || strpos($dir . '/', rtrim($docroot, '/') . '/') !== 0 || $dir === rtrim($docroot, '/')) {\n        return null;\n    }\n    return '/' . trim(str_replace('\\\\', '/', substr($dir, strlen(rtrim($docroot, '/')))), '/');\n}\n\n/**\n * 0.6.10: defaults for 'cookie_name' and 'cookie_path' when they are not set.\n *   name: tokenlock_pass_<first 8 hex of sha256(install key)> (install key: tokenlock_tc_install_key(), e.g. 'a-tokenlock').\n *   path: the folder this copy protects: the longest common folder of this copy's parent folder ('/a' for /a/tokenlock),\n *         the sign-in page's folder and the after-sign-in page's folder. '/' when any of them is unknown.\n * Unknown install (not under DOCUMENT_ROOT): 'tokenlock_pass' and '/', exactly as before.\n * Returns only array('cookie_name' => …, 'cookie_path' => …) for the caller to merge.\n */\nfunction tokenlock_default_cookie($cfg)\n{\n    $cfg = is_array($cfg) ? $cfg : array();\n    $nameSet = isset($cfg['cookie_name']) && is_string($cfg['cookie_name']) && $cfg['cookie_name'] !== '';\n    $pathSet = isset($cfg['cookie_path']) && is_string($cfg['cookie_path']) && $cfg['cookie_path'] !== '';\n    $out = array('cookie_name' => $nameSet ? $cfg['cookie_name'] : null, 'cookie_path' => $pathSet ? $cfg['cookie_path'] : null);\n    if ($nameSet && $pathSet) {\n        return $out;\n    }\n    require_once dirname(__FILE__) . '/token-check.php';\n    $install = tokenlock_tc_install_key();\n    $url = tokenlock_install_url_path();\n    if (!$nameSet) {\n        $out['cookie_name'] = $install !== null ? 'tokenlock_pass_' . substr(hash('sha256', $install), 0, 8) : TOKENLOCK_LEGACY_COOKIE;\n    }\n    if (!$pathSet) {\n        $dirs = array();\n        $dirs[] = $url !== null ? dirname($url) : null;\n        foreach (array('sign_in_page', 'after_sign_in') as $k) {\n            $v = isset($cfg[$k]) && is_string($cfg[$k]) ? $cfg[$k] : '';\n            $v = preg_replace('/[?#].*$/s', '', $v);\n            $dirs[] = ($v !== '' && $v[0] === '/' && strpos($v, '//') !== 0) ? (substr($v, -1) === '/' ? rtrim($v, '/') : dirname($v)) : null;\n        }\n        $common = null;\n        foreach ($dirs as $d) {\n            if ($d === null) {\n                $common = array();\n                break;\n            }\n            $segs = array_values(array_filter(explode('/', str_replace('\\\\', '/', $d)), 'strlen'));\n            if ($common === null) {\n                $common = $segs;\n                continue;\n            }\n            $i = 0;\n            while ($i < count($common) && $i < count($segs) && $common[$i] === $segs[$i]) {\n                $i++;\n            }\n            $common = array_slice($common, 0, $i);\n        }\n        $path = '/' . implode('/', (array) $common);\n        $out['cookie_path'] = preg_match('#^/[A-Za-z0-9._~/-]*$#D', $path) ? $path : '/';\n    }\n    return $out;\n}\n\n/**\n * 0.6.10: 'cache_dir' when set; otherwise <tokenlock-data>/nonces (0700, deny-all .htaccess) when the private data\n * folder is usable (tokenlock_data_dir_resolve() rules), so nonces, the pass cache and the balance cache stay out of a shared /tmp; otherwise the\n * system temp folder, with one notice.\n */\nfunction tokenlock_default_cache_dir($cfg)\n{\n    if (!empty($cfg['cache_dir']) && is_string($cfg['cache_dir'])) {\n        return $cfg['cache_dir'];\n    }\n    if (function_exists('tokenlock_data_dir_resolve')) {\n        list($data) = tokenlock_data_dir_resolve($cfg);\n        if ($data !== null && tokenlock_log_prepare_dir($data . '/nonces', tokenlock_log_docroot()) === true) {\n            return $data . '/nonces';\n        }\n    }\n    tokenlock_notice_once('no_data_dir', \"[TOKENLOCK] no 'cache_dir' and no usable private data folder: nonces and caches go to the shared system temp folder. Set 'cache_dir' or 'data_dir'.\");\n    return sys_get_temp_dir();\n}\n\n/**\n * 0.6.10: the proxies whose forwarding headers are believed, for the sign-in log and the challenge rate limit:\n * 'signin_log' => array('trusted_proxies' => …) when set, else 'early' => array('trusted_proxies' => …). Without them a\n * whole proxy or CDN (Cloudflare and the like) counts as one visitor.\n */\nfunction tokenlock_trusted_proxies()\n{\n    $cfg = tokenlock_config();\n    foreach (array(isset($cfg['signin_log']['trusted_proxies']) ? $cfg['signin_log']['trusted_proxies'] : null,\n        isset($cfg['early']['trusted_proxies']) ? $cfg['early']['trusted_proxies'] : null) as $t) {\n        if (is_array($t) && $t) {\n            return array_values(array_filter($t, 'is_string'));\n        }\n    }\n    return array();\n}\n\n/**\n * 0.6.10: write a notice to the error log at most once an hour for this site, not on every request: within a\n * request a static flag; across requests APCu when loaded, else a marker file (its mtime) in this site's own marker\n * folder (tokenlock_notice_dir()). The marker never follows a link, so a file another account planted\n * in a shared temp folder is never touched. If the folder or marker cannot be trusted, the notice is simply written\n * (once per request, as without a throttle). Never throws and never adds a notice of its own.\n * $dir: tests only (a marker folder to use instead of tokenlock_notice_dir()).\n */\nfunction tokenlock_notice_once($key, $msg, $every = 3600, $dir = null)\n{\n    static $said = array();\n    if (isset($said[$key])) {\n        return false;\n    }\n    $said[$key] = true;\n    $id = 'tokenlock_notice_' . substr(hash('sha256', $key . '|' . (isset($_SERVER['DOCUMENT_ROOT']) ? (string) $_SERVER['DOCUMENT_ROOT'] : '') . '|' . __FILE__), 0, 16);\n    if ($dir === null && function_exists('apcu_add') && ini_get('apc.enabled')) {\n        if (!@apcu_add($id, 1, $every)) {\n            return false;\n        }\n    } else {\n        $d = $dir !== null ? (tokenlock_notice_dir_ok($dir) ? $dir : null) : tokenlock_notice_dir();\n        if ($d !== null && tokenlock_notice_seen($d . '/' . $id, $every)) {\n            return false;\n        }\n        if ($d !== null) {\n            tokenlock_notice_mark($d, $id);\n        }\n    }\n    @error_log($msg);\n    return true;\n}\n\n/** 0.6.10: the effective user id of this PHP process (posix when available, else the script owner). */\nfunction tokenlock_euid()\n{\n    return function_exists('posix_geteuid') ? (int) posix_geteuid() : (int) getmyuid();\n}\n\n/**\n * 0.6.10: is $dir a folder we can trust for markers? A real folder (not a link), owned by this process's user,\n * with no group or other permissions (0700). Never fixes or follows anything.\n */\nfunction tokenlock_notice_dir_ok($dir)\n{\n    clearstatcache(true, $dir);\n    $st = @lstat($dir);\n    if ($st === false || ($st['mode'] & 0170000) !== 0040000) {\n        return false; // missing, a link, or not a folder\n    }\n    return (int) $st['uid'] === tokenlock_euid() && ($st['mode'] & 0077) === 0;\n}\n\n/**\n * 0.6.10: this site's marker folder in the temp folder, created 0700 when missing; null when it cannot be trusted\n * (a link, someone else's, or group/other-accessible: refused, never repaired).\n */\nfunction tokenlock_notice_dir()\n{\n    $dir = rtrim(sys_get_temp_dir(), '/\\\\') . '/tokenlock-notices-' . tokenlock_euid() . '-' . substr(hash('sha256', (isset($_SERVER['DOCUMENT_ROOT']) ? (string) $_SERVER['DOCUMENT_ROOT'] : '') . '|' . __FILE__), 0, 12);\n    if (@lstat($dir) === false) {\n        $old = umask(0077);\n        @mkdir($dir, 0700); // fails if someone created it (or a link) first: then the checks below decide\n        umask($old);\n    }\n    return tokenlock_notice_dir_ok($dir) ? $dir : null;\n}\n\n/** 0.6.10: true when $f is a regular file (not a link) changed less than $every seconds ago. lstat only. */\nfunction tokenlock_notice_seen($f, $every)\n{\n    clearstatcache(true, $f);\n    $st = @lstat($f);\n    return $st !== false && ($st['mode'] & 0170000) === 0100000 && $st['mtime'] > time() - $every;\n}\n\n/**\n * 0.6.10: (re)write the marker without following links: a new file made with fopen 'x' (exclusive create),\n * then renamed over the marker name. rename() replaces a link at that name itself, never the file it points to.\n */\nfunction tokenlock_notice_mark($dir, $id)\n{\n    $tmp = $dir . '/.' . $id . '.' . bin2hex(random_bytes(6));\n    $old = umask(0077);\n    $h = @fopen($tmp, 'x');\n    umask($old);\n    if (!$h) {\n        return false;\n    }\n    @fclose($h);\n    if (!@rename($tmp, $dir . '/' . $id)) {\n        @unlink($tmp);\n        return false;\n    }\n    return true;\n}\n\n"
+   },
+   {
+    "base_lines": [
+     331,
+     335
+    ],
+    "new": "}\n\n/** 0.6.10: what local sign-in says when it has no trustworthy origin. */\ndefine('TOKENLOCK_LOCAL_ORIGIN_FIX', \"Set 'public_origin' (for example https://example.com) in config.php.\");\n\n/**\n * 0.6.10: the origin a local sign-in (self-verify, Approved Wallets, token_self) binds to: the challenge's Site:\n * line, the Origin check, the pass's site. 'public_origin' when set; otherwise this request's Host only when it is listed\n * in 'allowed_hosts' (exact host[:port], case-insensitive); otherwise null. Never the bare Host header: a look-alike\n * domain pointed at a server that answers any host would get challenges and passes for itself.\n */\nfunction tokenlock_local_origin()\n{\n    $cfg = tokenlock_config();\n    if (!empty($cfg['public_origin']) && is_string($cfg['public_origin'])) {\n        return rtrim($cfg['public_origin'], '/');\n    }\n    $allowed = (isset($cfg['allowed_hosts']) && is_array($cfg['allowed_hosts'])) ? $cfg['allowed_hosts'] : array();\n    $host = isset($_SERVER['HTTP_HOST']) ? strtolower(trim((string) $_SERVER['HTTP_HOST'])) : '';\n    if ($host === '' || !$allowed || !preg_match('/^[a-z0-9.-]{1,253}(:[0-9]{1,5})?$/D', $host)) {\n        return null;\n    }\n    foreach ($allowed as $a) {\n        if (is_string($a) && strtolower(trim($a)) === $host) {\n            return (tokenlock_is_https() ? 'https' : 'http') . '://' . $host;\n        }\n    }\n    return null;\n}\n\n/**\n * 0.6.10: tokenlock_local_origin(), or a bad_config refusal: TokenlockException (code bad_config) with\n * TOKENLOCK_LOCAL_ORIGIN_FIX, logged once. JSON endpoints turn it into 500 bad_config (tokenlock_ui_local_origin()).\n */\nfunction tokenlock_local_origin_or_fail()\n{\n    $o = tokenlock_local_origin();\n    if ($o !== null) {\n        return $o;\n    }\n    static $said = false;\n    if (!$said) {\n        $said = true;\n        error_log('[TOKENLOCK] configuration error, local sign-in refused: ' . TOKENLOCK_LOCAL_ORIGIN_FIX\n            . (isset($_SERVER['HTTP_HOST']) ? \" (Host '\" . substr(preg_replace('/[^\\x20-\\x7e]/', '?', (string) $_SERVER['HTTP_HOST']), 0, 100) . \"' is not in 'allowed_hosts'.)\" : ''));\n    }\n    throw new TokenlockException(TOKENLOCK_LOCAL_ORIGIN_FIX, 0, 'bad_config');\n}\n\n/** Path + query of this request, for ?next=. */\nfunction tokenlock_request_path()\n"
+   },
+   {
+    "base_lines": [
+     352,
+     357
+    ],
+    "new": "{\n    $cfg = tokenlock_config();\n    $v = tokenlock_read_cookie($cfg['cookie_name']);\n    $GLOBALS['_tokenlock_legacy_pass'] = null;\n    if ($v === null && preg_match('/^tokenlock_pass_[0-9a-f]{8}$/D', (string) $cfg['cookie_name'])) {\n        // 0.6.10: a pass under the 0.6.9 default name is read once; it counts only if it verifies for this copy\n        // (then it is re-issued under the new name: tokenlock_migrate_cookie), and is otherwise ignored (never cleared).\n        $v = tokenlock_read_cookie(TOKENLOCK_LEGACY_COOKIE);\n        $GLOBALS['_tokenlock_legacy_pass'] = $v;\n    }\n    return $v;\n}\n\n/** 0.6.10: was a pass read from the 0.6.9 default cookie name in this request? */\nfunction tokenlock_pass_is_legacy($pass)\n{\n    return is_string($pass) && $pass !== '' && isset($GLOBALS['_tokenlock_legacy_pass']) && $GLOBALS['_tokenlock_legacy_pass'] === $pass;\n}\n\n/**\n * 0.6.10: a legacy-name pass that verified for this copy: set it under the new name and clear the old cookie\n * (it was this copy's), once. $renewed: a pass re-issued in this request (the Token only re-check), which wins.\n */\nfunction tokenlock_migrate_cookie($pass, $info, $renewed = null)\n{\n    if (!tokenlock_pass_is_legacy($pass) || headers_sent()) {\n        return false;\n    }\n    $GLOBALS['_tokenlock_legacy_pass'] = null;\n    if ($renewed === null) {\n        tokenlock_send_cookie(tokenlock_pass_cookie($pass, is_array($info) ? $info : array()));\n    }\n    $cfg = tokenlock_config();\n    tokenlock_send_cookie(tokenlock_clear_cookie(null, TOKENLOCK_LEGACY_COOKIE, '/'));\n    if ($cfg['cookie_path'] !== '/') {\n        tokenlock_send_cookie(tokenlock_clear_cookie(null, TOKENLOCK_LEGACY_COOKIE, $cfg['cookie_path']));\n    }\n    return true;\n}\n\n/** One cookie by name from $_COOKIE or the raw Cookie header, or null. */\nfunction tokenlock_read_cookie($name)\n{\n    if (!is_string($name) || $name === '') {\n        return null;\n    }\n    if (!empty($_COOKIE[$name]) && is_string($_COOKIE[$name])) {\n        return $_COOKIE[$name];\n"
+   },
+   {
+    "base_lines": [
+     402,
+     407
+    ],
+    "new": "}\n\nfunction tokenlock_clear_cookie($requestUrl = null, $name = null, $path = null)\n{\n    $cfg = tokenlock_config();\n"
+   },
+   {
+    "base_lines": [
+     408,
+     414
+    ],
+    "new": "    $secure = tokenlock_wants_secure($url);\n    $parts = array(\n        ($name !== null ? $name : $cfg['cookie_name']) . '=',\n        'Path=' . ($path !== null ? $path : (isset($cfg['cookie_path']) && $cfg['cookie_path'] !== '' ? $cfg['cookie_path'] : '/')),\n        'Max-Age=0',\n        'HttpOnly',\n"
+   },
+   {
+    "base_lines": [
+     1051,
+     1059
+    ],
+    "new": "        return \"'api_base' must be an http(s) URL.\";\n    }\n    foreach (array('site_key', 'sign_in_page', 'after_sign_in', 'after_sign_out', 'cookie_name', 'cookie_path', 'cache_dir', 'public_origin', 'environment', 'data_dir') as $k) {\n        if (isset($cfg[$k]) && !is_string($cfg[$k])) {\n            return \"'$k' must be a string.\";\n        }\n    }\n    if (isset($cfg['revoked_before']) && $cfg['revoked_before'] !== '' && (!is_string($cfg['revoked_before'])\n        || !preg_match('/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,6})?)?(Z|[+-]\\d{2}:\\d{2})$/D', $cfg['revoked_before']) || strtotime($cfg['revoked_before']) === false)) {\n        return \"'revoked_before' must be an ISO time with a zone, such as '2026-12-08T12:00:00Z' (or '' for off).\";\n    }\n    if (isset($cfg['network']) && $cfg['network'] !== 'mainnet' && $cfg['network'] !== 'testnet') {\n        return \"'network' must be 'mainnet' (default) or 'testnet'.\";\n    }\n    if (isset($cfg['allowed_hosts']) && (!is_array($cfg['allowed_hosts']) || count(array_filter($cfg['allowed_hosts'], 'is_string')) !== count($cfg['allowed_hosts']))) {\n        return \"'allowed_hosts' must be a list of host names, such as array('example.com').\";\n    }\n    if (isset($cfg['public_origin']) && is_string($cfg['public_origin']) && $cfg['public_origin'] !== ''\n        && !preg_match('#^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$#D', $cfg['public_origin'])) {\n        return \"'public_origin' must be your site's origin only, such as https://example.com (no path).\";\n    }\n    if (isset($cfg['data_dir']) && $cfg['data_dir'] !== '' && ($cfg['data_dir'][0] !== '/' && !preg_match('#^[A-Za-z]:[\\\\\\\\/]#', $cfg['data_dir']))) {\n        return \"'data_dir' must be an absolute folder path outside every web root (or '' for the default).\";\n    }\n    if (isset($cfg['sign_in_page']) && tokenlock_literal_sign_in_page($cfg['sign_in_page']) === null) {\n"
+   },
+   {
+    "base_lines": [
+     1405,
+     1409
+    ],
+    "new": "    if (!empty($info['valid'])) {\n        $_tokenlock_pass = $info;\n        tokenlock_migrate_cookie($pass, $info, isset($info['renewed_pass']) ? $info['renewed_pass'] : null); // 0.6.10\n        return $info;\n    }\n"
+   },
+   {
+    "base_lines": [
+     1458,
+     1463
+    ],
+    "new": "    if (is_array($info) && !empty($info['valid'])) {\n        $_tokenlock_pass = $info;\n        tokenlock_migrate_cookie($pass, $info, isset($info['renewed_pass']) ? $info['renewed_pass'] : null); // 0.6.10\n        return $info;\n    }\n    if (tokenlock_pass_is_legacy($pass)) {\n        // 0.6.10: an old-name cookie that is not this copy's pass (another copy on this site): as if signed out,\n        // and the cookie is left alone so that copy keeps working.\n        $pass = null;\n        $info = null;\n    }\n    $code = is_array($info) ? (!empty($info['code']) ? $info['code'] : 'bad_pass') : 'signin_required';\n"
+   },
+   {
+    "base_lines": [
+     1612,
+     1616
+    ],
+    "new": "    if (!headers_sent()) {\n        tokenlock_send_cookie(tokenlock_clear_cookie());\n        if (tokenlock_pass_is_legacy($had)) {\n            // 0.6.10: an old-name cookie is cleared only when it is this copy's pass (another copy's stays).\n            try {\n                $mine = tokenlock_check_request($had);\n            } catch (Throwable $e) {\n                $mine = null;\n            }\n            if (is_array($mine) && !empty($mine['valid'])) {\n                tokenlock_send_cookie(tokenlock_clear_cookie(null, TOKENLOCK_LEGACY_COOKIE, '/'));\n            }\n        }\n        header('Cache-Control: no-store');\n        header('Location: ' . tokenlock_header_safe($to), true, 303);\n"
+   }
+  ],
+  "src/self-verify/index.ts": [
+   {
+    "base_lines": [
+     496,
+     501
+    ],
+    "new": "  ok: 'Signed in.', bad_pass: 'Not a valid pass.', route_not_allowed: 'This key is not allowed on this route.', method_not_allowed: 'This key is not allowed to use this method here.', environment_not_allowed: 'This key is not allowed in this environment.', bad_path: 'Not a valid path.', bad_resource: 'Malformed authorization request: pass a valid { path, method } or { identityOnly: true }.', unknown_challenge: 'This sign-in request is unknown or was already used. Start again.', expired: 'This sign-in request expired. Start again.',\n  bad_signature: 'The signature does not match this address and message.', bad_address: 'Not a Bitcoin address we support.', not_holder: 'This wallet does not hold the token.',\n  lookup_failed: 'Could not read holdings right now. Try again in a minute.', lookup_disagreement: 'Holdings sources disagree. Try again in a minute.', name_required: 'Give the name you hold.', bad_asset: 'Not a valid Bitcoin asset name.', bad_name: 'Names are 4–12 letters A–Z and do not start with A.', wrong_site: 'This pass was issued for another site.', pass_revoked: 'This pass was revoked. Sign in again.', bad_site: '`site` must be your origin, e.g. https://shop.example.',\n  not_registered: 'This wallet is not an Approved Wallet for this site.', key_revoked: 'This key was revoked.', key_expired: 'This key has expired.', pending_approval: 'Waiting for the site admin to approve this wallet.',\n  org_not_approved: 'The organization for this key is not approved.', org_required: 'This site requires keys to belong to an organization.', entitlement_revoked: 'This token no longer unlocks this site.',\n"
+   },
+   {
+    "base_lines": [
+     506,
+     511
+    ],
+    "new": "const WALLETS_NEED_POLICY = 'This sign-in is for Approved Wallets, and no access policy is configured to list them.';\n/** `holdings` is optional since 0.6.0: an Approved Wallets (v2) policy never reads holdings. A Token sign-in without it is lookup_failed. */\n/**\n * 0.6.10: `network` = which addresses sign-in accepts: 'mainnet' (default; bc1…, 1…, 3…) or 'testnet' (testnet, signet\n * and regtest: tb1…, bcrt1…, m…, n…, 2…). Others answer bad_address. Sign-in policy only; the verifier is unchanged.\n */\nexport type SignInNetwork = 'mainnet' | 'testnet';\nexport interface SelfVerifyConfig extends SigninLogContext { store: NonceStore; holdings?: HoldingsProvider; passSecret: string; policy?: PolicySource; clockSkewSeconds?: number; network?: SignInNetwork }\n/** 0.6.10: the network of an address the decoder accepts, from its prefix; null for anything else. */\nexport function addressNetwork(address: string): SignInNetwork | null {\n  const a = String(address ?? '').trim();\n  if (/^bc1/i.test(a)) return 'mainnet';\n  if (/^(tb|bcrt)1/i.test(a)) return 'testnet';\n  const d = decodeAddress(a);\n  if (!d) return null;\n  // base58: 1… (P2PKH) and 3… (P2SH) are mainnet; m… / n… / 2… are testnet, signet and regtest.\n  return /^[13]/.test(a) ? 'mainnet' : /^[mn2]/.test(a) ? 'testnet' : null;\n}\n/** Verify a sign-in with no call to our API (except providers/policy you chose). Fails closed on any lookup error. */\nexport async function verifySignIn(input: { challenge_id: string; address: string; signature: string; name?: string }, cfg: SelfVerifyConfig, now = Date.now()): Promise<SignInResult> {\n"
+   },
+   {
+    "base_lines": [
+     544,
+     548
+    ],
+    "new": "  const address = String(input.address || '').trim();\n  if (!decodeAddress(address)) return out('bad_address');\n  // 0.6.10: mainnet only unless network: 'testnet' (as the hosted sign-in). The verifier is unchanged.\n  const net = cfg.network ?? 'mainnet';\n  if (net !== 'mainnet' && net !== 'testnet') fail('bad_options', \"network must be 'mainnet' or 'testnet'.\", 500);\n  if (addressNetwork(address) !== net) return out('bad_address');\n  if (!verifyMessageSignature(address, buildMessage(rec), String(input.signature || ''))) {\n    // 0.5.4: a signature refused for its format says so (a wallet sending an unsupported variant shows up at once)\n"
+   },
+   {
+    "base_lines": [
+     606,
+     611
+    ],
+    "new": "// local pass: tl3.<base64url(json)>.<base64url(hmac-sha256)>, keyed by YOUR secret (never ours)\nconst enc = (b: Uint8Array | string) => Buffer.from(typeof b === 'string' ? te.encode(b) : b).toString('base64url');\nexport function issuePass(p: { sub: string; h: string[]; k: string | null; n: string; s: string; i: number; e: number; r?: number }, secret: string) {\n  if (!secret || secret.length < 32) fail('bad_secret', '`passSecret` must be at least 32 characters.', 500);\n  const body = enc(JSON.stringify({ v: 1, ...p }));\n"
+   },
+   {
+    "base_lines": [
+     624,
+     629
+    ],
+    "new": " */\nfunction tokenModeIdentity(pol: Policy, p: any, now: number): boolean { return evaluate(pol, { address: p.sub, held: p.h, identityOnly: true, now }).allowed; }\nconst LOCAL_PASS_KEYS = ['passSecret', 'policy', 'resource', 'identityOnly', 'now', 'site', 'revokedBefore'];\n/**\n * 0.5.0 RC6: `site` (your origin, as given to createChallenge) binds the check to this site: a pass issued for another\n"
+   },
+   {
+    "base_lines": [
+     636,
+     641
+    ],
+    "new": " * they never change its answer.\n */\nexport async function verifyLocalPass(token: string, o: { passSecret: string; policy?: PolicySource; resource?: Resource | null; identityOnly?: true; now?: number; site?: string; revokedBefore?: string | number } & SigninLogContext): Promise<LocalPassAnswer> {\n  if (!o || typeof o !== 'object' || Array.isArray(o) || !(own(o, 'signinLog') || own(o, 'request'))) return verifyLocalPassCore(token, o);\n  const { signinLog, request, ...rest } = o;\n"
+   },
+   {
+    "base_lines": [
+     645,
+     650
+    ],
+    "new": "  return v;\n}\n/** 0.6.10: `revokedBefore` as ms: an ISO 8601 time with a zone (Z or ±hh:mm) or ms since the epoch; else null. */\nexport function revokedBeforeMs(v: unknown): number | null {\n  if (typeof v === 'number') return Number.isFinite(v) ? v : null;\n  if (typeof v !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,6})?)?(Z|[+-]\\d{2}:\\d{2})$/.test(v)) return null;\n  const t = Date.parse(v); return Number.isFinite(t) ? t : null;\n}\nasync function verifyLocalPassCore(token: string, o: { passSecret: string; policy?: PolicySource; resource?: Resource | null; identityOnly?: true; now?: number; site?: string; revokedBefore?: string | number }): Promise<LocalPassAnswer> {\n  const early = (code: string) => ({ valid: false, allowed: false, code, reason: REASONS[code] || code }); // before the pass is verified: never valid\n  const no = (code: string, extra = {}) => ({ valid: SCOPE.has(code), allowed: false, code, reason: REASONS[code] || code, ...extra });\n"
+   },
+   {
+    "base_lines": [
+     657,
+     661
+    ],
+    "new": "  let site: string | null = null;\n  if (own(o, 'site')) { site = siteOrigin(o.site); if (!site) return early('bad_site'); }\n  // 0.6.10: passes issued before `revokedBefore` are refused (pass_revoked); an unreadable value is refused too.\n  let revoked: number | null = null;\n  if (o.revokedBefore !== undefined && o.revokedBefore !== '') { revoked = revokedBeforeMs(o.revokedBefore); if (revoked === null) return early('bad_resource'); }\n  let req: Resource | null;\n  if (own(o, 'identityOnly')) { if (o.identityOnly !== true || o.resource !== undefined) return early('bad_resource'); req = null; }\n"
+   },
+   {
+    "base_lines": [
+     668,
+     672
+    ],
+    "new": "  if (!p || typeof p !== 'object') return early('bad_pass');\n  if (site !== null && p.s !== site) return early('wrong_site');\n  if (revoked !== null && !(Number.isInteger(p.i) && p.i >= revoked)) return early('pass_revoked');\n  const now = o.now === undefined ? Date.now() : o.now;\n  if (typeof now !== 'number' || !Number.isFinite(now)) return early('bad_input');\n"
+   }
+  ],
+  "src/self-verify/token-signin.ts": [
+   {
+    "base_lines": [
+     7,
+     13
+    ],
+    "new": "// verify() for the visitor's IP, browser and path. toSigninLogEvent() does the conversion for your own onSignin.\nimport { sha256 } from '@noble/hashes/sha2.js';\nimport { createChallenge, verifySignIn, verifyLocalPass, issuePass, normalizeAsset, type NonceStore, type PolicySource, type SignInResult, type ChallengeRecord } from './index.js';\nimport { tokenCheckSettings, tokenCheckProvider, checkBalances, type TokenCheckOptions, type TokenCheckSettings, type CheckMeta } from './token-check.js';\nimport { emitSignin, type SigninLogLike } from '../signin-log/emit.js';\n\n"
+   },
+   {
+    "base_lines": [
+     50,
+     54
+    ],
+    "new": "  /** Longest wait for onSignin before answering anyway (default 2000 ms). */\n  hookTimeoutMs?: number;\n  /**\n   * 0.6.10: checkPass() re-runs the Token check for a pass this often (seconds since it was issued or last re-checked).\n   * Default 300 (as hosted Token only), 0 = off, else 60-3600.\n   */\n  recheckHoldingsSeconds?: number;\n  /** 0.6.10: 'mainnet' (default) or 'testnet' (testnet, signet and regtest addresses, for development). */\n  network?: 'mainnet' | 'testnet';\n  /** 0.6.10: checkPass() refuses passes issued before this ISO time (or ms): signs everyone out without a new passSecret. */\n  revokedBefore?: string | number;\n}\nexport interface TokenSignInAnswer { ok: boolean; status: number; code: string; error?: string; address?: string; assets_held?: string[]; pass?: string; expires_at?: string; key_id?: string | null }\n"
+   },
+   {
+    "base_lines": [
+     94,
+     98
+    ],
+    "new": "}\n\n/** 0.6.10: options for tokenRecheck(). */\nexport interface TokenRecheckOptions {\n  /** The same passSecret the pass was issued with. */\n  passSecret: string;\n  /** Your origin, e.g. https://shop.example (the pass must have been issued for it). */\n  site: string;\n  /** The Token(s) this site names now; the pass must name at least one of them. */\n  assets: string[];\n  /** The balance servers (as for tokenSelfVerify's tokenCheck), or settings from tokenCheckSettings(). */\n  tokenCheck?: TokenCheckOptions | TokenCheckSettings;\n  /** Default 300 (as hosted Token only); 0 = off; else 60-3600 seconds. */\n  recheckHoldingsSeconds?: number;\n  /** 0.6.10: passes issued before this ISO time (or ms) are refused (pass_revoked). */\n  revokedBefore?: string | number;\n  /** Time in ms (tests). */\n  now?: number;\n}\n/**\n * What tokenRecheck() decided. `ok` = open the page. `pass`, when set, is the same pass re-issued with the time of this\n * re-check (same issue time and expiry, never longer): set it as the cookie. `clearCookie` = clear the cookie (signed\n * out, forged, expired, or no longer holds the Token). status: 200, 401 (sign in again) or 503 (no balance server\n * answered: refused, the cookie is kept).\n */\nexport interface TokenRecheckAnswer { ok: boolean; status: 200 | 401 | 503; code: string; reason: string; address?: string; assets_held?: string[]; expires_at?: string; pass?: string; clearCookie: boolean }\n\nconst RECHECK_DEFAULT_S = 300;\nfunction recheckSeconds(v: unknown): number {\n  if (v === undefined) return RECHECK_DEFAULT_S;\n  if (typeof v !== 'number' || !Number.isInteger(v) || !(v === 0 || (v >= 60 && v <= 3600))) throw new Error('recheckHoldingsSeconds must be 0 (off) or 60-3600.');\n  return v;\n}\nfunction passPayload(pass: string): any | null {\n  const m = /^tl3\\.([A-Za-z0-9_-]+)\\.[A-Za-z0-9_-]{43}$/.exec(pass);\n  if (!m) return null;\n  try { const p = JSON.parse(Buffer.from(m[1], 'base64url').toString('utf8')); return p && typeof p === 'object' ? p : null; } catch { return null; }\n}\n\n/**\n * 0.6.10: the Token only pass check for Express / Next / any Node server, the same as the PHP drop-in 0.6.10:\n *   1. verifyLocalPass(pass, { passSecret, identityOnly: true, site });\n *   2. the pass names one of `assets` (a pass minted for no Token, or for a Token the site no longer names, is bad_pass);\n *   3. its lifetime (e - i) is at most 24 h;\n *   4. every `recheckHoldingsSeconds` (default 300) since it was issued or last re-checked, the Token balance is read\n *      again (the cached check of sign-in): no longer held = no_token (clear the cookie); no server answered =\n *      balance_unavailable (503, fails closed, keep the cookie); held = `pass` is the re-issued pass to set.\n * Throws only on bad options (a configuration error).\n */\nexport async function tokenRecheck(pass: string, cfg: TokenRecheckOptions): Promise<TokenRecheckAnswer> {\n  const every = recheckSeconds(cfg?.recheckHoldingsSeconds);\n  const assets: string[] = [];\n  for (const a of Array.isArray(cfg?.assets) ? cfg.assets : []) { try { if (typeof a === 'string' && a !== '') assets.push(normalizeAsset(a)); } catch { /* not a Token name */ } }\n  if (!assets.length) throw new Error('tokenRecheck needs `assets`: the Token(s) that unlock this site.');\n  const n: TokenCheckSettings = isTokenCheckSettings(cfg.tokenCheck) ? cfg.tokenCheck : tokenCheckSettings((cfg.tokenCheck ?? {}) as TokenCheckOptions);\n  const now = cfg.now ?? Date.now();\n  const no = (status: 401 | 503, code: string, reason: string, clearCookie: boolean, extra: Partial<TokenRecheckAnswer> = {}): TokenRecheckAnswer => ({ ok: false, status, code, reason, clearCookie, ...extra });\n  const v = await verifyLocalPass(String(pass ?? ''), { passSecret: cfg.passSecret, identityOnly: true, site: cfg.site, now, ...(cfg.revokedBefore !== undefined ? { revokedBefore: cfg.revokedBefore } : {}) });\n  if (!(v.valid && v.allowed)) return no(401, v.code, v.reason, true);\n  const p = passPayload(String(pass));\n  if (!p || typeof p.sub !== 'string' || !Number.isInteger(p.i) || !Number.isInteger(p.e)) return no(401, 'bad_pass', 'Not a valid pass.', true);\n  const held: string[] = Array.isArray(p.h) ? p.h.filter((x: unknown) => typeof x === 'string') : [];\n  const match = held.filter((a) => assets.includes(a));\n  if (!match.length) return no(401, 'bad_pass', 'Not a valid pass.', true);\n  if (p.e - p.i > 86_400_000 || p.e <= p.i) return no(401, 'bad_pass', 'Not a valid pass.', true);\n  const base = { address: p.sub as string, assets_held: held, expires_at: v.expires_at };\n  const last = Math.max(p.i, Number.isInteger(p.r) && p.r <= now ? p.r : 0);\n  if (every === 0 || now - last <= every * 1000) return { ok: true, status: 200, code: 'ok', reason: 'Allowed.', clearCookie: false, ...base };\n  let still = false;\n  try {\n    const r = await checkBalances(n, p.sub, match);\n    still = Object.values(r.holdings).some((h) => !!h && h.held);\n  } catch {\n    return no(503, 'balance_unavailable', 'Could not check the Token balance right now. Try again in a minute.', false, base);\n  }\n  if (!still) return no(401, 'no_token', 'This wallet no longer holds the Token. Sign in again.', true, base);\n  const { v: _v, ...rest } = p;\n  return { ok: true, status: 200, code: 'ok', reason: 'Allowed.', clearCookie: false, ...base, pass: issuePass({ ...rest, r: now }, cfg.passSecret) };\n}\nfunction isTokenCheckSettings(o: any): o is TokenCheckSettings { return !!o && Array.isArray(o.servers) && typeof o.agree === 'number' && typeof o.fetch === 'function' && !!o.cache && typeof o.cache.get === 'function'; }\n\nexport function tokenSelfVerify(o: TokenSelfVerifyOptions) {\n  const mode: TokenSelfVerifyMode = o.mode ?? 'token';\n"
+   },
+   {
+    "base_lines": [
+     100,
+     104
+    ],
+    "new": "  if (typeof o.passSecret !== 'string' || o.passSecret.length < 32) throw new Error('passSecret must be at least 32 characters.');\n  const settings = tokenCheckSettings(o.tokenCheck ?? {});\n  const recheckEvery = recheckSeconds(o.recheckHoldingsSeconds); // 0.6.10: bad values fail at setup\n  const hookWait = o.hookTimeoutMs ?? 2000;\n  const emit = async (e: Omit<SigninEvent, 't' | 'via' | 'mode'>, request?: unknown, signature?: string) => {\n"
+   },
+   {
+    "base_lines": [
+     145,
+     150
+    ],
+    "new": "    try {\n      r = await verifySignIn({ challenge_id: String(input?.challenge_id ?? ''), address: String(input?.address ?? ''), signature: String(input?.signature ?? '') },\n        { store, passSecret: o.passSecret, holdings: holdings as any, policy: o.policy, network: o.network });\n    } catch {\n      await emit({ event: 'signin', result: 'fail', code: 'unavailable', address: input?.address ?? null, tokens_required: [], tokens_held: null, holder_check: null, nonce: input?.challenge_id ?? null, nonce_issued: null, nonce_expires: null, pass_id: null, pass_expires: null, extra: balanceExtra(meta) }, request, sig);\n"
+   },
+   {
+    "base_lines": [
+     165,
+     169
+    ],
+    "new": "  }\n\n  /**\n   * 0.6.10: the Token only pass check for this setup (tokenRecheck with its site, passSecret, assets, servers and\n   * recheckHoldingsSeconds). Token only mode; Approved Wallets + TOKEN checks passes with verifyLocalPass and its policy.\n   */\n  async function checkPass(pass: string, now?: number): Promise<TokenRecheckAnswer> {\n    if (mode !== 'token') throw new Error('checkPass is for Token only; Approved Wallets + TOKEN uses verifyLocalPass with its policy.');\n    return tokenRecheck(pass, { passSecret: o.passSecret, site: o.site, assets: await assetsFor(), tokenCheck: settings, recheckHoldingsSeconds: recheckEvery, now,\n      ...(o.revokedBefore !== undefined ? { revokedBefore: o.revokedBefore } : {}) });\n  }\n\n  return { mode, challenge, verify, checkPass, settings };\n}\n"
+   }
+  ],
+  "src/signin-log/index.ts": [
+   {
+    "base_lines": [
+     57,
+     62
+    ],
+    "new": "  /** One sink or several (each record goes to all of them). Required. */\n  sink: SigninLogSink | SigninLogSink[];\n  /** 'hash' (default since 0.6.10: a local keyed hash only) or 'raw' (opt in: the IP too). */\n  ip?: 'raw' | 'hash';\n  /** Days to keep, 1-3650 (default 90). Whole months are removed once all of their days are older. */\n"
+   },
+   {
+    "base_lines": [
+     396,
+     401
+    ],
+    "new": " */\nexport function createSigninLog(o: SigninLogOptions): SigninLog {\n  const settings = { ip: 'hash' as 'raw' | 'hash', retentionDays: 90, maxBytes: 20971520, hosted: true, timeoutMs: 1500 };\n  let problem: string | null = null;\n  const off = (why: string) => { if (!problem) { problem = why; logNotice(why + ' Nothing is logged.'); } };\n"
+   }
+  ],
+  "test/fuzz-exports.test.mjs": [
+   {
+    "base_lines": [
+     301,
+     305
+    ],
+    "new": "  report[name] = r;\n}\n// 0.6.10: tokenRecheck is a decision (the Token only pass check). Baseline: a fresh pass for the site's Token,\n// re-check off; every mutation must refuse. No network: recheckHoldingsSeconds 0 and a fetch that always says \"held\".\nH['self-verify.tokenRecheck'] = () => {\n  const SITE = 'https://shop.example';\n  const held = async () => new Response(JSON.stringify({ result: [{ asset: 'GOTPROOF', quantity_normalized: '1' }], result_count: 1 }), { status: 200 });\n  const cfg = (o = {}) => ({ passSecret: SECRET, site: SITE, assets: ['GOTPROOF'], recheckHoldingsSeconds: 0, now: NOW + 1000,\n    tokenCheck: { servers: [{ type: 'counterparty-v2', url: 'https://node.example', name: 'n' }], cacheSeconds: 0, fetch: held }, ...o });\n  const p = (o = {}) => pass({ i: NOW, e: NOW + 900e3, ...o });\n  return decision('self-verify.tokenRecheck', () => SV().tokenRecheck(p(), cfg()), [\n    ['pass for no Token (h: [])', () => SV().tokenRecheck(p({ h: [] }), cfg())],\n    ['pass for another Token', () => SV().tokenRecheck(p({ h: ['OTHER'] }), cfg())],\n    ['pass lives over 24 h', () => SV().tokenRecheck(p({ e: NOW + 90000e3 }), cfg())],\n    ['pass for another site', () => SV().tokenRecheck(p({ s: 'https://evil.example' }), cfg())],\n    ['pass signed with another secret', () => SV().tokenRecheck(SV().issuePass({ sub: A, h: ['GOTPROOF'], k: null, n: 'n', s: SITE, i: NOW, e: NOW + 900e3 }, 'o'.repeat(40)), cfg())],\n    ['pass expired', () => SV().tokenRecheck(p({ e: NOW + 500 }), cfg())],\n    ['revokedBefore after issue', () => SV().tokenRecheck(p(), cfg({ revokedBefore: NOW + 1 }))],\n    ['re-check: no longer held', () => SV().tokenRecheck(p(), cfg({ recheckHoldingsSeconds: 60, now: NOW + 61e3, tokenCheck: { servers: [{ type: 'counterparty-v2', url: 'https://node.example', name: 'n' }], cacheSeconds: 0, fetch: async () => new Response(JSON.stringify({ result: [], result_count: 0 }), { status: 200 }) } }))],\n    ['re-check: servers down', () => SV().tokenRecheck(p(), cfg({ recheckHoldingsSeconds: 60, now: NOW + 61e3, tokenCheck: { servers: [{ type: 'counterparty-v2', url: 'https://node.example', name: 'n' }], cacheSeconds: 0, fetch: async () => { throw new TypeError('down'); } } }))],\n  ]);\n};\n// ---------------------------------------------------------------- classification of every export\nconst SUPPORT = { // no allow/deny answer of their own; fuzzed generically for crashes and hangs\n"
+   },
+   {
+    "base_lines": [
+     310,
+     314
+    ],
+    "new": "  KEY_STATUSES: 'constant', POLICY_FUTURE_SKEW_MS: 'constant', SPEC_VERSION: 'constant', SelfVerifyError: 'error class', _addr: 'address encoders (test helper)', buildMessage: 'string builder',\n  fileNonceStore: 'nonce store (single-use take; covered in self-verify tests)', memoryNonceStore: 'nonce store', redisNonceStore: 'nonce store', staticProvider: 'test provider',\n  addressNetwork: 'address prefix → network (used by verifySignIn, fuzzed there)', revokedBeforeMs: 'time parse (used by verifyLocalPass)',\n  SignInWithBitcoin: 'React button (browser UI; no decision)', SignInWithToken: 'React button (browser UI; no decision)', SignOutLink: 'React link (browser UI)', loadGate: 'loads gate.js in the browser (no decision)',\n};\n"
+   }
+  ],
+  "test/lib/r38-undo.mjs": [
+   {
+    "base_lines": [
+     8,
+     12
+    ],
+    "new": "import { join, dirname } from 'node:path';\nimport { fileURLToPath } from 'node:url';\nimport { undoH0610 } from './h0610-undo.mjs'; // 0.6.10 candidate (hardening): peels first\n\nexport const R38_BASE = '39fce9b697157b0285d5e2adedc755cb678a14d6';\n"
+   },
+   {
+    "base_lines": [
+     27,
+     31
+    ],
+    "new": "/** Reverse every r38 hunk of `p` (each must occur exactly once); the remainder must be the 39fce9b file, byte for byte. */\nexport function undoR38(p, text = readFileSync(join(ROOT, p), 'utf8')) {\n  text = undoH0610(p, text);\n  const pairs = PACK.files[p];\n  if (!pairs) return text;\n"
+   }
+  ],
+  "test/release-069-r38.test.mjs": [
+   {
+    "base_lines": [
+     9,
+     13
+    ],
+    "new": "import { createHash } from 'node:crypto';\nimport { R38_BASE, R38_BASE_TREE, R38_FILES, R38_NEW_FILES, R38_BASE_SHA256, undoR38, r38Base } from './lib/r38-undo.mjs';\nimport { H0610_BASE } from './lib/h0610-undo.mjs'; // h0610 retarget (0.6.10 candidate): R2 file lists end at b9eeafd\nimport { COPYFIX_FILES, undoCopyfix, copyfixBase } from './lib/copyfix-undo.mjs';\nimport * as core from '../dist/index.js';\n"
+   },
+   {
+    "base_lines": [
+     34,
+     39
+    ],
+    "new": "  for (const [k, v] of Object.entries(pkg.exports)) if (typeof v === 'object') for (const c of ['import', 'require']) for (const t of ['types', 'default']) assert.ok(existsSync(new URL(v[c][t], ROOT)), `${k} ${c} ${t} built`);\n  assert.deepEqual(Object.keys(pkg.dependencies || {}), [], 'zero runtime dependencies');\n  // h0610 retarget (0.6.10 candidate): an Unreleased 0.6.10 section may come first. Was:\n  //   assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n## 0\\.6\\.9 \\(npm and PHP drop-in\\)/);\n  assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n(## Unreleased \\(0\\.6\\.10 candidate\\)[^\\n]*\\n[\\s\\S]*?\\n)?## 0\\.6\\.9 \\(npm and PHP drop-in\\)/);\n  assert.ok(read('CHANGELOG.md').includes('npm 0.6.7 and 0.6.8 were\\n  never published to npm'));\n  assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.9**, PHP drop-in **0.6.9**.'));\n"
+   },
+   {
+    "base_lines": [
+     49,
+     56
+    ],
+    "new": "  }\n  for (const f of R38_NEW_FILES) { assert.ok(existsSync(new URL(f, ROOT)), f); assert.ok(!R38_FILES.includes(f), f); }\n  // h0610 retarget (0.6.10 candidate): r38's own range ends at b9eeafd (test/undo-0610 checks the rest). Was:\n  //   git('diff', '--name-only', '--diff-filter=M' | 'A' | 'DRTC', R38_BASE) against the working tree\n  assert.deepEqual(git('diff', '--name-only', '--diff-filter=M', R38_BASE, H0610_BASE).split('\\n').filter(Boolean).sort(), [...R38_FILES].sort());\n  assert.deepEqual(git('diff', '--name-only', '--diff-filter=A', R38_BASE, H0610_BASE).split('\\n').filter(Boolean).sort(), [...R38_NEW_FILES].sort());\n  assert.deepEqual(git('diff', '--name-only', '--diff-filter=DRTC', R38_BASE, H0610_BASE).split('\\n').filter(Boolean), [], 'nothing deleted or renamed since 39fce9b');\n  for (const f of COPYFIX_FILES) assert.equal(undoCopyfix(f), copyfixBase(f), 'chain to 8664824: ' + f);\n  assert.match(read('test/lib/copyfix-undo.mjs'), /export function undoCopyfix\\(p, text = [^\\n]*\\{\\n {2}text = undoR38\\(p, text\\);/);\n"
+   }
+  ],
+  "test/sdk-063-review-fixes.test.mjs": [
+   {
+    "base_lines": [
+     247,
+     251
+    ],
+    "new": "import { undoSdk064, SDK064_FILES } from './lib/sdk064-undo.mjs'; // 0.6.4 retarget: P1-P3 read the 0.6.3 text with 0.6.4 peeled\nimport { SDK064DOCS_FILES } from './lib/sdk064docs-undo.mjs'; import { R31G_FILES } from './lib/r31g-undo.mjs'; import { R31H_FILES } from './lib/r31h-undo.mjs'; import { R31I_FILES } from './lib/r31i-undo.mjs'; // r31i retarget: P1 file list\nimport { H0610_FILES } from './lib/h0610-undo.mjs'; // h0610 retarget (0.6.10 candidate): P1 file list\nimport { R38_BASE, R38_FILES } from './lib/r38-undo.mjs'; // r38 retarget (0.6.9): P1 file list; P3 copy scan ends at 39fce9b (R38 checks the rest)\nconst ROOT = new URL('..', import.meta.url);\n"
+   },
+   {
+    "base_lines": [
+     275,
+     280
+    ],
+    "new": "  // the packs that undoSdk063 peels. Was: for (const f of changed) assert.ok(SDK063_FILES.includes(f) || SDK064_FILES.includes(f), f + ' is in the 0.6.3 or the 0.6.4 hunks');\n  // r38 retarget (0.6.9). Was: const LATER = new Set([...SDK064_FILES, ...SDK064DOCS_FILES, ...R31G_FILES, ...R31H_FILES, ...R31I_FILES]);\n  // h0610 retarget (0.6.10 candidate). Was: const LATER = new Set([...SDK064_FILES, ...SDK064DOCS_FILES, ...R31G_FILES, ...R31H_FILES, ...R31I_FILES, ...R38_FILES]);\n  const LATER = new Set([...SDK064_FILES, ...SDK064DOCS_FILES, ...R31G_FILES, ...R31H_FILES, ...R31I_FILES, ...R38_FILES, ...H0610_FILES]);\n  for (const f of changed) assert.ok(SDK063_FILES.includes(f) || LATER.has(f), f + ' is in the 0.6.3 hunks or a later pack');\n});\n"
+   },
+   {
+    "base_lines": [
+     321,
+     326
+    ],
+    "new": "  // copyfix (0.6.7). Was: /^# Changelog\\n\\n## 0.6.6 (npm…)/\n  // r38 retarget (0.6.9). Was: assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n## PHP drop-in 0\\.6\\.7 \\(copy[^\\n]*\\)\\n[\\s\\S]*?\\n## 0\\.6\\.6 \\(npm[^\\n]*\\)\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.6 \\([^\\n]*\\)\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.5 \\(wording[^\\n]*; npm SDK stays 0\\.6\\.5\\)\\n[\\s\\S]*?\\n## 0\\.6\\.5 \\(wording/);\n  // h0610 retarget (0.6.10 candidate): an Unreleased 0.6.10 section may come first. Was:\n  //   assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n## 0\\.6\\.9 \\(npm and PHP drop-in\\)[^\\n]*\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.8 \\(local sign-in log[^\\n]*\\)\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.7 \\(copy[^\\n]*\\)\\n[\\s\\S]*?\\n## 0\\.6\\.6 \\(npm[^\\n]*\\)\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.6 \\([^\\n]*\\)\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.5 \\(wording[^\\n]*; npm SDK stays 0\\.6\\.5\\)\\n[\\s\\S]*?\\n## 0\\.6\\.5 \\(wording/);\n  assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n(## Unreleased \\(0\\.6\\.10 candidate\\)[^\\n]*\\n[\\s\\S]*?\\n)?## 0\\.6\\.9 \\(npm and PHP drop-in\\)[^\\n]*\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.8 \\(local sign-in log[^\\n]*\\)\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.7 \\(copy[^\\n]*\\)\\n[\\s\\S]*?\\n## 0\\.6\\.6 \\(npm[^\\n]*\\)\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.6 \\([^\\n]*\\)\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.5 \\(wording[^\\n]*; npm SDK stays 0\\.6\\.5\\)\\n[\\s\\S]*?\\n## 0\\.6\\.5 \\(wording/);\n  assert.match(read('CHANGELOG.md'), /\\n## 0\\.6\\.4 \\(docs only/); // 0.6.5: the published docs-only 0.6.4 section stays\n  assert.ok(r.includes('| `cache` | `true` |') && r.includes('| `signInPage` | (required) | One literal path such as `\\'/signin\\'`.'));\n"
+   }
+  ],
+  "test/sdk-064-copy.test.mjs": [
+   {
+    "base_lines": [
+     8,
+     12
+    ],
+    "new": "import { R31G_FILES } from './lib/r31g-undo.mjs'; import { R31H_FILES } from './lib/r31h-undo.mjs'; // r31h retarget: C4 file list\nimport { R31I_FILES } from './lib/r31i-undo.mjs'; // r31i retarget: C4 file list\nimport { H0610_FILES } from './lib/h0610-undo.mjs'; // h0610 retarget (0.6.10 candidate): the later-packs file list\nimport { R38_FILES } from './lib/r38-undo.mjs'; // r38 retarget (0.6.9): C4 file list\n\n"
+   },
+   {
+    "base_lines": [
+     80,
+     85
+    ],
+    "new": "  // r31i retarget: r31i's pack joins the later packs. Was: const later = [...new Set([...R31G_FILES, ...R31H_FILES])].filter(…).sort();\n  // r38 retarget (0.6.9). Was: const later = [...new Set([...R31G_FILES, ...R31H_FILES, ...R31I_FILES])].filter((f) => !SDK064_FILES.includes(f) && atBase(f)).sort();\n  // h0610 retarget (0.6.10 candidate). Was: const later = [...new Set([...R31G_FILES, ...R31H_FILES, ...R31I_FILES, ...R38_FILES])].filter((f) => !SDK064_FILES.includes(f) && atBase(f)).sort();\n  const later = [...new Set([...R31G_FILES, ...R31H_FILES, ...R31I_FILES, ...R38_FILES, ...H0610_FILES])].filter((f) => !SDK064_FILES.includes(f) && atBase(f)).sort();\n  assert.deepEqual(changed.filter((f) => !SDK064_FILES.includes(f)), later, 'every other modified file is exactly an r31g / r31h hunk file');\n});\n"
+   }
+  ],
+  "test/sdk-r31i.test.mjs": [
+   {
+    "base_lines": [
+     101,
+     106
+    ],
+    "new": "  // copyfix (0.6.7). Was: /^# Changelog\\n\\n## 0.6.6 (npm: …)\\n[\\s\\S]*?\\n## PHP drop-in 0.6.6 (…)/\n  // r38 retarget (0.6.9). Was: assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n## PHP drop-in 0\\.6\\.7 \\(copy: Approved Wallets \\+ TOKEN heading; Token only footnote\\)\\n[\\s\\S]*?\\n## 0\\.6\\.6 \\(npm: self-verify reasons in Approved Wallets wording; docs recased\\)\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.6 \\(sign-in errors that name the cause\\)\\n/);\n  // h0610 retarget (0.6.10 candidate): an Unreleased 0.6.10 section may come first. Was:\n  //   assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n## 0\\.6\\.9 \\(npm and PHP drop-in\\)[^\\n]*\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.8 \\(local sign-in log[^\\n]*\\)\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.7 \\(copy: Approved Wallets \\+ TOKEN heading; Token only footnote\\)\\n[\\s\\S]*?\\n## 0\\.6\\.6 \\(npm: self-verify reasons in Approved Wallets wording; docs recased\\)\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.6 \\(sign-in errors that name the cause\\)\\n/);\n  assert.match(read('CHANGELOG.md'), /^# Changelog\\n\\n(## Unreleased \\(0\\.6\\.10 candidate\\)[^\\n]*\\n[\\s\\S]*?\\n)?## 0\\.6\\.9 \\(npm and PHP drop-in\\)[^\\n]*\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.8 \\(local sign-in log[^\\n]*\\)\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.7 \\(copy: Approved Wallets \\+ TOKEN heading; Token only footnote\\)\\n[\\s\\S]*?\\n## 0\\.6\\.6 \\(npm: self-verify reasons in Approved Wallets wording; docs recased\\)\\n[\\s\\S]*?\\n## PHP drop-in 0\\.6\\.6 \\(sign-in errors that name the cause\\)\\n/);\n  // r38 retarget (0.6.9). Was: const added = git('diff', '-U0', R31I_BASE, '--', 'README.md', 'docs', 'CHANGELOG.md', 'php/README.md', 'php/tokenlock', 'src').split('\\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).join('\\n');\n  const added = git('diff', '-U0', R31I_BASE, R38_BASE, '--', 'README.md', 'docs', 'CHANGELOG.md', 'php/README.md', 'php/tokenlock', 'src').split('\\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).join('\\n');\n"
+   }
+  ],
+  "test/signin-log-068.test.mjs": [
+   {
+    "base_lines": [
+     186,
+     196
+    ],
+    "new": "});\n\ntest('S6 IP: hash default (0.6.10), raw opt-in, trusted proxies, platform headers, CIDR', async () => {\n  // 0.6.10: the default is the keyed hash only; the raw IP is opt-in (ip: 'raw'). Was: memLog() kept the raw IP.\n  const d = memLog();\n  await d.log.record({ event: 'signin' }, nodeReq({ remote: '::ffff:203.0.113.9', headers: { 'x-forwarded-for': '198.51.100.1' } }));\n  let [r] = await rows(d.log);\n  assert.equal(r.ip, null); assert.match(r.ip_hash, /^[0-9a-f]{16}$/); assert.equal(r.forwarded, 'present', 'default: hash only');\n  const { log } = memLog({ ip: 'raw' });\n  await log.record({ event: 'signin' }, nodeReq({ remote: '::ffff:203.0.113.9', headers: { 'x-forwarded-for': '198.51.100.1' } }));\n  [r] = await rows(log);\n  assert.equal(r.ip, '203.0.113.9'); assert.equal(r.ip_source, 'remote_addr'); assert.match(r.ip_hash, /^[0-9a-f]{16}$/); assert.equal(r.forwarded, 'x-forwarded-for=198.51.100.1', 'untrusted XFF is recorded, never used');\n  const t = memLog({ trustedProxies: ['10.0.0.0/8'], ip: 'raw' });\n  await t.log.record({ event: 'signin' }, nodeReq({ remote: '10.1.2.3', headers: { 'x-forwarded-for': '198.51.100.1, 10.9.9.9' } }));\n  [r] = await rows(t.log); assert.equal(r.ip, '198.51.100.1'); assert.equal(r.ip_source, 'x-forwarded-for');\n"
+   },
+   {
+    "base_lines": [
+     241,
+     246
+    ],
+    "new": "\ntest('S8 self-verify: challenge, signin pass + fail, pass_rejected; answers identical with and without the log', async () => {\n  const { log } = memLog({ site: SITE, ip: 'raw' }) /* 0.6.10: raw is opt-in (asserted below) */;\n  const w = wallet();\n  const holdings = SV.staticProvider({ [w.address]: ['TOKENLOCK'] });\n"
+   }
+  ],
+  "test/token-signin-log-r38.test.mjs": [
+   {
+    "base_lines": [
+     33,
+     38
+    ],
+    "new": "  const H = wallet(), X = wallet();\n  const store = L.memoryKvStore();\n  const log = L.createSigninLog({ sink: L.kvLog(store), proxy: 'vercel', site: 'https://pepe.example', ip: 'raw' }); // 0.6.10: raw is opt-in\n  const hook = [];\n  const fetch = mockFetch({ [XCP + H.address]: v2([{ asset: 'TOKENLOCK', quantity_normalized: '1' }]), [XCP + X.address]: v2([]) });\n"
+   }
+  ]
+ },
+ "base_sha256": {
+  "CHANGELOG.md": "e55df1f5d9478d60b78f7e7afa0f52c40fd45a3084717748a83245bbd2aaba02",
+  "README.md": "e72ecd722ba00dd24bb962c341aa2f0a9fe3ca1e1035583f3ea1c274ab8842af",
+  "docs/self-verify-spec.md": "0770344218f038167f7ddd0dd0ef973303627631dbc3e1b04ca58864f64d6ed5",
+  "docs/signin-log-setup.md": "62bd5ab2692c63def98c34e4c41d7013ecf61878b85caef4b3b1f08acd0855c5",
+  "docs/token-check-setup.md": "b2df3289604679312b02833383beae3c8c20374bc0fd5fe394b973c371a2f557",
+  "php/README.md": "e6e4b5d6e9f5e5e9e3932f7f69441bb657aa7dc8a746d2f84755ab1485ac4653",
+  "php/test/signin-log-068.php": "a0cabafec1278ac366ff3a94916fb6f2d063dd265e943f572d67b6382c43c111",
+  "php/test/token-check-069.php": "e5fb85e0bbdb443a41ab1f299b410d4210e2abee7048d9cc4bba968f3646bda5",
+  "php/tokenlock/config.sample.php": "ca6d0b7287d739a65c8c25cc9bc039d83d3417baef2ee3e047b0a223fb50e34c",
+  "php/tokenlock/self-verify.php": "9caf5ac7fb8469b7c46aa946bd0b182b06ef007e84a069996a1a9d03c3197642",
+  "php/tokenlock/signin-log.php": "d9a4cec12391bb9613fc2894b040d43b987ff279e3eb2f06f57eb7058f81d92d",
+  "php/tokenlock/signin-ui.php": "fe8b40dce6c1af323fe6c90cbe7c785a9c37dd80fc77cd6f3bc65504b4edbe46",
+  "php/tokenlock/token-check.php": "fca0caacc1389f7b0203d85a5a68519aba3c37a5fab50b9c90e1e80703f2830f",
+  "php/tokenlock/tokenlock.php": "730ded7ec336bcaf2289d6fb86eddb84098b6d9b9f23d42ce72dec279113240b",
+  "src/self-verify/index.ts": "237579b042c7efdabdbb2259c82d791e52ff3fbed9d647dd4f6665c814ba6ad0",
+  "src/self-verify/token-signin.ts": "947c868f5c3e0677720091c2498c96ff3e639a0c6046cd77790782e9219ee879",
+  "src/signin-log/index.ts": "df1326440d199db6251e01c0ade0477656d5ed81f0b9a541f99ea60410ee9dee",
+  "test/fuzz-exports.test.mjs": "5c01ca7171a1d9ccbe24fbce503342487f3c80b161fb070d4b85c91557f47abb",
+  "test/lib/r38-undo.mjs": "23b1d52d04b4662062a041d181f5e76f74cd0307d37ec95405569aeb4c26c8f0",
+  "test/release-069-r38.test.mjs": "36f7422e412cd2b0ee014da3bf90d51966fe49af9b225016ab8d10e2ae20beb7",
+  "test/sdk-063-review-fixes.test.mjs": "57dcb32d730d0249287788d02bdd7c21cd80b730cb4400d8c08bf83cce59fcad",
+  "test/sdk-064-copy.test.mjs": "d5db5d0d7047b62312678a0ab067bcab609ec1b5453a72d41f33a92614d9d82d",
+  "test/sdk-r31i.test.mjs": "fdeeeec6a3f2d12196e6697032119e7d5d736dd81cddd3ef4dec08fcca491089",
+  "test/signin-log-068.test.mjs": "0c97c546a8af5f3e1716489211873af804a000f3980128a17a3e414d28487fc3",
+  "test/token-signin-log-r38.test.mjs": "6d50fff92c67b511ae6a6ef2a59dce1b84b8bec0755b8379af19e4fc3e4d40bd"
+ },
+ "new_files": [
+  "php/test/cookie-per-copy-0610.php",
+  "php/test/data-dir-0610.php",
+  "php/test/fixtures/page-0610.php",
+  "php/test/fixtures/runner-0610.php",
+  "php/test/lib/helpers-0610.php",
+  "php/test/log-ip-install-key-revocation-0610.php",
+  "php/test/network-0610.php",
+  "php/test/nonce-gc-0610.php",
+  "php/test/origin-0610.php",
+  "php/test/proxies-notices-0610.php",
+  "php/test/token-pass-0610.php",
+  "test/lib/h0610-hunks.json",
+  "test/lib/h0610-undo.mjs",
+  "test/log-ip-revocation-0610.test.ts",
+  "test/network-0610.test.ts",
+  "test/token-pass-0610.test.ts",
+  "test/undo-0610.test.mjs"
+ ]
+}

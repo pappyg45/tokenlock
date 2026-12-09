@@ -1,5 +1,47 @@
 # Changelog
 
+## Unreleased (0.6.10 candidate): Security hardening
+
+Version numbers are unchanged (still 0.6.9 in `package.json`, `TOKENLOCK_PHP` and `signin.js`); bump them when this is
+released. Signature verifiers (`btcsig.ts`, `btcsig.php`) are unchanged. Challenges stay at 10 minutes and passes at
+24 h at most.
+
+**Upgrade notes (PHP).** Set `'public_origin'` in `config.php` before upgrading if you use sign-in on your own server
+(Approved Wallets, Approved Wallets + TOKEN, or `token_check` source `self`): without it, sign-in is refused with
+500 `bad_config`. On an addon domain or subdomain whose folder sits inside another site's web root, also set
+`'data_dir'`. Sign-in logs now keep hashed IPs only unless you set `'ip' => 'raw'`.
+`'public_origin'` with a path (such as `https://example.com/shop`) is now a configuration error in every mode, hosted
+Token only included: set the origin only. Protected pages outside the drop-in copy's folder need `'cookie_path'` set
+explicitly (for example `'/'`), because the default cookie Path is now that folder. Behind Cloudflare or another proxy,
+set `'trusted_proxies'` (in `signin_log` or `early`), or all visitors share one challenge rate limit. See php/README.md
+"Settings for sign-in on your own server".
+
+- **Data folder (PHP).** The default `<parent of DOCUMENT_ROOT>/tokenlock-data` is not used when that parent looks
+  like a web root (`public_html`, `www`, `htdocs`, `html`, `httpdocs`, or it holds `index.php`, `index.html` or
+  `.htaccess`). Then the sign-in log is off, and the automatic pass key is not made, so sign-in fails closed. New
+  `'data_dir'`. Every data folder gets a deny-all `.htaccess` and an empty `index.html`.
+- **Origin (PHP).** Local sign-in takes its site from `'public_origin'`, or from the Host only when it is listed
+  in the new `'allowed_hosts'`, never from the bare Host header. Otherwise 500 `bad_config`: "Set 'public_origin'
+  (for example https://example.com) in config.php." `config.sample.php` makes `public_origin` a required line.
+- **Token only passes (PHP + npm).** A local Token only pass must name a Token the site names now and live at
+  most 24 h. Its holder is re-checked every `recheck_holdings_seconds` / `recheckHoldingsSeconds` (default 300; 0 = off;
+  60-3600). No longer held: refused and the cookie cleared. No balance server answers: 503, the cookie kept. npm:
+  `tokenRecheck(pass, cfg)` and `tokenSelfVerify(...).checkPass(pass)`.
+- **Files and abuse (PHP).** Old nonce and balance-cache files are cleaned up on about 1 in 50 writes.
+  `challenge.php` allows 30 requests per IP per 10 minutes (429 `rate_limited`, `Retry-After`). With no `cache_dir`,
+  nonces and caches live in `<tokenlock-data>/nonces` instead of the shared temp folder.
+- **Networks (PHP + npm).** Sign-in accepts mainnet addresses only, unless `'network' => 'testnet'`
+  (`network: 'testnet'`), as the hosted sign-in does. Others answer `bad_address`.
+- **Cookies (PHP).** Each copy of the drop-in has its own default cookie (`tokenlock_pass_<8 hex>`) on the folder
+  it protects, so two copies on one site no longer sign each other out. A 0.6.9 `tokenlock_pass` cookie works once
+  (only when it is this copy's pass) and is renamed. npm: docs only.
+- **Sign-in log IPs (PHP + npm).** Sign-in logs default to `ip: 'hash'`; `'raw'` is opt-in.
+- **Install key (PHP).** The install key adds 6 hex of the copy's path, so `/wallets/tokenlock` and `/wallets-tokenlock` no
+  longer share a pass key. A 0.6.9 key file is renamed once.
+- **Revocation (PHP + npm).** `'revoked_before'` / `revokedBefore`: local passes issued before that time are refused
+  (`pass_revoked`).
+- **Docs.** Legacy BIP-137 header flags are not enforced, the same in all three verifiers.
+
 ## 0.6.9 (npm and PHP drop-in): Token checks and a sign-in log on your own server
 
 - npm `@tokenlock/sdk` 0.6.9 and PHP drop-in 0.6.9 (`TOKENLOCK_PHP`, `signin.js?v=0.6.9`). npm 0.6.7 and 0.6.8 were

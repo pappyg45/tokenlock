@@ -8,6 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { undoSdk064, sdk064Base, sha256, SDK064_FILES, SDK064_BASE_SHA256, SDK064_NEW_FILES, SDK064_BASE } from './lib/sdk064-undo.mjs';
 import { R31G_FILES } from './lib/r31g-undo.mjs'; import { R31H_FILES } from './lib/r31h-undo.mjs'; // r31h retarget: C4 file list
 import { R31I_FILES } from './lib/r31i-undo.mjs'; // r31i retarget: C4 file list
+import { H0610_FILES } from './lib/h0610-undo.mjs'; // h0610 retarget (0.6.10 candidate): the later-packs file list
 import { R38_FILES } from './lib/r38-undo.mjs'; // r38 retarget (0.6.9): C4 file list
 
 const ROOT = new URL('..', import.meta.url);
@@ -80,6 +81,7 @@ test('C4 undo pack: every modified file turns back into the exact published-main
   const atBase = (f) => { try { execFileSync('git', ['cat-file', '-e', `${SDK064_BASE}:${f}`], { cwd: ROOT, stdio: 'ignore' }); return true; } catch { return false; } };
   // r31i retarget: r31i's pack joins the later packs. Was: const later = [...new Set([...R31G_FILES, ...R31H_FILES])].filter(…).sort();
   // r38 retarget (0.6.9). Was: const later = [...new Set([...R31G_FILES, ...R31H_FILES, ...R31I_FILES])].filter((f) => !SDK064_FILES.includes(f) && atBase(f)).sort();
-  const later = [...new Set([...R31G_FILES, ...R31H_FILES, ...R31I_FILES, ...R38_FILES])].filter((f) => !SDK064_FILES.includes(f) && atBase(f)).sort();
+  // h0610 retarget (0.6.10 candidate). Was: const later = [...new Set([...R31G_FILES, ...R31H_FILES, ...R31I_FILES, ...R38_FILES])].filter((f) => !SDK064_FILES.includes(f) && atBase(f)).sort();
+  const later = [...new Set([...R31G_FILES, ...R31H_FILES, ...R31I_FILES, ...R38_FILES, ...H0610_FILES])].filter((f) => !SDK064_FILES.includes(f) && atBase(f)).sort();
   assert.deepEqual(changed.filter((f) => !SDK064_FILES.includes(f)), later, 'every other modified file is exactly an r31g / r31h hunk file');
 });

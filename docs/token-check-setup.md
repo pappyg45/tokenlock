@@ -79,6 +79,8 @@ Token only on your own server, `tokenlock/config.php` (no `self_verify` block):
     //                                              // Left out: this server makes its own key (see below).
     // 'servers' => 'tokenlock',                    // the default
     // 'pass_ttl_seconds' => 900,                   // 60-86400
+    // 'recheck_holdings_seconds' => 300,           // 0.6.10: re-read the Token balance of a signed-in pass this
+    //                                              // often (default 300; 0 = off; 60-3600)
 ),
 ```
 
@@ -89,6 +91,9 @@ The same settings can live in a JSON file in the data folder outside the web roo
 
 - `tokenlock-data/token-check.<install>.json` applies to one copy of the drop-in. `<install>` is the copy's folder under
   the web root with `/` turned into `-`: `/tokenlock` is `tokenlock`, `/wallets/tokenlock` is `wallets-tokenlock`.
+  0.6.10: the exact per-copy name adds 6 hex of SHA-256 of the folder path (`printf 'wallets/tokenlock' | sha256sum |
+  cut -c1-6`), for example `token-check.wallets-tokenlock-1a2b3c.json`, because `/wallets/tokenlock` and
+  `/wallets-tokenlock` share the short name. The short name still works; the exact name wins when both exist.
 - `tokenlock-data/token-check.json` applies to every copy without its own file.
 
 ```json
@@ -103,11 +108,21 @@ and sign-in stays on the hosted check. When this PHP has no GMP or no curl, the 
 
 ### The pass key
 
-With no `pass_secret` / `pass_secret_env`, the first sign-in makes `tokenlock-data/.pass-key-<install>`: 32 random bytes
+With no `pass_secret` / `pass_secret_env`, the first sign-in makes `tokenlock-data/.pass-key-<install>-<6 hex>` (0.6.10; a 0.6.9
+`.pass-key-<install>` is renamed to it once, so nobody is signed out): 32 random bytes
 as hex, `0600`, written to a temp file and linked into place. One key per copy, so a pass from one copy does not open
 another. It is never logged or shown. If it cannot be read or made (folder not writable, inside the web root, file
 damaged), sign-in is refused rather than weakened; the damaged file is left for you to delete. Deleting the key signs
 everyone out of that copy.
+
+**Addon domains and subdomains (0.6.10).** On cPanel-style hosting an addon domain or subdomain is often served from a
+folder inside the main site's web root, such as `/home/you/public_html/addon.example`. The folder above it is then the
+main site's web root, so a `tokenlock-data` folder there could be downloaded from the main site. The drop-in therefore
+does not use the default folder when the folder above your web root is named `public_html`, `www`, `htdocs`, `html` or
+`httpdocs`, or holds `index.php`, `index.html` or `.htaccess`. The sign-in log is then off, and Token only sign-in on
+your own server is refused until you name a folder outside every web root in `config.php`:
+`'data_dir' => '/home/you/tokenlock-data'` (and `'signin_log' => array('dir' => ...)` if the log goes elsewhere).
+Every data folder also gets a deny-all `.htaccess` and an empty `index.html`.
 
 ### Servers
 
@@ -185,7 +200,16 @@ const tl = tokenSelfVerify({
 
 Approved Wallets + TOKEN: `mode: 'wallets_token'` with `policy` (your `signedPolicy(...)` or `localPolicy(...)`).
 Own node with auth: `{ type: 'counterparty-v2', url: 'https://node.example.com:4000', auth: { header: 'Authorization', env: 'CP_NODE_AUTH' } }`.
-Check passes on protected routes with `verifyLocalPass(pass, { passSecret, identityOnly: true, site })`.
+Check Token only passes on protected routes with `await tl.checkPass(pass)` (0.6.10), or on its own with
+`tokenRecheck(pass, { passSecret, site, assets, tokenCheck })`. Beyond `verifyLocalPass(pass, { passSecret,
+identityOnly: true, site })`, it refuses a pass that names none of the site's Tokens now (`bad_pass`; for example one
+minted for no Token, or before the Token changed) or that lives longer than 24 h, and re-reads the Token balance every
+`recheckHoldingsSeconds` (default 300, as hosted Token only; 0 = off; 60-3600). The answer tells you what to do:
+`ok` opens the page; `pass`, when set, is the same pass re-issued with the time of the re-check (same expiry): set it as
+the cookie; `clearCookie` (no longer holds the Token: `no_token`, or signed out, forged or expired) means clear the
+cookie and send the visitor to sign in (401); `balance_unavailable` (503) means no balance server answered: refuse and
+keep the cookie. `verifyLocalPass` alone checks identity only and never re-reads the balance. The PHP drop-in does the
+same on its own (`'token_check' => array('recheck_holdings_seconds' => 300)`, the default).
 
 Cloudflare Workers and other edge runtimes: `@tokenlock/sdk/token-check` (`tokenCheckSettings`, `checkBalances`,
 `tokenCheckProvider`) uses `fetch` only. Pass `env` for `auth.env` lookups, and a `cache` (for example KV) if you want

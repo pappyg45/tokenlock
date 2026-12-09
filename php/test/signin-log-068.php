@@ -240,7 +240,8 @@ section('L1 verify.php end to end (subprocess per request)', function () use ($R
     same($shape($off['pass']['answer']), array(true, null, $W['address'], array(), true), 'log off: a listed wallet signs in (baseline)');
     same($shape($off['not_listed']['answer']), array(false, 'not_registered', null, null, false), 'log off: an unlisted wallet is refused (baseline)');
     same($shape($off['bad_sig']['answer']), array(false, 'bad_signature', null, null, false), 'log off: a wrong signature is refused (baseline)');
-    ok(!is_dir($TMP . '/tokenlock-data'), 'log off: nothing created');
+    // 0.6.10: the challenge rate limit keeps its own folder (tokenlock-data/ratelimit) whether or not the log is on.
+    ok(!is_dir($TMP . '/tokenlock-data/signin-log'), 'log off: no sign-in log folder created');
 
     $on = array('pass' => $signin('__default__', $W), 'not_listed' => $signin('__default__', $X), 'bad_sig' => $signin('__default__', $W, true));
     foreach ($on as $k => $r) {
@@ -257,7 +258,8 @@ section('L1 verify.php end to end (subprocess per request)', function () use ($R
     same(array($sign[2]['result'], $sign[2]['code']), array('fail', 'bad_signature'), 'bad signature line');
     $p = $sign[0];
     same(array($p['schema'], $p['address_type'], $p['sig_type'], $p['method'], $p['path'], $p['site']), array(1, 'p2wpkh', 'legacy', 'POST', '/wallets/tokenlock/verify.php', 'https://partners.example'), 'schema 1, address and signature type, method, path (no query), site');
-    same(array($p['ip'], $p['ip_source'], strlen((string) $p['ip_hash']), $p['forwarded']), array('203.0.113.9', 'remote_addr', 16, 'x-forwarded-for=198.51.100.77'), 'raw IP from REMOTE_ADDR, hash, untrusted X-Forwarded-For kept apart');
+    // 0.6.10: the default log keeps the keyed hash only. Was: the raw IP and the forwarded text (now ip => 'raw').
+    same(array($p['ip'], $p['ip_source'], strlen((string) $p['ip_hash']), $p['forwarded']), array(null, 'remote_addr', 16, 'present'), 'default: no raw IP, the hash, IP source; forwarded only as "present"');
     same(array($p['ua'], $p['lang'], $p['referer']), array('Mozilla/5.0 test', 'en-US', 'https://partners.example/wallets/signin.php'), 'browser, language, referrer');
     same(array($p['policy']['seq'], $p['policy']['state_version'], $p['holder_check'], $p['nonce'], $p['nonce'] === $on['pass']['challenge']['challenge_id']), array(7, 3, 'not_checked', $p['nonce'], true), 'policy seq/state_version, holder check, nonce');
     ok(is_string($p['nonce_issued']) && $p['nonce_expires'] === $on['pass']['challenge']['expires_at'] && is_int($p['sign_ms']) && $p['sign_ms'] >= 0, 'nonce issued/expires and time to sign');
@@ -338,17 +340,17 @@ section('L3 IP fields', function () use ($TMP) {
     ok($last['ip'] === null && strlen($last['ip_hash']) === 16 && $last['forwarded'] === 'present', "ip => 'hash': no raw IP and no forwarded text");
     ok(strpos(implode("\n", array_map('file_get_contents', glob($d . '/signins-*'))), '203.0.113.5') === false, "ip => 'hash': the raw IP is nowhere in the file");
     same(substr(sprintf('%o', fileperms($d . '/.ip-key')), -4), '0600', 'local IP hash key file is 0600');
-    use_cfg(array('signin_log' => array('dir' => $d, 'trusted_proxies' => array('10.0.0.0/8'))), array('REMOTE_ADDR' => '10.1.2.3', 'HTTP_X_FORWARDED_FOR' => '9.9.9.9, 198.51.100.4, 10.0.0.7'));
+    use_cfg(array('signin_log' => array('dir' => $d, 'trusted_proxies' => array('10.0.0.0/8'), 'ip' => 'raw')), array('REMOTE_ADDR' => '10.1.2.3', 'HTTP_X_FORWARDED_FOR' => '9.9.9.9, 198.51.100.4, 10.0.0.7'));
     tokenlock_log_event(array('event' => 'signin'));
     $l = lines_of($d);
     $last = end($l);
     same(array($last['ip'], $last['ip_source']), array('198.51.100.4', 'x-forwarded-for'), 'trusted proxy: the right-most untrusted X-Forwarded-For hop');
-    use_cfg(array('signin_log' => array('dir' => $d, 'trusted_proxies' => array('10.0.0.0/8'))), array('REMOTE_ADDR' => '10.1.2.3', 'HTTP_CF_CONNECTING_IP' => '198.51.100.9'));
+    use_cfg(array('signin_log' => array('dir' => $d, 'trusted_proxies' => array('10.0.0.0/8'), 'ip' => 'raw')), array('REMOTE_ADDR' => '10.1.2.3', 'HTTP_CF_CONNECTING_IP' => '198.51.100.9'));
     tokenlock_log_event(array('event' => 'signin'));
     $l = lines_of($d);
     $last = end($l);
     same(array($last['ip'], $last['ip_source']), array('198.51.100.9', 'cf-connecting-ip'), 'trusted proxy: CF-Connecting-IP');
-    use_cfg(array('signin_log' => array('dir' => $d)), array('REMOTE_ADDR' => '203.0.113.6', 'HTTP_CF_CONNECTING_IP' => '198.51.100.9'));
+    use_cfg(array('signin_log' => array('dir' => $d, 'ip' => 'raw')), array('REMOTE_ADDR' => '203.0.113.6', 'HTTP_CF_CONNECTING_IP' => '198.51.100.9'));
     tokenlock_log_event(array('event' => 'signin'));
     $l = lines_of($d);
     $last = end($l);
@@ -426,7 +428,7 @@ section('L6 viewer', function () use ($TMP) {
     use_cfg(array('signin_log' => false), array('REQUEST_URI' => '/tokenlock/log.php'));
     $r = tokenlock_log_viewer_response(array(), 'GET', $vis($admin));
     ok($r['status'] === 503 && $hdrOk($r) && strpos($r['body'], '<table') === false, 'log off: 503, no table');
-    use_cfg(array('signin_log' => array('dir' => $d)), array('REQUEST_URI' => '/tokenlock/log.php', 'REMOTE_ADDR' => '192.0.2.44', 'HTTP_USER_AGENT' => '<script>alert(1)</script>'));
+    use_cfg(array('signin_log' => array('dir' => $d, 'ip' => 'raw')), array('REQUEST_URI' => '/tokenlock/log.php', 'REMOTE_ADDR' => '192.0.2.44', 'HTTP_USER_AGENT' => '<script>alert(1)</script>'));
     tokenlock_log_event(array('event' => 'signin', 'result' => 'fail', 'code' => 'bad_signature', 'address' => $other));
     tokenlock_log_event(array('event' => 'signin', 'result' => 'pass', 'code' => 'ok', 'address' => $admin));
     $called = 0;

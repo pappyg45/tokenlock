@@ -122,7 +122,11 @@ function tokenlock_ui_pass_secret()
  */
 function tokenlock_ui_local_pass_opts($m)
 {
-    $o = array('pass_secret' => tokenlock_ui_pass_secret(), 'site' => tokenlock_self_origin());
+    $o = array('pass_secret' => tokenlock_ui_pass_secret(), 'site' => tokenlock_local_origin_or_fail()); // 0.6.10
+    $cfg = tokenlock_config();
+    if (!empty($cfg['revoked_before'])) {
+        $o['revoked_before'] = $cfg['revoked_before']; // 0.6.10
+    }
     if ($m['policy'] !== null || $m['mode'] !== TOKENLOCK_UI_MODE_TOKEN_SELF) {
         $o['policy'] = tokenlock_ui_policy_source();
     }
@@ -182,6 +186,14 @@ function tokenlock_ui_mode()
         return $memo;
     }
     $memo = tokenlock_ui_mode_inner();
+    if (tokenlock_ui_is_local($memo['mode']) && tokenlock_local_origin() === null) {
+        // 0.6.10: a local sign-in needs 'public_origin' (or the Host in 'allowed_hosts'): refused as bad_config.
+        try {
+            tokenlock_local_origin_or_fail(); // logs the reason once
+        } catch (TokenlockException $e) {
+        }
+        $memo = array('mode' => null, 'policy' => null, 'error' => 'bad_config', 'why' => 'public_origin');
+    }
     if ($memo['mode'] === null) {
         // 0.6.8: the mode could not be established (policy fetch failed, expired, invalid; GMP off; bad config).
         tokenlock_log_event(array('event' => 'policy_error', 'via' => 'self-verify', 'result' => 'fail', 'code' => is_string($memo['error']) ? $memo['error'] : 'policy_unavailable'));
@@ -338,18 +350,110 @@ function tokenlock_ui_holdings(&$meta = null)
     return tokenlock_sv_tokenlock_provider($o);
 }
 
-/** One-time challenges live on disk next to the verification cache (never under the web root unless you put it there). */
+/**
+ * One-time challenges live on disk next to the verification cache (never under the web root unless you put it there).
+ * 0.6.10: with no 'cache_dir', that is <tokenlock-data>/nonces when the data folder is usable (else the system
+ * temp folder, with one notice); about 1 in 50 challenges also cleans up old files.
+ */
 function tokenlock_ui_store()
 {
     $cfg = tokenlock_config();
     return tokenlock_sv_file_store(rtrim($cfg['cache_dir'], '/\\') . '/tokenlock_nonces');
 }
 
-/** Same-site check for the JSON endpoints: a browser Origin header, when present, must be this site. */
-function tokenlock_ui_check_origin()
+/** 0.6.10: challenges per keyed IP hash per window (10 minutes, like a challenge's life). */
+define('TOKENLOCK_CHALLENGE_LIMIT', 30);
+define('TOKENLOCK_CHALLENGE_WINDOW_S', 600);
+
+/**
+ * 0.6.10: count this challenge request against its IP (a keyed hash, never the IP itself), in
+ * <tokenlock-data>/ratelimit/<hash>.json under flock. Returns null when allowed, or the seconds to wait. When the data
+ * folder is unavailable the limit is skipped with one notice (it never blocks sign-in on its own).
+ */
+function tokenlock_ui_challenge_limit($now = null)
+{
+    $now = $now === null ? time() : (int) $now;
+    list($data) = tokenlock_data_dir_resolve();
+    $dir = $data === null ? null : $data . '/ratelimit';
+    if ($dir === null || tokenlock_log_prepare_dir($dir, tokenlock_log_docroot()) !== true) {
+        tokenlock_notice_once('ratelimit_off', '[TOKENLOCK] challenge rate limit is off: the private data folder is not available (set data_dir).');
+        return null;
+    }
+    list($ip) = tokenlock_log_client_ip(tokenlock_trusted_proxies()); // the same proxies as the sign-in log
+    $key = tokenlock_log_ip_key($data);
+    if ($key === null || !is_string($ip) || $ip === '') {
+        return null;
+    }
+    if (random_int(1, 50) === 1) {
+        tokenlock_ui_ratelimit_gc($dir, TOKENLOCK_CHALLENGE_WINDOW_S, $now);
+    }
+    $f = $dir . '/' . substr(hash_hmac('sha256', 'challenge|' . $ip, $key), 0, 32) . '.json';
+    $old = umask(0077);
+    $h = @fopen($f, 'c+');
+    umask($old);
+    if (!$h) {
+        return null;
+    }
+    $wait = null;
+    if (@flock($h, LOCK_EX)) {
+        $raw = stream_get_contents($h);
+        $list = is_string($raw) ? json_decode($raw, true) : null;
+        $list = is_array($list) ? array_values(array_filter($list, function ($t) use ($now) {
+            return is_int($t) && $t > $now - TOKENLOCK_CHALLENGE_WINDOW_S && $t <= $now + 60;
+        })) : array();
+        if (count($list) >= TOKENLOCK_CHALLENGE_LIMIT) {
+            $wait = max(1, min($list) + TOKENLOCK_CHALLENGE_WINDOW_S - $now);
+        } else {
+            $list[] = $now;
+            ftruncate($h, 0);
+            rewind($h);
+            fwrite($h, json_encode($list));
+        }
+        flock($h, LOCK_UN);
+    }
+    fclose($h);
+    return $wait;
+}
+
+/** 0.6.10: delete *.json files older than $maxAge seconds in $dir (rate-limit files), at most 500; never throws. */
+function tokenlock_ui_ratelimit_gc($dir, $maxAge, $now)
+{
+    $h = @opendir($dir);
+    if (!$h) {
+        return;
+    }
+    $gone = 0;
+    while ($gone < 500 && ($f = readdir($h)) !== false) {
+        if (preg_match('/^[0-9a-f]{32}\.json$/D', $f) && ($m = @filemtime($dir . '/' . $f)) !== false && $m < $now - $maxAge && @unlink($dir . '/' . $f)) {
+            $gone++;
+        }
+    }
+    closedir($h);
+}
+
+/**
+ * 0.6.10: tokenlock_local_origin_or_fail() for the JSON endpoints: 500 bad_config with the fix when there is no
+ * 'public_origin' (and the Host is not in 'allowed_hosts'). Nothing is written before this answers.
+ */
+function tokenlock_ui_local_origin()
+{
+    try {
+        return tokenlock_local_origin_or_fail();
+    } catch (TokenlockException $e) {
+        tokenlock_log_event(array('event' => 'challenge', 'via' => 'self-verify', 'result' => 'fail', 'code' => 'bad_config'));
+        tokenlock_send_json(500, array('ok' => false, 'code' => 'bad_config', 'error' => TOKENLOCK_LOCAL_ORIGIN_FIX));
+    }
+    return ''; // not reached
+}
+
+/**
+ * Same-site check for the JSON endpoints: a browser Origin header, when present, must be this site. 0.6.10: for a
+ * local sign-in the site is tokenlock_local_origin_or_fail(), never the bare Host header.
+ */
+function tokenlock_ui_check_origin($local = false)
 {
     $origin = isset($_SERVER['HTTP_ORIGIN']) ? (string) $_SERVER['HTTP_ORIGIN'] : '';
-    if ($origin !== '' && $origin !== tokenlock_self_origin()) {
+    if ($origin !== '' && $origin !== ($local ? tokenlock_ui_local_origin() : tokenlock_self_origin())) {
         tokenlock_log_event(array('event' => 'bad_origin', 'via' => 'self-verify', 'result' => 'fail', 'code' => 'bad_origin', 'extra' => array('origin' => $origin)));
         tokenlock_send_json(403, array('ok' => false, 'code' => 'bad_origin', 'error' => 'Wrong site.'));
     }
@@ -360,6 +464,10 @@ function tokenlock_ui_refuse_mode($m)
 {
     if ($m['mode'] === TOKENLOCK_UI_MODE_TOKEN) {
         tokenlock_send_json(409, array('ok' => false, 'code' => 'hosted_sign_in', 'error' => 'This site signs in with the hosted Token check.'));
+    }
+    if (isset($m['why']) && $m['why'] === 'public_origin') {
+        // 0.6.10: local sign-in without 'public_origin' (Host not in 'allowed_hosts'): a settings fix, not an outage.
+        tokenlock_send_json(500, array('ok' => false, 'code' => 'bad_config', 'error' => TOKENLOCK_LOCAL_ORIGIN_FIX));
     }
     tokenlock_headers_retry();
     // 0.6.6: `error` names the cause, the same text as the sign-in page (was "Sign-in is not available right now. Try again in a minute.").
@@ -388,8 +496,18 @@ function tokenlock_ui_handle_challenge()
     if (!tokenlock_ui_is_local($m['mode'])) {
         tokenlock_ui_refuse_mode($m);
     }
+    $site = tokenlock_ui_local_origin(); // 0.6.10: before the store is touched
+    tokenlock_ui_check_origin(true);
+    $wait = tokenlock_ui_challenge_limit(); // 0.6.10: 30 challenges per IP per 10 minutes
+    if ($wait !== null) {
+        tokenlock_log_event(array('event' => 'challenge', 'via' => 'self-verify', 'mode' => $m['mode'], 'result' => 'fail', 'code' => 'rate_limited'));
+        if (!headers_sent()) {
+            header('Retry-After: ' . (int) $wait);
+        }
+        tokenlock_send_json(429, array('ok' => false, 'code' => 'rate_limited', 'error' => 'Too many sign-in requests from this network. Try again in a few minutes.'));
+    }
     $sv = tokenlock_ui_self_verify_cfg();
-    $o = array('site' => tokenlock_self_origin(), 'store' => tokenlock_ui_store());
+    $o = array('site' => $site, 'store' => tokenlock_ui_store());
     if (isset($sv['pass_ttl_seconds'])) {
         $o['pass_ttl_seconds'] = (int) $sv['pass_ttl_seconds'];
     } else {
@@ -483,6 +601,8 @@ function tokenlock_ui_handle_verify()
     if (!tokenlock_ui_is_local($m['mode'])) {
         tokenlock_ui_refuse_mode($m);
     }
+    $site = tokenlock_ui_local_origin(); // 0.6.10
+    tokenlock_ui_check_origin(true);
     $cfg = tokenlock_config();
     $sv = tokenlock_ui_self_verify_cfg();
     // 0.6.8: the store's take() is wrapped only to read the challenge record for the log (issued/expires, Tokens). The
@@ -490,12 +610,17 @@ function tokenlock_ui_handle_verify()
     $store = tokenlock_ui_store();
     $taken = null;
     $innerTake = $store['take'];
-    $store['take'] = function ($cid) use ($innerTake, &$taken) {
+    $store['take'] = function ($cid) use ($innerTake, &$taken, $site) {
         $r = call_user_func($innerTake, $cid);
         $taken = $r;
+        // 0.6.10: the pass is issued for the challenge's site, so a challenge made for any other origin (an older
+        // Host-based one, or before 'public_origin' changed) is unknown here. It is used up all the same (single use).
+        if (is_array($r) && (!isset($r['site']) || $r['site'] !== $site)) {
+            return null;
+        }
         return $r;
     };
-    $vcfg = array('store' => $store, 'pass_secret' => tokenlock_ui_pass_secret());
+    $vcfg = array('store' => $store, 'pass_secret' => tokenlock_ui_pass_secret(), 'network' => isset($cfg['network']) ? $cfg['network'] : 'mainnet'); // 0.6.10
     if ($m['mode'] !== TOKENLOCK_UI_MODE_TOKEN_SELF || $m['policy'] !== null) {
         $vcfg['policy'] = tokenlock_ui_policy_source();
     }
@@ -596,7 +721,25 @@ function tokenlock_ui_require()
             tokenlock_log_event(array('event' => 'pass_check', 'via' => 'self-verify', 'mode' => $m['mode'], 'result' => 'fail', 'code' => 'unavailable', 'pass' => $pass));
             tokenlock_ui_unavailable($api);
         }
+        if (is_array($v) && !empty($v['valid']) && !empty($v['allowed']) && isset($v['code']) && $v['code'] === 'ok' && $m['mode'] === TOKENLOCK_UI_MODE_TOKEN_SELF) {
+            // 0.6.10: Token only: the pass must name a Token this site names now, live at most 24 h, and its holder is
+            // re-checked every 'recheck_holdings_seconds' (default 300). Held: the pass is renewed (same expiry).
+            list($assets, $any) = tokenlock_ui_token_requirement($m['policy']);
+            $cfgAll = tokenlock_config();
+            $x = tokenlock_tc_token_pass_checks($pass, isset($cfgAll['token_check']) ? $cfgAll['token_check'] : array(), $po['pass_secret'], $assets, $any, $cfgAll['cache_dir']);
+            if (!$x['ok'] && $x['unavailable']) {
+                tokenlock_log_event(array('event' => 'pass_check', 'via' => 'self-verify', 'mode' => $m['mode'], 'result' => 'fail', 'code' => 'balance_unavailable', 'pass' => $pass));
+                tokenlock_ui_unavailable($api); // fails closed; the pass is kept for when a balance server answers again
+            }
+            if (!$x['ok']) {
+                $v = array('valid' => false, 'allowed' => false, 'code' => $x['code'], 'reason' => $x['reason']);
+            } elseif ($x['pass'] !== null) {
+                tokenlock_send_cookie(tokenlock_pass_cookie($x['pass'], array('expires_at' => isset($v['expires_at']) ? $v['expires_at'] : '')));
+                $renewed = $x['pass'];
+            }
+        }
         if (is_array($v) && !empty($v['valid']) && !empty($v['allowed']) && isset($v['code']) && $v['code'] === 'ok') {
+            tokenlock_migrate_cookie($pass, $v, isset($renewed) ? $renewed : null); // 0.6.10
             return array(
                 'mode' => $m['mode'],
                 'address' => isset($v['address']) && is_string($v['address']) ? $v['address'] : '',
@@ -605,6 +748,13 @@ function tokenlock_ui_require()
                 'key_id' => isset($v['key_id']) ? $v['key_id'] : null,
             );
         }
+        if (tokenlock_pass_is_legacy($pass) && !(is_array($v) && (!empty($v['valid']) || !empty($v['identity_valid'])))) {
+            // 0.6.10: an old-name cookie that is not this copy's pass: as if signed out; the cookie is left alone.
+            $pass = null;
+            $v = null;
+        }
+    }
+    if (is_string($pass) && $pass !== '' && is_array($v)) {
         $code = is_array($v) && isset($v['code']) ? $v['code'] : 'bad_pass';
         // 0.6.8: a presented pass that was refused here (expired, forged, no longer listed, not allowed on this page).
         tokenlock_log_event(array('event' => 'pass_rejected', 'via' => 'self-verify', 'mode' => $m['mode'], 'policy' => $m['policy'], 'result' => 'fail',

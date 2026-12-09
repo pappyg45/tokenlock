@@ -73,6 +73,11 @@ Accepted signatures are the same as the hosted check:
 - **Legacy "Bitcoin Signed Message"** (BIP-137 / Electrum, 65 bytes) for P2PKH (`1…`), P2SH-P2WPKH, P2WPKH and P2TR
   (BIP-86 tweak of the recovered key). The header byte must be 27-42; its address-type band is ignored, like the hosted
   check: the recovered key must derive the address (so Electrum's header 31-34 on `bc1q…` / `3…` works).
+  On purpose and the same in all three verifiers (hosted `server/tokenlock-sig-formats.js`, npm `btcsig.ts`, PHP
+  `btcsig.php`): the header's compression flag and address-type band are not enforced, a high-S legacy signature is
+  accepted, and a legacy signature is accepted for a BIP-86 `bc1p…` address. Each still needs the recovered key to derive
+  the address, so none of them lets anyone sign for an address whose key they do not hold. Any change must be made in
+  all three verifiers together (the shared vectors check that they agree).
 
 Message, encoding and address rules (the same in every TOKENLOCK verifier):
 - The **address** is used exactly as given: at most 100 characters, no surrounding whitespace, bech32 in lower case.

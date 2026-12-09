@@ -56,6 +56,8 @@ function tokenlock_configure($overrides = null)
     if (!empty($_tokenlock_config['api_base']) && is_string($_tokenlock_config['api_base'])) {
         $_tokenlock_config['api_base'] = rtrim($_tokenlock_config['api_base'], '/');
     }
+    $_tokenlock_config['cache_dir'] = tokenlock_default_cache_dir($_tokenlock_config); // 0.6.10
+    $_tokenlock_config = array_merge($_tokenlock_config, tokenlock_default_cookie($_tokenlock_config)); // 0.6.10
     return $_tokenlock_config;
 }
 
@@ -68,10 +70,13 @@ function tokenlock_defaults()
         'sign_in_page' => '/tokenlock/signin.php',
         'after_sign_in' => '/holders/',
         'after_sign_out' => '/',
-        'cookie_name' => 'tokenlock_pass',
-        'cookie_path' => '/',
+        // 0.6.10: '' = tokenlock_pass_<8 hex of this copy's install key> and the folder this copy protects, so two copies
+        // on one site no longer overwrite each other's cookie (tokenlock_default_cookie()). Set them to keep fixed values.
+        'cookie_name' => '',
+        'cookie_path' => '',
         'max_age_seconds' => 86400,
-        'cache_dir' => sys_get_temp_dir(),
+        // 0.6.10: '' = <tokenlock-data>/nonces when the private data folder is usable, else the system temp folder.
+        'cache_dir' => '',
         'timeout_seconds' => 8,
         'public_origin' => '',
         // Token-only sites (registered keys off): true = every holder of your site's token may open every protected
@@ -105,6 +110,19 @@ function tokenlock_defaults()
         // Empty = unchanged (Token only: the hosted check; Approved Wallets + TOKEN: 'self_verify' => 'holdings').
         // See token-check.php and php/README.md "Token checks on your own server".
         'token_check' => array(),
+        // 0.6.10: the private data folder (automatic pass key, sign-in log, nonces, settings file). '' = default
+        // <parent of DOCUMENT_ROOT>/tokenlock-data, which is not used when that parent looks like another site's web root
+        // (cPanel addon domains). An absolute path outside every web root.
+        'data_dir' => '',
+        // 0.6.10: local sign-in (self_verify, Approved Wallets, token_self) needs 'public_origin'. Without it, the Host
+        // header is accepted only when it is one of these (exact host or host:port), for example array('example.com').
+        'allowed_hosts' => array(),
+        // 0.6.10: which Bitcoin addresses local sign-in accepts: 'mainnet' (default) or 'testnet' (testnet, signet and
+        // regtest, for development). Others are refused as bad_address.
+        'network' => 'mainnet',
+        // 0.6.10: local passes (self_verify, Approved Wallets, token_self) issued before this ISO time are refused, e.g.
+        // '2026-12-08T12:00:00Z': signs everyone out without rotating the pass secret. '' = off.
+        'revoked_before' => '',
     );
 }
 
@@ -179,7 +197,7 @@ function tokenlock_config()
     if (empty($fromFile['token_check'])) {
         // 0.6.9: 'token_check' may live in a settings file outside the web root (config.php's own 'token_check' wins).
         require_once dirname(__FILE__) . '/token-check.php';
-        list($tcFile, $tcWhy) = tokenlock_tc_settings_file();
+        list($tcFile, $tcWhy) = tokenlock_tc_settings_file(null, null, null, null, $cfg); // $cfg: settings still being built
         if ($tcFile !== null) {
             $cfg['token_check'] = $tcFile;
         } elseif ($tcWhy !== null) {
@@ -214,11 +232,212 @@ function tokenlock_config()
         }
     }
     $cfg['api_base'] = is_string($cfg['api_base']) ? rtrim($cfg['api_base'], '/') : $cfg['api_base'];
-    if (empty($cfg['cache_dir'])) {
-        $cfg['cache_dir'] = sys_get_temp_dir();
-    }
+    $cfg['cache_dir'] = tokenlock_default_cache_dir($cfg);
+    $cfg = array_merge($cfg, tokenlock_default_cookie($cfg)); // 0.6.10
     $_tokenlock_config = $cfg;
     return $_tokenlock_config;
+}
+
+/** 0.6.10: the cookie name 0.6.9 and earlier used by default; still read once, for migration only. */
+define('TOKENLOCK_LEGACY_COOKIE', 'tokenlock_pass');
+
+/** 0.6.10: this copy's folder as a URL path ('/a/tokenlock'), or null when it is not under DOCUMENT_ROOT. */
+function tokenlock_install_url_path()
+{
+    $docroot = function_exists('tokenlock_log_docroot') ? tokenlock_log_docroot() : null;
+    $dir = @realpath(dirname(__FILE__));
+    if ($docroot === null || $dir === false || strpos($dir . '/', rtrim($docroot, '/') . '/') !== 0 || $dir === rtrim($docroot, '/')) {
+        return null;
+    }
+    return '/' . trim(str_replace('\\', '/', substr($dir, strlen(rtrim($docroot, '/')))), '/');
+}
+
+/**
+ * 0.6.10: defaults for 'cookie_name' and 'cookie_path' when they are not set.
+ *   name: tokenlock_pass_<first 8 hex of sha256(install key)> (install key: tokenlock_tc_install_key(), e.g. 'a-tokenlock').
+ *   path: the folder this copy protects: the longest common folder of this copy's parent folder ('/a' for /a/tokenlock),
+ *         the sign-in page's folder and the after-sign-in page's folder. '/' when any of them is unknown.
+ * Unknown install (not under DOCUMENT_ROOT): 'tokenlock_pass' and '/', exactly as before.
+ * Returns only array('cookie_name' => …, 'cookie_path' => …) for the caller to merge.
+ */
+function tokenlock_default_cookie($cfg)
+{
+    $cfg = is_array($cfg) ? $cfg : array();
+    $nameSet = isset($cfg['cookie_name']) && is_string($cfg['cookie_name']) && $cfg['cookie_name'] !== '';
+    $pathSet = isset($cfg['cookie_path']) && is_string($cfg['cookie_path']) && $cfg['cookie_path'] !== '';
+    $out = array('cookie_name' => $nameSet ? $cfg['cookie_name'] : null, 'cookie_path' => $pathSet ? $cfg['cookie_path'] : null);
+    if ($nameSet && $pathSet) {
+        return $out;
+    }
+    require_once dirname(__FILE__) . '/token-check.php';
+    $install = tokenlock_tc_install_key();
+    $url = tokenlock_install_url_path();
+    if (!$nameSet) {
+        $out['cookie_name'] = $install !== null ? 'tokenlock_pass_' . substr(hash('sha256', $install), 0, 8) : TOKENLOCK_LEGACY_COOKIE;
+    }
+    if (!$pathSet) {
+        $dirs = array();
+        $dirs[] = $url !== null ? dirname($url) : null;
+        foreach (array('sign_in_page', 'after_sign_in') as $k) {
+            $v = isset($cfg[$k]) && is_string($cfg[$k]) ? $cfg[$k] : '';
+            $v = preg_replace('/[?#].*$/s', '', $v);
+            $dirs[] = ($v !== '' && $v[0] === '/' && strpos($v, '//') !== 0) ? (substr($v, -1) === '/' ? rtrim($v, '/') : dirname($v)) : null;
+        }
+        $common = null;
+        foreach ($dirs as $d) {
+            if ($d === null) {
+                $common = array();
+                break;
+            }
+            $segs = array_values(array_filter(explode('/', str_replace('\\', '/', $d)), 'strlen'));
+            if ($common === null) {
+                $common = $segs;
+                continue;
+            }
+            $i = 0;
+            while ($i < count($common) && $i < count($segs) && $common[$i] === $segs[$i]) {
+                $i++;
+            }
+            $common = array_slice($common, 0, $i);
+        }
+        $path = '/' . implode('/', (array) $common);
+        $out['cookie_path'] = preg_match('#^/[A-Za-z0-9._~/-]*$#D', $path) ? $path : '/';
+    }
+    return $out;
+}
+
+/**
+ * 0.6.10: 'cache_dir' when set; otherwise <tokenlock-data>/nonces (0700, deny-all .htaccess) when the private data
+ * folder is usable (tokenlock_data_dir_resolve() rules), so nonces, the pass cache and the balance cache stay out of a shared /tmp; otherwise the
+ * system temp folder, with one notice.
+ */
+function tokenlock_default_cache_dir($cfg)
+{
+    if (!empty($cfg['cache_dir']) && is_string($cfg['cache_dir'])) {
+        return $cfg['cache_dir'];
+    }
+    if (function_exists('tokenlock_data_dir_resolve')) {
+        list($data) = tokenlock_data_dir_resolve($cfg);
+        if ($data !== null && tokenlock_log_prepare_dir($data . '/nonces', tokenlock_log_docroot()) === true) {
+            return $data . '/nonces';
+        }
+    }
+    tokenlock_notice_once('no_data_dir', "[TOKENLOCK] no 'cache_dir' and no usable private data folder: nonces and caches go to the shared system temp folder. Set 'cache_dir' or 'data_dir'.");
+    return sys_get_temp_dir();
+}
+
+/**
+ * 0.6.10: the proxies whose forwarding headers are believed, for the sign-in log and the challenge rate limit:
+ * 'signin_log' => array('trusted_proxies' => …) when set, else 'early' => array('trusted_proxies' => …). Without them a
+ * whole proxy or CDN (Cloudflare and the like) counts as one visitor.
+ */
+function tokenlock_trusted_proxies()
+{
+    $cfg = tokenlock_config();
+    foreach (array(isset($cfg['signin_log']['trusted_proxies']) ? $cfg['signin_log']['trusted_proxies'] : null,
+        isset($cfg['early']['trusted_proxies']) ? $cfg['early']['trusted_proxies'] : null) as $t) {
+        if (is_array($t) && $t) {
+            return array_values(array_filter($t, 'is_string'));
+        }
+    }
+    return array();
+}
+
+/**
+ * 0.6.10: write a notice to the error log at most once an hour for this site, not on every request: within a
+ * request a static flag; across requests APCu when loaded, else a marker file (its mtime) in this site's own marker
+ * folder (tokenlock_notice_dir()). The marker never follows a link, so a file another account planted
+ * in a shared temp folder is never touched. If the folder or marker cannot be trusted, the notice is simply written
+ * (once per request, as without a throttle). Never throws and never adds a notice of its own.
+ * $dir: tests only (a marker folder to use instead of tokenlock_notice_dir()).
+ */
+function tokenlock_notice_once($key, $msg, $every = 3600, $dir = null)
+{
+    static $said = array();
+    if (isset($said[$key])) {
+        return false;
+    }
+    $said[$key] = true;
+    $id = 'tokenlock_notice_' . substr(hash('sha256', $key . '|' . (isset($_SERVER['DOCUMENT_ROOT']) ? (string) $_SERVER['DOCUMENT_ROOT'] : '') . '|' . __FILE__), 0, 16);
+    if ($dir === null && function_exists('apcu_add') && ini_get('apc.enabled')) {
+        if (!@apcu_add($id, 1, $every)) {
+            return false;
+        }
+    } else {
+        $d = $dir !== null ? (tokenlock_notice_dir_ok($dir) ? $dir : null) : tokenlock_notice_dir();
+        if ($d !== null && tokenlock_notice_seen($d . '/' . $id, $every)) {
+            return false;
+        }
+        if ($d !== null) {
+            tokenlock_notice_mark($d, $id);
+        }
+    }
+    @error_log($msg);
+    return true;
+}
+
+/** 0.6.10: the effective user id of this PHP process (posix when available, else the script owner). */
+function tokenlock_euid()
+{
+    return function_exists('posix_geteuid') ? (int) posix_geteuid() : (int) getmyuid();
+}
+
+/**
+ * 0.6.10: is $dir a folder we can trust for markers? A real folder (not a link), owned by this process's user,
+ * with no group or other permissions (0700). Never fixes or follows anything.
+ */
+function tokenlock_notice_dir_ok($dir)
+{
+    clearstatcache(true, $dir);
+    $st = @lstat($dir);
+    if ($st === false || ($st['mode'] & 0170000) !== 0040000) {
+        return false; // missing, a link, or not a folder
+    }
+    return (int) $st['uid'] === tokenlock_euid() && ($st['mode'] & 0077) === 0;
+}
+
+/**
+ * 0.6.10: this site's marker folder in the temp folder, created 0700 when missing; null when it cannot be trusted
+ * (a link, someone else's, or group/other-accessible: refused, never repaired).
+ */
+function tokenlock_notice_dir()
+{
+    $dir = rtrim(sys_get_temp_dir(), '/\\') . '/tokenlock-notices-' . tokenlock_euid() . '-' . substr(hash('sha256', (isset($_SERVER['DOCUMENT_ROOT']) ? (string) $_SERVER['DOCUMENT_ROOT'] : '') . '|' . __FILE__), 0, 12);
+    if (@lstat($dir) === false) {
+        $old = umask(0077);
+        @mkdir($dir, 0700); // fails if someone created it (or a link) first: then the checks below decide
+        umask($old);
+    }
+    return tokenlock_notice_dir_ok($dir) ? $dir : null;
+}
+
+/** 0.6.10: true when $f is a regular file (not a link) changed less than $every seconds ago. lstat only. */
+function tokenlock_notice_seen($f, $every)
+{
+    clearstatcache(true, $f);
+    $st = @lstat($f);
+    return $st !== false && ($st['mode'] & 0170000) === 0100000 && $st['mtime'] > time() - $every;
+}
+
+/**
+ * 0.6.10: (re)write the marker without following links: a new file made with fopen 'x' (exclusive create),
+ * then renamed over the marker name. rename() replaces a link at that name itself, never the file it points to.
+ */
+function tokenlock_notice_mark($dir, $id)
+{
+    $tmp = $dir . '/.' . $id . '.' . bin2hex(random_bytes(6));
+    $old = umask(0077);
+    $h = @fopen($tmp, 'x');
+    umask($old);
+    if (!$h) {
+        return false;
+    }
+    @fclose($h);
+    if (!@rename($tmp, $dir . '/' . $id)) {
+        @unlink($tmp);
+        return false;
+    }
+    return true;
 }
 
 /** Strip CR/LF so values cannot split HTTP headers. */
@@ -331,6 +550,53 @@ function tokenlock_self_origin()
     return $parts['scheme'] . '://' . $parts['host'] . $port;
 }
 
+/** 0.6.10: what local sign-in says when it has no trustworthy origin. */
+define('TOKENLOCK_LOCAL_ORIGIN_FIX', "Set 'public_origin' (for example https://example.com) in config.php.");
+
+/**
+ * 0.6.10: the origin a local sign-in (self-verify, Approved Wallets, token_self) binds to: the challenge's Site:
+ * line, the Origin check, the pass's site. 'public_origin' when set; otherwise this request's Host only when it is listed
+ * in 'allowed_hosts' (exact host[:port], case-insensitive); otherwise null. Never the bare Host header: a look-alike
+ * domain pointed at a server that answers any host would get challenges and passes for itself.
+ */
+function tokenlock_local_origin()
+{
+    $cfg = tokenlock_config();
+    if (!empty($cfg['public_origin']) && is_string($cfg['public_origin'])) {
+        return rtrim($cfg['public_origin'], '/');
+    }
+    $allowed = (isset($cfg['allowed_hosts']) && is_array($cfg['allowed_hosts'])) ? $cfg['allowed_hosts'] : array();
+    $host = isset($_SERVER['HTTP_HOST']) ? strtolower(trim((string) $_SERVER['HTTP_HOST'])) : '';
+    if ($host === '' || !$allowed || !preg_match('/^[a-z0-9.-]{1,253}(:[0-9]{1,5})?$/D', $host)) {
+        return null;
+    }
+    foreach ($allowed as $a) {
+        if (is_string($a) && strtolower(trim($a)) === $host) {
+            return (tokenlock_is_https() ? 'https' : 'http') . '://' . $host;
+        }
+    }
+    return null;
+}
+
+/**
+ * 0.6.10: tokenlock_local_origin(), or a bad_config refusal: TokenlockException (code bad_config) with
+ * TOKENLOCK_LOCAL_ORIGIN_FIX, logged once. JSON endpoints turn it into 500 bad_config (tokenlock_ui_local_origin()).
+ */
+function tokenlock_local_origin_or_fail()
+{
+    $o = tokenlock_local_origin();
+    if ($o !== null) {
+        return $o;
+    }
+    static $said = false;
+    if (!$said) {
+        $said = true;
+        error_log('[TOKENLOCK] configuration error, local sign-in refused: ' . TOKENLOCK_LOCAL_ORIGIN_FIX
+            . (isset($_SERVER['HTTP_HOST']) ? " (Host '" . substr(preg_replace('/[^\x20-\x7e]/', '?', (string) $_SERVER['HTTP_HOST']), 0, 100) . "' is not in 'allowed_hosts'.)" : ''));
+    }
+    throw new TokenlockException(TOKENLOCK_LOCAL_ORIGIN_FIX, 0, 'bad_config');
+}
+
 /** Path + query of this request, for ?next=. */
 function tokenlock_request_path()
 {
@@ -352,7 +618,50 @@ function tokenlock_pass_looks_valid($pass)
 function tokenlock_read_pass()
 {
     $cfg = tokenlock_config();
-    $name = $cfg['cookie_name'];
+    $v = tokenlock_read_cookie($cfg['cookie_name']);
+    $GLOBALS['_tokenlock_legacy_pass'] = null;
+    if ($v === null && preg_match('/^tokenlock_pass_[0-9a-f]{8}$/D', (string) $cfg['cookie_name'])) {
+        // 0.6.10: a pass under the 0.6.9 default name is read once; it counts only if it verifies for this copy
+        // (then it is re-issued under the new name: tokenlock_migrate_cookie), and is otherwise ignored (never cleared).
+        $v = tokenlock_read_cookie(TOKENLOCK_LEGACY_COOKIE);
+        $GLOBALS['_tokenlock_legacy_pass'] = $v;
+    }
+    return $v;
+}
+
+/** 0.6.10: was a pass read from the 0.6.9 default cookie name in this request? */
+function tokenlock_pass_is_legacy($pass)
+{
+    return is_string($pass) && $pass !== '' && isset($GLOBALS['_tokenlock_legacy_pass']) && $GLOBALS['_tokenlock_legacy_pass'] === $pass;
+}
+
+/**
+ * 0.6.10: a legacy-name pass that verified for this copy: set it under the new name and clear the old cookie
+ * (it was this copy's), once. $renewed: a pass re-issued in this request (the Token only re-check), which wins.
+ */
+function tokenlock_migrate_cookie($pass, $info, $renewed = null)
+{
+    if (!tokenlock_pass_is_legacy($pass) || headers_sent()) {
+        return false;
+    }
+    $GLOBALS['_tokenlock_legacy_pass'] = null;
+    if ($renewed === null) {
+        tokenlock_send_cookie(tokenlock_pass_cookie($pass, is_array($info) ? $info : array()));
+    }
+    $cfg = tokenlock_config();
+    tokenlock_send_cookie(tokenlock_clear_cookie(null, TOKENLOCK_LEGACY_COOKIE, '/'));
+    if ($cfg['cookie_path'] !== '/') {
+        tokenlock_send_cookie(tokenlock_clear_cookie(null, TOKENLOCK_LEGACY_COOKIE, $cfg['cookie_path']));
+    }
+    return true;
+}
+
+/** One cookie by name from $_COOKIE or the raw Cookie header, or null. */
+function tokenlock_read_cookie($name)
+{
+    if (!is_string($name) || $name === '') {
+        return null;
+    }
     if (!empty($_COOKIE[$name]) && is_string($_COOKIE[$name])) {
         return $_COOKIE[$name];
     }
@@ -402,14 +711,14 @@ function tokenlock_pass_cookie($pass, $info, $requestUrl = null)
     return implode('; ', $parts);
 }
 
-function tokenlock_clear_cookie($requestUrl = null)
+function tokenlock_clear_cookie($requestUrl = null, $name = null, $path = null)
 {
     $cfg = tokenlock_config();
     $url = $requestUrl !== null ? $requestUrl : tokenlock_request_url();
     $secure = tokenlock_wants_secure($url);
     $parts = array(
-        $cfg['cookie_name'] . '=',
-        'Path=' . (isset($cfg['cookie_path']) && $cfg['cookie_path'] !== '' ? $cfg['cookie_path'] : '/'),
+        ($name !== null ? $name : $cfg['cookie_name']) . '=',
+        'Path=' . ($path !== null ? $path : (isset($cfg['cookie_path']) && $cfg['cookie_path'] !== '' ? $cfg['cookie_path'] : '/')),
         'Max-Age=0',
         'HttpOnly',
     );
@@ -1051,10 +1360,27 @@ function tokenlock_config_problem($cfg = null)
     if (!is_array($u) || !isset($u['scheme'], $u['host']) || !in_array(strtolower($u['scheme']), array('https', 'http'), true) || preg_match('/\s/', $api)) {
         return "'api_base' must be an http(s) URL.";
     }
-    foreach (array('site_key', 'sign_in_page', 'after_sign_in', 'after_sign_out', 'cookie_name', 'cookie_path', 'cache_dir', 'public_origin', 'environment') as $k) {
+    foreach (array('site_key', 'sign_in_page', 'after_sign_in', 'after_sign_out', 'cookie_name', 'cookie_path', 'cache_dir', 'public_origin', 'environment', 'data_dir') as $k) {
         if (isset($cfg[$k]) && !is_string($cfg[$k])) {
             return "'$k' must be a string.";
         }
+    }
+    if (isset($cfg['revoked_before']) && $cfg['revoked_before'] !== '' && (!is_string($cfg['revoked_before'])
+        || !preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})$/D', $cfg['revoked_before']) || strtotime($cfg['revoked_before']) === false)) {
+        return "'revoked_before' must be an ISO time with a zone, such as '2026-12-08T12:00:00Z' (or '' for off).";
+    }
+    if (isset($cfg['network']) && $cfg['network'] !== 'mainnet' && $cfg['network'] !== 'testnet') {
+        return "'network' must be 'mainnet' (default) or 'testnet'.";
+    }
+    if (isset($cfg['allowed_hosts']) && (!is_array($cfg['allowed_hosts']) || count(array_filter($cfg['allowed_hosts'], 'is_string')) !== count($cfg['allowed_hosts']))) {
+        return "'allowed_hosts' must be a list of host names, such as array('example.com').";
+    }
+    if (isset($cfg['public_origin']) && is_string($cfg['public_origin']) && $cfg['public_origin'] !== ''
+        && !preg_match('#^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$#D', $cfg['public_origin'])) {
+        return "'public_origin' must be your site's origin only, such as https://example.com (no path).";
+    }
+    if (isset($cfg['data_dir']) && $cfg['data_dir'] !== '' && ($cfg['data_dir'][0] !== '/' && !preg_match('#^[A-Za-z]:[\\\\/]#', $cfg['data_dir']))) {
+        return "'data_dir' must be an absolute folder path outside every web root (or '' for the default).";
     }
     if (isset($cfg['sign_in_page']) && tokenlock_literal_sign_in_page($cfg['sign_in_page']) === null) {
         return "'sign_in_page' must be one literal path such as '/tokenlock/signin.php': it must start with '/' and have no wildcards ('*'), ':params', query ('?'), fragment ('#'), percent-escapes, host or trailing slash.";
@@ -1405,6 +1731,7 @@ function tokenlock_pass()
     }
     if (!empty($info['valid'])) {
         $_tokenlock_pass = $info;
+        tokenlock_migrate_cookie($pass, $info, isset($info['renewed_pass']) ? $info['renewed_pass'] : null); // 0.6.10
         return $info;
     }
     return null;
@@ -1458,7 +1785,14 @@ function tokenlock_require()
     }
     if (is_array($info) && !empty($info['valid'])) {
         $_tokenlock_pass = $info;
+        tokenlock_migrate_cookie($pass, $info, isset($info['renewed_pass']) ? $info['renewed_pass'] : null); // 0.6.10
         return $info;
+    }
+    if (tokenlock_pass_is_legacy($pass)) {
+        // 0.6.10: an old-name cookie that is not this copy's pass (another copy on this site): as if signed out,
+        // and the cookie is left alone so that copy keeps working.
+        $pass = null;
+        $info = null;
     }
     $code = is_array($info) ? (!empty($info['code']) ? $info['code'] : 'bad_pass') : 'signin_required';
     if ($pass) {
@@ -1612,6 +1946,17 @@ function tokenlock_handle_signout()
     tokenlock_log_event(array('event' => 'signout', 'result' => null, 'code' => $had ? 'cleared' : 'no_pass', 'pass' => $had));
     if (!headers_sent()) {
         tokenlock_send_cookie(tokenlock_clear_cookie());
+        if (tokenlock_pass_is_legacy($had)) {
+            // 0.6.10: an old-name cookie is cleared only when it is this copy's pass (another copy's stays).
+            try {
+                $mine = tokenlock_check_request($had);
+            } catch (Throwable $e) {
+                $mine = null;
+            }
+            if (is_array($mine) && !empty($mine['valid'])) {
+                tokenlock_send_cookie(tokenlock_clear_cookie(null, TOKENLOCK_LEGACY_COOKIE, '/'));
+            }
+        }
         header('Cache-Control: no-store');
         header('Location: ' . tokenlock_header_safe($to), true, 303);
         exit;

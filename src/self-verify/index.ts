@@ -496,7 +496,7 @@ export interface SignInResult { valid: boolean; code: string; reason: string; ad
 const REASONS: Record<string, string> = {
   ok: 'Signed in.', bad_pass: 'Not a valid pass.', route_not_allowed: 'This key is not allowed on this route.', method_not_allowed: 'This key is not allowed to use this method here.', environment_not_allowed: 'This key is not allowed in this environment.', bad_path: 'Not a valid path.', bad_resource: 'Malformed authorization request: pass a valid { path, method } or { identityOnly: true }.', unknown_challenge: 'This sign-in request is unknown or was already used. Start again.', expired: 'This sign-in request expired. Start again.',
   bad_signature: 'The signature does not match this address and message.', bad_address: 'Not a Bitcoin address we support.', not_holder: 'This wallet does not hold the token.',
-  lookup_failed: 'Could not read holdings right now. Try again in a minute.', lookup_disagreement: 'Holdings sources disagree. Try again in a minute.', name_required: 'Give the name you hold.', bad_asset: 'Not a valid Bitcoin asset name.', bad_name: 'Names are 4–12 letters A–Z and do not start with A.', wrong_site: 'This pass was issued for another site.', bad_site: '`site` must be your origin, e.g. https://shop.example.',
+  lookup_failed: 'Could not read holdings right now. Try again in a minute.', lookup_disagreement: 'Holdings sources disagree. Try again in a minute.', name_required: 'Give the name you hold.', bad_asset: 'Not a valid Bitcoin asset name.', bad_name: 'Names are 4–12 letters A–Z and do not start with A.', wrong_site: 'This pass was issued for another site.', pass_revoked: 'This pass was revoked. Sign in again.', bad_site: '`site` must be your origin, e.g. https://shop.example.',
   not_registered: 'This wallet is not an Approved Wallet for this site.', key_revoked: 'This key was revoked.', key_expired: 'This key has expired.', pending_approval: 'Waiting for the site admin to approve this wallet.',
   org_not_approved: 'The organization for this key is not approved.', org_required: 'This site requires keys to belong to an organization.', entitlement_revoked: 'This token no longer unlocks this site.',
   policy_expired: 'Access policy is out of date. Try again in a minute.', policy_invalid: 'Access policy is malformed, so access is denied. Fix the policy.', policy_unavailable: 'Access policy is unavailable. Try again in a minute.',
@@ -506,7 +506,22 @@ const REASONS: Record<string, string> = {
 };
 const WALLETS_NEED_POLICY = 'This sign-in is for Approved Wallets, and no access policy is configured to list them.';
 /** `holdings` is optional since 0.6.0: an Approved Wallets (v2) policy never reads holdings. A Token sign-in without it is lookup_failed. */
-export interface SelfVerifyConfig extends SigninLogContext { store: NonceStore; holdings?: HoldingsProvider; passSecret: string; policy?: PolicySource; clockSkewSeconds?: number }
+/**
+ * 0.6.10: `network` = which addresses sign-in accepts: 'mainnet' (default; bc1…, 1…, 3…) or 'testnet' (testnet, signet
+ * and regtest: tb1…, bcrt1…, m…, n…, 2…). Others answer bad_address. Sign-in policy only; the verifier is unchanged.
+ */
+export type SignInNetwork = 'mainnet' | 'testnet';
+export interface SelfVerifyConfig extends SigninLogContext { store: NonceStore; holdings?: HoldingsProvider; passSecret: string; policy?: PolicySource; clockSkewSeconds?: number; network?: SignInNetwork }
+/** 0.6.10: the network of an address the decoder accepts, from its prefix; null for anything else. */
+export function addressNetwork(address: string): SignInNetwork | null {
+  const a = String(address ?? '').trim();
+  if (/^bc1/i.test(a)) return 'mainnet';
+  if (/^(tb|bcrt)1/i.test(a)) return 'testnet';
+  const d = decodeAddress(a);
+  if (!d) return null;
+  // base58: 1… (P2PKH) and 3… (P2SH) are mainnet; m… / n… / 2… are testnet, signet and regtest.
+  return /^[13]/.test(a) ? 'mainnet' : /^[mn2]/.test(a) ? 'testnet' : null;
+}
 /** Verify a sign-in with no call to our API (except providers/policy you chose). Fails closed on any lookup error. */
 export async function verifySignIn(input: { challenge_id: string; address: string; signature: string; name?: string }, cfg: SelfVerifyConfig, now = Date.now()): Promise<SignInResult> {
   if (!cfg || !cfg.signinLog) return verifySignInCore(input, cfg, now, null);
@@ -544,6 +559,10 @@ async function verifySignInCore(input: { challenge_id: string; address: string; 
   if (now > Date.parse(rec.expires_at) + (cfg.clockSkewSeconds ?? 0) * 1000) return out('expired');
   const address = String(input.address || '').trim();
   if (!decodeAddress(address)) return out('bad_address');
+  // 0.6.10: mainnet only unless network: 'testnet' (as the hosted sign-in). The verifier is unchanged.
+  const net = cfg.network ?? 'mainnet';
+  if (net !== 'mainnet' && net !== 'testnet') fail('bad_options', "network must be 'mainnet' or 'testnet'.", 500);
+  if (addressNetwork(address) !== net) return out('bad_address');
   if (!verifyMessageSignature(address, buildMessage(rec), String(input.signature || ''))) {
     // 0.5.4: a signature refused for its format says so (a wallet sending an unsupported variant shows up at once)
     const f = signatureFormatProblem(address, String(input.signature || ''));
@@ -606,7 +625,7 @@ function passTtl(ttl: number, key: PolicyKey, policy: Policy, now: number): numb
 
 // local pass: tl3.<base64url(json)>.<base64url(hmac-sha256)>, keyed by YOUR secret (never ours)
 const enc = (b: Uint8Array | string) => Buffer.from(typeof b === 'string' ? te.encode(b) : b).toString('base64url');
-export function issuePass(p: { sub: string; h: string[]; k: string | null; n: string; s: string; i: number; e: number }, secret: string) {
+export function issuePass(p: { sub: string; h: string[]; k: string | null; n: string; s: string; i: number; e: number; r?: number }, secret: string) {
   if (!secret || secret.length < 32) fail('bad_secret', '`passSecret` must be at least 32 characters.', 500);
   const body = enc(JSON.stringify({ v: 1, ...p }));
   return `tl3.${body}.${createHmac('sha256', secret).update('tl3.' + body).digest('base64url')}`;
@@ -624,7 +643,7 @@ const SCOPE = new Set(['route_not_allowed', 'method_not_allowed', 'environment_n
  * `identity_valid: true` on those answers means the pass itself (and, in token mode, the token) is still good.
  */
 function tokenModeIdentity(pol: Policy, p: any, now: number): boolean { return evaluate(pol, { address: p.sub, held: p.h, identityOnly: true, now }).allowed; }
-const LOCAL_PASS_KEYS = ['passSecret', 'policy', 'resource', 'identityOnly', 'now', 'site'];
+const LOCAL_PASS_KEYS = ['passSecret', 'policy', 'resource', 'identityOnly', 'now', 'site', 'revokedBefore'];
 /**
  * 0.5.0 RC6: `site` (your origin, as given to createChallenge) binds the check to this site: a pass issued for another
  * site (which can only verify here if both sites share a passSecret) answers wrong_site and is never valid. Optional for
@@ -636,7 +655,7 @@ type LocalPassAnswer = { valid: boolean; allowed: boolean; code: string; reason:
  * allowed is not logged: that would be one line per page view). Both keys are taken off before the check below, so
  * they never change its answer.
  */
-export async function verifyLocalPass(token: string, o: { passSecret: string; policy?: PolicySource; resource?: Resource | null; identityOnly?: true; now?: number; site?: string } & SigninLogContext): Promise<LocalPassAnswer> {
+export async function verifyLocalPass(token: string, o: { passSecret: string; policy?: PolicySource; resource?: Resource | null; identityOnly?: true; now?: number; site?: string; revokedBefore?: string | number } & SigninLogContext): Promise<LocalPassAnswer> {
   if (!o || typeof o !== 'object' || Array.isArray(o) || !(own(o, 'signinLog') || own(o, 'request'))) return verifyLocalPassCore(token, o);
   const { signinLog, request, ...rest } = o;
   const v = await verifyLocalPassCore(token, rest as any);
@@ -645,7 +664,13 @@ export async function verifyLocalPass(token: string, o: { passSecret: string; po
   }
   return v;
 }
-async function verifyLocalPassCore(token: string, o: { passSecret: string; policy?: PolicySource; resource?: Resource | null; identityOnly?: true; now?: number; site?: string }): Promise<LocalPassAnswer> {
+/** 0.6.10: `revokedBefore` as ms: an ISO 8601 time with a zone (Z or ±hh:mm) or ms since the epoch; else null. */
+export function revokedBeforeMs(v: unknown): number | null {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})$/.test(v)) return null;
+  const t = Date.parse(v); return Number.isFinite(t) ? t : null;
+}
+async function verifyLocalPassCore(token: string, o: { passSecret: string; policy?: PolicySource; resource?: Resource | null; identityOnly?: true; now?: number; site?: string; revokedBefore?: string | number }): Promise<LocalPassAnswer> {
   const early = (code: string) => ({ valid: false, allowed: false, code, reason: REASONS[code] || code }); // before the pass is verified: never valid
   const no = (code: string, extra = {}) => ({ valid: SCOPE.has(code), allowed: false, code, reason: REASONS[code] || code, ...extra });
   // 0.4.3: the authorization request is explicit. { identityOnly: true } (and no resource) is an identity-only check; a
@@ -657,6 +682,9 @@ async function verifyLocalPassCore(token: string, o: { passSecret: string; polic
   if (typeof o.passSecret !== 'string' || o.passSecret.length < 32) return early('bad_secret');
   let site: string | null = null;
   if (own(o, 'site')) { site = siteOrigin(o.site); if (!site) return early('bad_site'); }
+  // 0.6.10: passes issued before `revokedBefore` are refused (pass_revoked); an unreadable value is refused too.
+  let revoked: number | null = null;
+  if (o.revokedBefore !== undefined && o.revokedBefore !== '') { revoked = revokedBeforeMs(o.revokedBefore); if (revoked === null) return early('bad_resource'); }
   let req: Resource | null;
   if (own(o, 'identityOnly')) { if (o.identityOnly !== true || o.resource !== undefined) return early('bad_resource'); req = null; }
   else { try { req = validateResource(o.resource, 'verifyLocalPass'); } catch (e: any) { return early(e?.code === 'bad_path' ? 'bad_path' : 'bad_resource'); } if (!req) return early('bad_resource'); }
@@ -668,6 +696,7 @@ async function verifyLocalPassCore(token: string, o: { passSecret: string; polic
   let p: any; try { p = JSON.parse(Buffer.from(m[1], 'base64url').toString('utf8')); } catch { return early('bad_pass'); }
   if (!p || typeof p !== 'object') return early('bad_pass');
   if (site !== null && p.s !== site) return early('wrong_site');
+  if (revoked !== null && !(Number.isInteger(p.i) && p.i >= revoked)) return early('pass_revoked');
   const now = o.now === undefined ? Date.now() : o.now;
   if (typeof now !== 'number' || !Number.isFinite(now)) return early('bad_input');
   if (!(p.e > now)) return early('expired');

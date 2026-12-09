@@ -247,6 +247,7 @@ import { execFileSync } from 'node:child_process';
 import { undoSdk063, sdk063Base, sha256, SDK063_FILES, SDK063_HUNKS, SDK063_BASE_SHA256, SDK063_NEW_FILES, SDK063_BASE } from './lib/sdk063-undo.mjs';
 import { undoSdk064, SDK064_FILES } from './lib/sdk064-undo.mjs'; // 0.6.4 retarget: P1-P3 read the 0.6.3 text with 0.6.4 peeled
 import { SDK064DOCS_FILES } from './lib/sdk064docs-undo.mjs'; import { R31G_FILES } from './lib/r31g-undo.mjs'; import { R31H_FILES } from './lib/r31h-undo.mjs'; import { R31I_FILES } from './lib/r31i-undo.mjs'; // r31i retarget: P1 file list
+import { H0610_FILES } from './lib/h0610-undo.mjs'; // h0610 retarget (0.6.10 candidate): P1 file list
 import { R38_BASE, R38_FILES } from './lib/r38-undo.mjs'; // r38 retarget (0.6.9): P1 file list; P3 copy scan ends at 39fce9b (R38 checks the rest)
 const ROOT = new URL('..', import.meta.url);
 const read = (p) => readFileSync(new URL(p, ROOT), 'utf8');
@@ -275,7 +276,8 @@ test('P1 undo pack: every 0.6.3-modified file turns back into the exact v0.6.2 b
   // r31i retarget: the later packs (0.6.4 docs commits, r31g, r31h, r31i) cover the rest; every modified file is in one of
   // the packs that undoSdk063 peels. Was: for (const f of changed) assert.ok(SDK063_FILES.includes(f) || SDK064_FILES.includes(f), f + ' is in the 0.6.3 or the 0.6.4 hunks');
   // r38 retarget (0.6.9). Was: const LATER = new Set([...SDK064_FILES, ...SDK064DOCS_FILES, ...R31G_FILES, ...R31H_FILES, ...R31I_FILES]);
-  const LATER = new Set([...SDK064_FILES, ...SDK064DOCS_FILES, ...R31G_FILES, ...R31H_FILES, ...R31I_FILES, ...R38_FILES]);
+  // h0610 retarget (0.6.10 candidate). Was: const LATER = new Set([...SDK064_FILES, ...SDK064DOCS_FILES, ...R31G_FILES, ...R31H_FILES, ...R31I_FILES, ...R38_FILES]);
+  const LATER = new Set([...SDK064_FILES, ...SDK064DOCS_FILES, ...R31G_FILES, ...R31H_FILES, ...R31I_FILES, ...R38_FILES, ...H0610_FILES]);
   for (const f of changed) assert.ok(SDK063_FILES.includes(f) || LATER.has(f), f + ' is in the 0.6.3 hunks or a later pack');
 });
 
@@ -321,7 +323,9 @@ test('P2 README and PHP README: the Token only cache sentences are replaced (old
   //   assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## PHP drop-in 0\.6\.5 \(wording[^\n]*; npm SDK stays 0\.6\.5\)\n[\s\S]*?\n## 0\.6\.5 \(wording/);
   // copyfix (0.6.7). Was: /^# Changelog\n\n## 0.6.6 (npm…)/
   // r38 retarget (0.6.9). Was: assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## PHP drop-in 0\.6\.7 \(copy[^\n]*\)\n[\s\S]*?\n## 0\.6\.6 \(npm[^\n]*\)\n[\s\S]*?\n## PHP drop-in 0\.6\.6 \([^\n]*\)\n[\s\S]*?\n## PHP drop-in 0\.6\.5 \(wording[^\n]*; npm SDK stays 0\.6\.5\)\n[\s\S]*?\n## 0\.6\.5 \(wording/);
-  assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## 0\.6\.9 \(npm and PHP drop-in\)[^\n]*\n[\s\S]*?\n## PHP drop-in 0\.6\.8 \(local sign-in log[^\n]*\)\n[\s\S]*?\n## PHP drop-in 0\.6\.7 \(copy[^\n]*\)\n[\s\S]*?\n## 0\.6\.6 \(npm[^\n]*\)\n[\s\S]*?\n## PHP drop-in 0\.6\.6 \([^\n]*\)\n[\s\S]*?\n## PHP drop-in 0\.6\.5 \(wording[^\n]*; npm SDK stays 0\.6\.5\)\n[\s\S]*?\n## 0\.6\.5 \(wording/);
+  // h0610 retarget (0.6.10 candidate): an Unreleased 0.6.10 section may come first. Was:
+  //   assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## 0\.6\.9 \(npm and PHP drop-in\)[^\n]*\n[\s\S]*?\n## PHP drop-in 0\.6\.8 \(local sign-in log[^\n]*\)\n[\s\S]*?\n## PHP drop-in 0\.6\.7 \(copy[^\n]*\)\n[\s\S]*?\n## 0\.6\.6 \(npm[^\n]*\)\n[\s\S]*?\n## PHP drop-in 0\.6\.6 \([^\n]*\)\n[\s\S]*?\n## PHP drop-in 0\.6\.5 \(wording[^\n]*; npm SDK stays 0\.6\.5\)\n[\s\S]*?\n## 0\.6\.5 \(wording/);
+  assert.match(read('CHANGELOG.md'), /^# Changelog\n\n(## Unreleased \(0\.6\.10 candidate\)[^\n]*\n[\s\S]*?\n)?## 0\.6\.9 \(npm and PHP drop-in\)[^\n]*\n[\s\S]*?\n## PHP drop-in 0\.6\.8 \(local sign-in log[^\n]*\)\n[\s\S]*?\n## PHP drop-in 0\.6\.7 \(copy[^\n]*\)\n[\s\S]*?\n## 0\.6\.6 \(npm[^\n]*\)\n[\s\S]*?\n## PHP drop-in 0\.6\.6 \([^\n]*\)\n[\s\S]*?\n## PHP drop-in 0\.6\.5 \(wording[^\n]*; npm SDK stays 0\.6\.5\)\n[\s\S]*?\n## 0\.6\.5 \(wording/);
   assert.match(read('CHANGELOG.md'), /\n## 0\.6\.4 \(docs only/); // 0.6.5: the published docs-only 0.6.4 section stays
   assert.ok(r.includes('| `cache` | `true` |') && r.includes('| `signInPage` | (required) | One literal path such as `\'/signin\'`.'));
 });

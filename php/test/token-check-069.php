@@ -628,8 +628,11 @@ section('B9 settings file, auto pass key, no GMP', function () use ($ROOT, $TMP)
     @mkdir($TMP . '/b9/elsewhere', 0755, true);
     @mkdir($D, 0700, true);
     $docroot = realpath($W);
-    same(tokenlock_tc_install_key($W . '/tokenlock', $docroot), 'tokenlock', 'install key: /tokenlock');
-    same(tokenlock_tc_install_key($W . '/wallets/tokenlock', $docroot), 'wallets-tokenlock', 'install key: /wallets/tokenlock');
+    // 0.6.10: the 0.6.9 names are the legacy form ($legacy = true); the key itself adds 6 hex of the path.
+    // Was: tokenlock_tc_install_key($W . '/tokenlock', $docroot) === 'tokenlock' (and 'wallets-tokenlock').
+    same(tokenlock_tc_install_key($W . '/tokenlock', $docroot, true), 'tokenlock', 'install key (0.6.9 name): /tokenlock');
+    same(tokenlock_tc_install_key($W . '/wallets/tokenlock', $docroot, true), 'wallets-tokenlock', 'install key (0.6.9 name): /wallets/tokenlock');
+    same(tokenlock_tc_install_key($W . '/tokenlock', $docroot), 'tokenlock-' . substr(hash('sha256', 'tokenlock'), 0, 6), 'install key: /tokenlock + 6 hex of the path');
     same(tokenlock_tc_install_key($TMP . '/b9/elsewhere', $docroot), null, 'install key: outside the web root = none');
     same(tokenlock_tc_install_key($W, $docroot), null, 'install key: the web root itself = none');
     same(tokenlock_tc_data_dir($docroot), realpath($TMP . '/b9') . '/tokenlock-data', 'data folder: <parent of DOCUMENT_ROOT>/tokenlock-data');
@@ -739,9 +742,11 @@ if (!empty($argv[2])) { tokenlock_ui_handle_challenge(); }');
     $r = $run(true);
     same(array($r[0]['tc'], $r[0]['problem'], $r[0]['mode']), array($set, null, 'token_self'), 'whole copy: settings file alone turns on Token only on this server');
     ok(isset($r[1]['ok']) && $r[1]['ok'] === true && $r[1]['assets'] === array('TOKENLOCK') && strpos($r[1]['message'], 'Requires: TOKENLOCK') !== false, 'whole copy: challenge.php issues a local challenge', json_encode($r[1] ?? null));
-    ok(is_file($S . '/tokenlock-data/.pass-key-tokenlock') && substr(sprintf('%o', fileperms($S . '/tokenlock-data/.pass-key-tokenlock')), -3) === '600', 'whole copy: the pass key was made on first use (0600)');
+    // 0.6.10: the key file name adds 6 hex of the copy's path. Was: '/tokenlock-data/.pass-key-tokenlock'.
+    $pk = $S . '/tokenlock-data/.pass-key-tokenlock-' . substr(hash('sha256', 'tokenlock'), 0, 6);
+    ok(is_file($pk) && substr(sprintf('%o', fileperms($pk)), -3) === '600', 'whole copy: the pass key was made on first use (0600)');
     $errs = (string) @file_get_contents($S . '/err.log');
-    ok(strpos($errs, trim(file_get_contents($S . '/tokenlock-data/.pass-key-tokenlock'))) === false, 'the pass key never appears in the error log');
+    ok(strpos($errs, trim((string) @file_get_contents($pk))) === false && is_file($pk), 'the pass key never appears in the error log');
     file_put_contents($S . '/www/tokenlock/config.php', "<?php return array('site_key' => 'pk_test_b9', 'secret_key' => 'sk_test_b9_" . str_repeat('x', 24) . "', 'public_origin' => 'https://pepe.example', 'signin_log' => false, 'token_check' => array('source' => 'hosted'));\n");
     $r = $run();
     same(array($r[0]['tc'], $r[0]['mode']), array(array('source' => 'hosted'), 'token'), "config.php 'token_check' wins over the file");

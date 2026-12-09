@@ -40,7 +40,7 @@ TOKENLOCK_SECRET_KEY=sk_…
 npm `@tokenlock/sdk` and the PHP drop-in are both **0.6.9** (npm 0.6.7 and 0.6.8 were never published; their changes ship here). Default behaviour is unchanged: nothing below turns on unless you set it.
 
 - **Token checks on your own server (new, opt-in):** Token only and Approved Wallets + TOKEN sites can check the Token on their own server against balance servers they choose (TOKENLOCK's lookup by default, public Counterparty API servers, their own node, or any JSON URL), with ordered fallback or N-of-M agreement, failing closed. PHP: a `token_check` block or a settings file outside the web root. npm: `tokenSelfVerify` / `tokenCheckProvider` in `@tokenlock/sdk/self-verify`, plus the edge-safe `@tokenlock/sdk/token-check`. See [docs/token-check-setup.md](docs/token-check-setup.md).
-- **Sign-in log on your own server:** sign-ins your server checks itself never reach TOKENLOCK, so your server keeps its own log of them (TOKENLOCK never sees it; it stores IP addresses unless you choose hashed IPs only). No access decision changes.
+- **Sign-in log on your own server:** sign-ins your server checks itself never reach TOKENLOCK, so your server keeps its own log of them (TOKENLOCK never sees it; since 0.6.10 it keeps hashed IPs only unless you opt in to full IPs). No access decision changes.
 - **PHP drop-in:** on by default when a folder above the web root is writable, with an owner-only viewer at `tokenlock/log.php`. See `php/README.md`, "Local sign-in log".
 - **npm (new, opt-in):** `@tokenlock/sdk/signin-log` (`createSigninLog`, `kvLog` for Vercel KV / Upstash / Redis, `webhookLog`, the admin-only `signinLogViewer`) and `@tokenlock/sdk/signin-log/node` (`fileLog`, `selfVerifyIdentity`). Pass `signinLog: log` (and `request`) to `createChallenge`, `verifySignIn` and `verifyLocalPass`, or to the Next.js and Express adapters. Same records as the PHP drop-in (schema 1, SHA-256 chain per month, same CSV). Logging never blocks or fails a sign-in.
 - Setup guide for site owners (PHP and npm): [docs/signin-log-setup.md](docs/signin-log-setup.md).
@@ -496,8 +496,8 @@ async function requireAccess(req, res, next) {
 | `protect` | (required) | `'/members/:path*'`, `'/admin'`, a `RegExp` (not `g` or `y`), or `(path) => boolean` |
 | `signInPage` | (required) | One literal path such as `'/signin'`. Visitors without a valid pass go here with `?next=<path>`. Only this exact page is left open, even if `protect` covers it |
 | `secretKey` | `process.env.TOKENLOCK_SECRET_KEY` | |
-| `cookieName` | `tokenlock_pass` | HttpOnly, Secure, SameSite=Lax, ends when the pass ends |
-| `cookiePath` | `/` | |
+| `cookieName` | `tokenlock_pass` | HttpOnly, Secure, SameSite=Lax, ends when the pass ends. Two TOKENLOCK apps on one origin must each set their own `cookieName` (and `cookiePath`), or signing in to one signs the other out |
+| `cookiePath` | `/` | Set it to the folder the app protects when other apps share the origin |
 | `maxAgeSeconds` | `86400` | Upper bound on a sign-in |
 | `publicPaths` | none | Paths inside `protect` that stay open |
 | `afterSignOut` | `/` | |

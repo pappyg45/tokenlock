@@ -115,11 +115,47 @@ function tokenlock_sv_build_message($r)
 }
 
 // ------------------------------------------------------------------ nonce stores (spec §3: replay protection is yours)
-/** A store is array('put' => fn($nonce, $record, $expiresAtMs), 'take' => fn($nonce): ?array). take must be atomic. */
-function tokenlock_sv_file_store($dir)
+/**
+ * 0.6.10: best-effort clean-up of a nonce folder: <nonce>.json older than 30 minutes (challenges live 10) and
+ * <nonce>.json.taken.* older than 2 minutes (a take that died half way); at most $max files per run; never throws.
+ * Returns how many files were deleted.
+ */
+function tokenlock_sv_file_store_gc($dir, $max = 500, $now = null)
+{
+    $now = $now === null ? time() : $now;
+    $gone = 0;
+    $h = @opendir($dir);
+    if (!$h) {
+        return 0;
+    }
+    while ($gone < $max && ($f = readdir($h)) !== false) {
+        if (preg_match('/^[0-9a-f]{32}\.json$/D', $f)) {
+            $age = 1800;
+        } elseif (preg_match('/^[0-9a-f]{32}\.json\.taken\.[0-9a-f]+$/D', $f)) {
+            $age = 120;
+        } else {
+            continue;
+        }
+        $m = @filemtime($dir . '/' . $f);
+        if ($m !== false && $m < $now - $age && @unlink($dir . '/' . $f)) {
+            $gone++;
+        }
+    }
+    closedir($h);
+    return $gone;
+}
+
+/**
+ * A store is array('put' => fn($nonce, $record, $expiresAtMs), 'take' => fn($nonce): ?array). take must be atomic.
+ * 0.6.10: about 1 in 50 puts also cleans up old files (tokenlock_sv_file_store_gc); $forceGc = every put (tests).
+ */
+function tokenlock_sv_file_store($dir, $forceGc = false)
 {
     return array(
-        'put' => function ($n, $r, $e) use ($dir) {
+        'put' => function ($n, $r, $e) use ($dir, $forceGc) {
+            if ($forceGc || random_int(1, 50) === 1) {
+                tokenlock_sv_file_store_gc($dir);
+            }
             if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) {
                 tokenlock_sv_fail('store_unavailable', 'Nonce folder is not writable.', 503);
             }
@@ -1138,7 +1174,7 @@ function tokenlock_sv_evaluate($policy, $address, $held, $resource = null, $now 
 function tokenlock_sv_reasons()
 {
     return array(
-        'ok' => 'Signed in.', 'bad_pass' => 'Not a valid pass.', 'bad_name' => 'Names are 4–12 letters A–Z and do not start with A.', 'wrong_site' => 'This pass was issued for another site.', 'bad_site' => '`site` must be your origin, e.g. https://shop.example.', 'route_not_allowed' => 'This key is not allowed on this route.', 'method_not_allowed' => 'This key is not allowed to use this method here.',
+        'ok' => 'Signed in.', 'bad_pass' => 'Not a valid pass.', 'bad_name' => 'Names are 4–12 letters A–Z and do not start with A.', 'wrong_site' => 'This pass was issued for another site.', 'pass_revoked' => 'This pass was revoked. Sign in again.', 'bad_site' => '`site` must be your origin, e.g. https://shop.example.', 'route_not_allowed' => 'This key is not allowed on this route.', 'method_not_allowed' => 'This key is not allowed to use this method here.',
         'environment_not_allowed' => 'This key is not allowed in this environment.', 'bad_path' => 'Not a valid path.', 'unknown_challenge' => 'This sign-in request is unknown or was already used. Start again.',
         'expired' => 'This sign-in request expired. Start again.', 'bad_signature' => 'The signature does not match this address and message.', 'bad_address' => 'Not a Bitcoin address we support.',
         'not_holder' => 'This wallet does not hold the token.', 'lookup_failed' => 'Could not read holdings right now. Try again in a minute.', 'lookup_disagreement' => 'Holdings sources disagree. Try again in a minute.',
@@ -1163,8 +1199,30 @@ function tokenlock_sv_policy_get($src)
 }
 
 /**
+ * 0.6.10: 'mainnet' for bc1… / 1… / 3… addresses, 'testnet' for testnet, signet and regtest (tb1… / bcrt1… /
+ * m… / n… / 2…), null for anything else. From the prefix the decoder already accepts (bech32 HRP, base58 version byte).
+ */
+function tokenlock_sv_address_network($address)
+{
+    $a = trim((string) $address);
+    if (preg_match('/^bc1/i', $a)) {
+        return 'mainnet';
+    }
+    if (preg_match('/^(tb|bcrt)1/i', $a)) {
+        return 'testnet';
+    }
+    $b = tokenlock_b58check_decode($a);
+    if ($b === null || strlen($b) !== 21) {
+        return null;
+    }
+    $v = ord($b[0]);
+    return ($v === 0x00 || $v === 0x05) ? 'mainnet' : (($v === 0x6f || $v === 0xc4) ? 'testnet' : null);
+}
+
+/**
  * Verify a sign-in with no call to our API (except the providers/policy you chose). Fails closed on any lookup error.
- * $cfg: store, holdings (provider callable), pass_secret (32+ chars), optional policy (source callable), clock_skew_seconds.
+ * $cfg: store, holdings (provider callable), pass_secret (32+ chars), optional policy (source callable), clock_skew_seconds,
+ * network ('mainnet' default, or 'testnet': testnet, signet and regtest addresses; 0.6.10).
  * 0.6.0: 'holdings' is optional. An Approved Wallets (v2) policy never reads holdings; a Token sign-in without
  * 'holdings' answers lookup_failed.
  */
@@ -1188,6 +1246,15 @@ function tokenlock_sv_verify_sign_in($input, $cfg, $now = null)
     }
     $address = trim((string) ($input['address'] ?? ''));
     if (!tokenlock_decode_address($address)) {
+        return $out('bad_address');
+    }
+    // 0.6.10: mainnet addresses only, unless 'network' => 'testnet' (testnet, signet and regtest). The signature
+    // verifier is unchanged; this is sign-in policy, as on the hosted sign-in.
+    $net = $cfg['network'] ?? 'mainnet';
+    if ($net !== 'mainnet' && $net !== 'testnet') {
+        tokenlock_sv_fail('bad_options', "'network' must be 'mainnet' or 'testnet'.", 500);
+    }
+    if (tokenlock_sv_address_network($address) !== $net) {
         return $out('bad_address');
     }
     if (!tokenlock_verify_message_signature($address, tokenlock_sv_build_message($rec), (string) ($input['signature'] ?? ''))) {
@@ -1305,6 +1372,16 @@ function tokenlock_sv_pass_ttl($ttl, $k, $policy, $now)
     return $ttl;
 }
 
+/** 0.6.10: 'revoked_before' as ms since the epoch: an ISO 8601 time with a zone (Z or +hh:mm), else null. */
+function tokenlock_sv_revoked_ms($v)
+{
+    if (!is_string($v) || !preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})$/D', $v)) {
+        return null;
+    }
+    $t = strtotime($v);
+    return $t === false ? null : $t * 1000;
+}
+
 /** Local pass: tl3.<base64url(json)>.<base64url(hmac-sha256)>, keyed by YOUR secret (never ours). */
 function tokenlock_sv_issue_pass($p, $secret)
 {
@@ -1335,7 +1412,16 @@ function tokenlock_sv_verify_local_pass($token, $o)
         return $early('bad_resource');
     }
     foreach (array_keys($o) as $k) {
-        if (!in_array($k, array('pass_secret', 'policy', 'resource', 'identity_only', 'now', 'site'), true)) {
+        if (!in_array($k, array('pass_secret', 'policy', 'resource', 'identity_only', 'now', 'site', 'revoked_before'), true)) {
+            return $early('bad_resource');
+        }
+    }
+    // 0.6.10: 'revoked_before' (ISO time or ms): every pass issued before it is refused (pass_revoked), a kill
+    // switch for local passes without rotating the pass secret. Unreadable = configuration error (never ignored).
+    $revokedMs = null;
+    if (isset($o['revoked_before']) && $o['revoked_before'] !== '') {
+        $revokedMs = is_int($o['revoked_before']) ? $o['revoked_before'] : tokenlock_sv_revoked_ms($o['revoked_before']);
+        if ($revokedMs === null) {
             return $early('bad_resource');
         }
     }
@@ -1379,6 +1465,9 @@ function tokenlock_sv_verify_local_pass($token, $o)
     }
     if ($site !== null && ($p['s'] ?? null) !== $site) {
         return $early('wrong_site');
+    }
+    if ($revokedMs !== null && (!isset($p['i']) || !is_int($p['i']) || $p['i'] < $revokedMs)) {
+        return $early('pass_revoked');
     }
     $now = $o['now'] ?? tokenlock_sv_now();
     if (!is_int($now) && !is_float($now)) {

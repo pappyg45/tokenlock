@@ -57,7 +57,7 @@ export type ProxyMode = 'auto' | 'none' | 'vercel' | 'cloudflare';
 export interface SigninLogOptions {
   /** One sink or several (each record goes to all of them). Required. */
   sink: SigninLogSink | SigninLogSink[];
-  /** 'raw' (default: the IP and a local keyed hash) or 'hash' (the hash only). */
+  /** 'hash' (default since 0.6.10: a local keyed hash only) or 'raw' (opt in: the IP too). */
   ip?: 'raw' | 'hash';
   /** Days to keep, 1-3650 (default 90). Whole months are removed once all of their days are older. */
   retentionDays?: number;
@@ -396,7 +396,7 @@ const KNOWN = ['sink', 'ip', 'retentionDays', 'maxBytes', 'trustedProxies', 'pro
  *   const log = createSigninLog({ sink: fileLog({ dir: '/var/lib/myapp/tokenlock-data/signin-log' }) });
  */
 export function createSigninLog(o: SigninLogOptions): SigninLog {
-  const settings = { ip: 'raw' as 'raw' | 'hash', retentionDays: 90, maxBytes: 20971520, hosted: true, timeoutMs: 1500 };
+  const settings = { ip: 'hash' as 'raw' | 'hash', retentionDays: 90, maxBytes: 20971520, hosted: true, timeoutMs: 1500 };
   let problem: string | null = null;
   const off = (why: string) => { if (!problem) { problem = why; logNotice(why + ' Nothing is logged.'); } };
   const opt: any = o && typeof o === 'object' ? o : {};

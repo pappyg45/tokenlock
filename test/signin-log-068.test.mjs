@@ -186,12 +186,17 @@ test('S5 webhookLog: https only, signed, redirects not followed, bounded', async
   assert.equal(calls.length, 2, 'refused URLs never fetched');
 });
 
-test('S6 IP: raw + hash default, hash only, trusted proxies, platform headers, CIDR', async () => {
-  const { log } = memLog();
+test('S6 IP: hash default (0.6.10), raw opt-in, trusted proxies, platform headers, CIDR', async () => {
+  // 0.6.10: the default is the keyed hash only; the raw IP is opt-in (ip: 'raw'). Was: memLog() kept the raw IP.
+  const d = memLog();
+  await d.log.record({ event: 'signin' }, nodeReq({ remote: '::ffff:203.0.113.9', headers: { 'x-forwarded-for': '198.51.100.1' } }));
+  let [r] = await rows(d.log);
+  assert.equal(r.ip, null); assert.match(r.ip_hash, /^[0-9a-f]{16}$/); assert.equal(r.forwarded, 'present', 'default: hash only');
+  const { log } = memLog({ ip: 'raw' });
   await log.record({ event: 'signin' }, nodeReq({ remote: '::ffff:203.0.113.9', headers: { 'x-forwarded-for': '198.51.100.1' } }));
-  let [r] = await rows(log);
+  [r] = await rows(log);
   assert.equal(r.ip, '203.0.113.9'); assert.equal(r.ip_source, 'remote_addr'); assert.match(r.ip_hash, /^[0-9a-f]{16}$/); assert.equal(r.forwarded, 'x-forwarded-for=198.51.100.1', 'untrusted XFF is recorded, never used');
-  const t = memLog({ trustedProxies: ['10.0.0.0/8'] });
+  const t = memLog({ trustedProxies: ['10.0.0.0/8'], ip: 'raw' });
   await t.log.record({ event: 'signin' }, nodeReq({ remote: '10.1.2.3', headers: { 'x-forwarded-for': '198.51.100.1, 10.9.9.9' } }));
   [r] = await rows(t.log); assert.equal(r.ip, '198.51.100.1'); assert.equal(r.ip_source, 'x-forwarded-for');
   const h = memLog({ ip: 'hash' });
@@ -241,7 +246,7 @@ test('S7 never blocks or changes a sign-in: throwing / hanging sinks, bad option
 });
 
 test('S8 self-verify: challenge, signin pass + fail, pass_rejected; answers identical with and without the log', async () => {
-  const { log } = memLog({ site: SITE });
+  const { log } = memLog({ site: SITE, ip: 'raw' }) /* 0.6.10: raw is opt-in (asserted below) */;
   const w = wallet();
   const holdings = SV.staticProvider({ [w.address]: ['TOKENLOCK'] });
   const run = async (withLog, wrongSig = false) => {

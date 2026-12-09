@@ -146,7 +146,8 @@ function tokenlock_tc_problem($tc)
     if (!is_array($tc)) {
         return "'token_check' must be an array (or left out).";
     }
-    $known = array('source', 'servers', 'strategy', 'agree', 'assets', 'min', 'timeout_ms', 'cache_seconds', 'unconfirmed', 'pass_secret', 'pass_secret_env', 'pass_ttl_seconds', 'http');
+    $known = array('source', 'servers', 'strategy', 'agree', 'assets', 'min', 'timeout_ms', 'cache_seconds', 'unconfirmed', 'pass_secret', 'pass_secret_env', 'pass_ttl_seconds', 'http',
+        'recheck_holdings_seconds');
     foreach ($tc as $k => $v) {
         if (!in_array($k, $known, true)) {
             return "unknown option 'token_check' => '" . (is_string($k) ? $k : 'index ' . $k) . "'. Check the spelling.";
@@ -202,6 +203,10 @@ function tokenlock_tc_problem($tc)
     }
     if (isset($tc['pass_ttl_seconds']) && !(is_int($tc['pass_ttl_seconds']) && $tc['pass_ttl_seconds'] >= 60 && $tc['pass_ttl_seconds'] <= 86400)) {
         return "'token_check' => 'pass_ttl_seconds' must be a whole number from 60 to 86400.";
+    }
+    if (isset($tc['recheck_holdings_seconds']) && !(is_int($tc['recheck_holdings_seconds']) && ($tc['recheck_holdings_seconds'] === 0
+        || ($tc['recheck_holdings_seconds'] >= 60 && $tc['recheck_holdings_seconds'] <= 3600)))) {
+        return "'token_check' => 'recheck_holdings_seconds' must be 0 (off) or a whole number from 60 to 3600.";
     }
     if (isset($tc['pass_secret']) && (!is_string($tc['pass_secret']) || strlen($tc['pass_secret']) < 32)) {
         return "'token_check' => 'pass_secret' must be a random string of at least 32 characters, used only by this site.";
@@ -743,6 +748,31 @@ function tokenlock_tc_cache_file($n, $address, $assets)
 }
 
 /**
+ * 0.6.10: best-effort clean-up of the balance cache: entries older than $maxAge seconds (twice the cache
+ * lifetime), at most $max per run; never throws. Returns how many were deleted.
+ */
+function tokenlock_tc_cache_gc($dir, $maxAge, $max = 500, $now = null)
+{
+    $now = $now === null ? time() : $now;
+    $gone = 0;
+    $h = @opendir($dir);
+    if (!$h) {
+        return 0;
+    }
+    while ($gone < $max && ($f = readdir($h)) !== false) {
+        if (!preg_match('/^[0-9a-f]{64}\.json(\.[0-9a-f]+)?$/D', $f)) {
+            continue;
+        }
+        $m = @filemtime($dir . '/' . $f);
+        if ($m !== false && $m < $now - max(1, (int) $maxAge) && @unlink($dir . '/' . $f)) {
+            $gone++;
+        }
+    }
+    closedir($h);
+    return $gone;
+}
+
+/**
  * The check. Returns array('holdings' => asset => array('held', 'how', 'quantity'), 'servers' => hosts that answered,
  * 'cached' => bool). Throws TokenlockTcNoAnswer('balance_unavailable' | 'balance_disagreement'); $meta gets the
  * reasons per server (host => reason) so the log can say why.
@@ -798,6 +828,9 @@ function tokenlock_tc_check($n, $address, $assets, &$meta = null, $now = null)
         // Positive answers only, for at most cache_seconds: a holder signing in twice does not hit the servers twice. A
         // refusal or an error is never cached, so a new holder is never kept out by an old answer.
         $dir = dirname($cf);
+        if (!empty($n['force_gc']) || random_int(1, 50) === 1) {
+            tokenlock_tc_cache_gc($dir, 2 * $n['cache_seconds'], 500, $now); // 0.6.10
+        }
         if (is_dir($dir) || @mkdir($dir, 0700, true)) {
             $tmp = $cf . '.' . bin2hex(random_bytes(4));
             if (@file_put_contents($tmp, json_encode(array('until' => $now + $n['cache_seconds'], 'holdings' => $h, 'servers' => $meta['servers']))) !== false) {
@@ -857,27 +890,39 @@ function tokenlock_tc_pass_secret($tc)
     return tokenlock_tc_auto_pass_key();
 }
 
-/** <parent of DOCUMENT_ROOT>/tokenlock-data (the sign-in log's data folder), or null when DOCUMENT_ROOT is unknown. */
-function tokenlock_tc_data_dir($docroot = null)
+/**
+ * The private data folder (the sign-in log's too): 'data_dir' when set, else <parent of DOCUMENT_ROOT>/tokenlock-data.
+ * null when DOCUMENT_ROOT is unknown or, since 0.6.10, when that default parent looks like another site's web root
+ * (the automatic pass key and the settings file are then not used: fails closed). $cfg: see tokenlock_data_dir_resolve.
+ */
+function tokenlock_tc_data_dir($docroot = null, $cfg = null)
 {
-    $docroot = $docroot !== null ? $docroot : (function_exists('tokenlock_log_docroot') ? tokenlock_log_docroot() : null);
-    return $docroot === null ? null : dirname($docroot) . '/tokenlock-data';
+    if (function_exists('tokenlock_data_dir_resolve')) {
+        list($dir) = tokenlock_data_dir_resolve($cfg, $docroot);
+        return $dir;
+    }
+    return null; // signin-log.php not loaded: no checked folder, so none (fails closed)
 }
 
 /**
- * This copy of the drop-in, named by its folder under the web root: /tokenlock -> 'tokenlock',
- * /wallets/tokenlock -> 'wallets-tokenlock'. null when the folder is not under DOCUMENT_ROOT.
+ * This copy of the drop-in, named by its folder under the web root. 0.6.10: the readable name plus 6 hex of
+ * SHA-256 of the exact folder path, so /wallets/tokenlock ('wallets-tokenlock-<6 hex>') and /wallets-tokenlock
+ * ('wallets-tokenlock-<other 6 hex>') no longer share a key file. $legacy = true: the 0.6.9 name ('wallets-tokenlock'),
+ * read only to migrate. null when the folder is not under DOCUMENT_ROOT.
  */
-function tokenlock_tc_install_key($installDir = null, $docroot = null)
+function tokenlock_tc_install_key($installDir = null, $docroot = null, $legacy = false)
 {
     $docroot = $docroot !== null ? $docroot : (function_exists('tokenlock_log_docroot') ? tokenlock_log_docroot() : null);
     $dir = @realpath($installDir !== null ? $installDir : dirname(__FILE__));
     if ($docroot === null || $dir === false || strpos($dir . '/', rtrim($docroot, '/') . '/') !== 0 || $dir === rtrim($docroot, '/')) {
         return null;
     }
-    $rel = trim(substr($dir, strlen(rtrim($docroot, '/'))), '/');
+    $rel = trim(str_replace('\\', '/', substr($dir, strlen(rtrim($docroot, '/')))), '/');
     $key = str_replace('/', '-', $rel);
-    return preg_match('/^[A-Za-z0-9._-]{1,120}$/D', $key) && $key[0] !== '.' ? $key : null;
+    if (!preg_match('/^[A-Za-z0-9._-]{1,120}$/D', $key) || $key[0] === '.') {
+        return null;
+    }
+    return $legacy ? $key : $key . '-' . substr(hash('sha256', $rel), 0, 6);
 }
 
 /**
@@ -886,12 +931,15 @@ function tokenlock_tc_install_key($installDir = null, $docroot = null)
  * 32 random bytes as hex, created once (0600, written to a temp file and linked into place so no request ever reads a
  * half-written key). Never logged or shown. null when it cannot be read or made: sign-in is then refused (fails closed).
  */
-function tokenlock_tc_auto_pass_key($dataDir = null, $installKey = null, $docroot = null)
+function tokenlock_tc_auto_pass_key($dataDir = null, $installKey = null, $docroot = null, $legacyKey = null)
 {
     static $memo = array();
     $docroot = $docroot !== null ? $docroot : (function_exists('tokenlock_log_docroot') ? tokenlock_log_docroot() : null);
     $dataDir = $dataDir !== null ? $dataDir : tokenlock_tc_data_dir($docroot);
-    $installKey = $installKey !== null ? $installKey : tokenlock_tc_install_key(null, $docroot);
+    if ($installKey === null) {
+        $installKey = tokenlock_tc_install_key(null, $docroot);
+        $legacyKey = $legacyKey !== null ? $legacyKey : tokenlock_tc_install_key(null, $docroot, true);
+    }
     if ($dataDir === null || $installKey === null || !function_exists('tokenlock_log_prepare_dir')) {
         return null;
     }
@@ -919,6 +967,17 @@ function tokenlock_tc_auto_pass_key($dataDir = null, $installKey = null, $docroo
         return (is_string($k) && preg_match('/^[0-9a-f]{64}$/D', trim($k))) ? trim($k) : null;
     };
     $k = $read();
+    if ($k === null && !file_exists($f) && is_string($legacyKey) && $legacyKey !== '' && $legacyKey !== $installKey) {
+        // 0.6.10: the 0.6.9 key file of this name moves to the new name, once: rename is atomic, so when two
+        // folders shared the old name (the collision being fixed), the first to arrive keeps it and the other makes its
+        // own key. Signed-in visitors of that first copy stay signed in.
+        $oldF = $dataDir . '/.pass-key-' . $legacyKey;
+        if (is_file($oldF) && !is_link($oldF)) {
+            @rename($oldF, $f);
+            clearstatcache(true, $f);
+            $k = $read();
+        }
+    }
     if ($k === null && !file_exists($f)) {
         $old = umask(0077);
         $tmp = $dataDir . '/.pass-key-' . $installKey . '.' . bin2hex(random_bytes(6)) . '.tmp';
@@ -950,19 +1009,24 @@ function tokenlock_tc_auto_pass_key($dataDir = null, $installKey = null, $docroo
  * and when source is 'self' but this PHP lacks GMP or curl ('self_verify_unavailable').
  * Returns array(settings|null, problem code|null, file|null).
  */
-function tokenlock_tc_settings_file($dataDir = null, $installKey = null, $docroot = null, $hasExt = null)
+function tokenlock_tc_settings_file($dataDir = null, $installKey = null, $docroot = null, $hasExt = null, $cfg = null)
 {
     $hasExt = $hasExt !== null ? $hasExt : function ($e) {
         return $e === 'curl' ? function_exists('curl_init') : extension_loaded($e);
     };
     $docroot = $docroot !== null ? $docroot : (function_exists('tokenlock_log_docroot') ? tokenlock_log_docroot() : null);
-    $dataDir = $dataDir !== null ? $dataDir : tokenlock_tc_data_dir($docroot);
-    $installKey = $installKey !== null ? $installKey : tokenlock_tc_install_key(null, $docroot);
+    $dataDir = $dataDir !== null ? $dataDir : tokenlock_tc_data_dir($docroot, $cfg);
+    $legacyKey = null;
+    if ($installKey === null) {
+        $installKey = tokenlock_tc_install_key(null, $docroot);
+        $legacyKey = tokenlock_tc_install_key(null, $docroot, true); // 0.6.10: a 0.6.9 per-copy file still applies
+    }
     if ($dataDir === null) {
         return array(null, null, null);
     }
     $file = null;
-    foreach (array($installKey !== null ? $dataDir . '/token-check.' . $installKey . '.json' : null, $dataDir . '/token-check.json') as $c) {
+    foreach (array($installKey !== null ? $dataDir . '/token-check.' . $installKey . '.json' : null,
+        $legacyKey !== null ? $dataDir . '/token-check.' . $legacyKey . '.json' : null, $dataDir . '/token-check.json') as $c) {
         if ($c !== null && (is_link($c) || file_exists($c))) {
             $file = $c;
             break;
@@ -993,11 +1057,79 @@ function tokenlock_tc_settings_file($dataDir = null, $installKey = null, $docroo
     return array($tc, null, $file);
 }
 
+/** 0.6.10: the payload of a tl3 pass whose HMAC was already checked, or null. */
+function tokenlock_tc_pass_payload($pass)
+{
+    if (!preg_match('/^tl3\.([A-Za-z0-9_-]+)\.[A-Za-z0-9_-]{43}$/D', (string) $pass, $m)) {
+        return null;
+    }
+    $p = json_decode((string) tokenlock_sv_b64url_decode($m[1]), true);
+    return is_array($p) ? $p : null;
+}
+
+/**
+ * 0.6.10: the Token only checks on a local pass that already verified (identity only):
+ *   1. its Tokens ('h') include one this site names now ($assets; with $anyName and no assets, any Token), else bad_pass;
+ *   2. its lifetime e - i is at most 24 h, else bad_pass;
+ *   3. every 'recheck_holdings_seconds' (default 300; 0 = off) since its 'i' or its last re-check ('r'), the Token check
+ *      runs again for its address (the cached check of sign-in). Not held any more: no_token (the caller clears the
+ *      cookie). No balance server answered: 'unavailable' (fails closed; the cookie is kept). Held: the pass is re-minted
+ *      with 'r' = now and the same 'i' and 'e' (never longer), for the caller to set.
+ * $now in ms. Returns array('ok' => true, 'pass' => re-minted pass|null) or array('ok' => false, 'code', 'reason', 'unavailable').
+ */
+function tokenlock_tc_token_pass_checks($pass, $tcRaw, $secret, $assets, $anyName, $cacheDir, $now = null)
+{
+    $now = $now === null ? tokenlock_sv_now() : (int) $now;
+    $bad = array('ok' => false, 'code' => 'bad_pass', 'reason' => 'Not a valid pass.', 'unavailable' => false);
+    $p = tokenlock_tc_pass_payload($pass);
+    if ($p === null || !isset($p['sub'], $p['i'], $p['e']) || !is_string($p['sub']) || !is_int($p['i']) || !is_int($p['e'])) {
+        return $bad;
+    }
+    $held = (isset($p['h']) && is_array($p['h'])) ? array_values(array_filter($p['h'], 'is_string')) : array();
+    $assets = array_values(array_filter(is_array($assets) ? $assets : array(), 'is_string'));
+    $match = $assets ? array_values(array_intersect($held, $assets)) : ($anyName ? $held : array());
+    if (!$match) {
+        return $bad; // minted for no Token, or for a Token this site no longer names
+    }
+    if ($p['e'] - $p['i'] > 86400000 || $p['e'] <= $p['i']) {
+        return $bad; // never longer than 24 h, whoever minted it
+    }
+    $every = (is_array($tcRaw) && isset($tcRaw['recheck_holdings_seconds'])) ? (int) $tcRaw['recheck_holdings_seconds'] : 300;
+    if ($every <= 0) {
+        return array('ok' => true, 'pass' => null);
+    }
+    $last = max($p['i'], (isset($p['r']) && is_int($p['r']) && $p['r'] <= $now) ? $p['r'] : 0);
+    if ($now - $last <= $every * 1000) {
+        return array('ok' => true, 'pass' => null);
+    }
+    try {
+        $n = tokenlock_tc_settings($tcRaw, $cacheDir);
+        $want = $assets ? $match : $held;
+        $r = tokenlock_tc_check($n, $p['sub'], $want, $m, intdiv($now, 1000));
+    } catch (TokenlockTcNoAnswer $e) {
+        return array('ok' => false, 'code' => 'balance_unavailable', 'reason' => 'Could not check the Token balance right now. Try again in a minute.', 'unavailable' => true);
+    } catch (Throwable $e) {
+        return array('ok' => false, 'code' => 'balance_unavailable', 'reason' => 'Could not check the Token balance right now. Try again in a minute.', 'unavailable' => true);
+    }
+    $still = false;
+    foreach ($r['holdings'] as $h) {
+        $still = $still || (is_array($h) && !empty($h['held']));
+    }
+    if (!$still) {
+        return array('ok' => false, 'code' => 'no_token', 'reason' => 'This wallet no longer holds the Token. Sign in again.', 'unavailable' => false);
+    }
+    $p['r'] = $now;
+    unset($p['v']);
+    return array('ok' => true, 'pass' => tokenlock_sv_issue_pass($p, $secret));
+}
+
 /**
  * 0.6.9: the pass check for tokenlock_require() / tokenlock_pass() / early.php on a token_self site: the local pass
  * (identity only; a Token only site has no route rules), never the hosted API. Same answer shape as the hosted check.
+ * 0.6.10: then tokenlock_tc_token_pass_checks(): a re-minted pass is set as the cookie; no balance answer throws
+ * (503, the cookie is kept); every other refusal is an invalid pass (the caller clears the cookie). $now: ms, tests only.
  */
-function tokenlock_tc_check_local_pass($pass, $cfg)
+function tokenlock_tc_check_local_pass($pass, $cfg, $now = null)
 {
     if (!extension_loaded('gmp')) {
         throw new TokenlockException('Self-verify needs the PHP GMP extension.', 0, 'bad_config');
@@ -1007,10 +1139,32 @@ function tokenlock_tc_check_local_pass($pass, $cfg)
     if ($secret === null) {
         throw new TokenlockException("'token_check' pass secret is missing or shorter than 32 characters.", 0, 'bad_config');
     }
-    $v = tokenlock_sv_verify_local_pass((string) $pass, array('pass_secret' => $secret, 'identity_only' => true, 'site' => tokenlock_self_origin()));
+    $po = array('pass_secret' => $secret, 'identity_only' => true, 'site' => tokenlock_local_origin_or_fail()); // 0.6.10
+    if ($now !== null) {
+        $po['now'] = (int) $now;
+    }
+    if (!empty($cfg['revoked_before'])) {
+        $po['revoked_before'] = $cfg['revoked_before']; // 0.6.10
+    }
+    $v = tokenlock_sv_verify_local_pass((string) $pass, $po);
     if (is_array($v) && !empty($v['valid']) && !empty($v['allowed'])) {
-        return array('valid' => true, 'allowed' => true, 'address' => isset($v['address']) ? $v['address'] : '', 'assets_held' => isset($v['assets_held']) && is_array($v['assets_held']) ? $v['assets_held'] : array(),
+        $info = array('valid' => true, 'allowed' => true, 'address' => isset($v['address']) ? $v['address'] : '', 'assets_held' => isset($v['assets_held']) && is_array($v['assets_held']) ? $v['assets_held'] : array(),
             'expires_at' => isset($v['expires_at']) ? $v['expires_at'] : '', 'via' => 'self-verify');
+        $n = tokenlock_tc_settings($cfg['token_check'], isset($cfg['cache_dir']) ? $cfg['cache_dir'] : null);
+        $x = tokenlock_tc_token_pass_checks((string) $pass, $cfg['token_check'], $secret, $n['assets'], false, isset($cfg['cache_dir']) ? $cfg['cache_dir'] : null, $now);
+        if (!$x['ok']) {
+            if ($x['unavailable']) {
+                throw new TokenlockException($x['reason'], 503, 'network');
+            }
+            return array('valid' => false, 'code' => $x['code'], 'reason' => $x['reason']);
+        }
+        if ($x['pass'] !== null && !headers_sent()) {
+            tokenlock_send_cookie(tokenlock_pass_cookie($x['pass'], $info));
+        }
+        if ($x['pass'] !== null) {
+            $info['renewed_pass'] = $x['pass'];
+        }
+        return $info;
     }
     return array('valid' => false, 'code' => is_array($v) && isset($v['code']) ? $v['code'] : 'bad_pass', 'reason' => is_array($v) && isset($v['reason']) ? $v['reason'] : 'Not a valid pass.');
 }

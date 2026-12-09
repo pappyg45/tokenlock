@@ -301,6 +301,26 @@ async function guard(name, cases) {
   for (const [label, fn] of cases) { r.mutations++; const o = await outcome(fn); if (!o.e && allowShaped(o.v)) { r.findings.push(`${label}: accepted`); findings.push(`${name}: ${label}: accepted ${JSON.stringify(o.v)}`); } else r.denied++; }
   report[name] = r;
 }
+// 0.6.10: tokenRecheck is a decision (the Token only pass check). Baseline: a fresh pass for the site's Token,
+// re-check off; every mutation must refuse. No network: recheckHoldingsSeconds 0 and a fetch that always says "held".
+H['self-verify.tokenRecheck'] = () => {
+  const SITE = 'https://shop.example';
+  const held = async () => new Response(JSON.stringify({ result: [{ asset: 'GOTPROOF', quantity_normalized: '1' }], result_count: 1 }), { status: 200 });
+  const cfg = (o = {}) => ({ passSecret: SECRET, site: SITE, assets: ['GOTPROOF'], recheckHoldingsSeconds: 0, now: NOW + 1000,
+    tokenCheck: { servers: [{ type: 'counterparty-v2', url: 'https://node.example', name: 'n' }], cacheSeconds: 0, fetch: held }, ...o });
+  const p = (o = {}) => pass({ i: NOW, e: NOW + 900e3, ...o });
+  return decision('self-verify.tokenRecheck', () => SV().tokenRecheck(p(), cfg()), [
+    ['pass for no Token (h: [])', () => SV().tokenRecheck(p({ h: [] }), cfg())],
+    ['pass for another Token', () => SV().tokenRecheck(p({ h: ['OTHER'] }), cfg())],
+    ['pass lives over 24 h', () => SV().tokenRecheck(p({ e: NOW + 90000e3 }), cfg())],
+    ['pass for another site', () => SV().tokenRecheck(p({ s: 'https://evil.example' }), cfg())],
+    ['pass signed with another secret', () => SV().tokenRecheck(SV().issuePass({ sub: A, h: ['GOTPROOF'], k: null, n: 'n', s: SITE, i: NOW, e: NOW + 900e3 }, 'o'.repeat(40)), cfg())],
+    ['pass expired', () => SV().tokenRecheck(p({ e: NOW + 500 }), cfg())],
+    ['revokedBefore after issue', () => SV().tokenRecheck(p(), cfg({ revokedBefore: NOW + 1 }))],
+    ['re-check: no longer held', () => SV().tokenRecheck(p(), cfg({ recheckHoldingsSeconds: 60, now: NOW + 61e3, tokenCheck: { servers: [{ type: 'counterparty-v2', url: 'https://node.example', name: 'n' }], cacheSeconds: 0, fetch: async () => new Response(JSON.stringify({ result: [], result_count: 0 }), { status: 200 }) } }))],
+    ['re-check: servers down', () => SV().tokenRecheck(p(), cfg({ recheckHoldingsSeconds: 60, now: NOW + 61e3, tokenCheck: { servers: [{ type: 'counterparty-v2', url: 'https://node.example', name: 'n' }], cacheSeconds: 0, fetch: async () => { throw new TypeError('down'); } } }))],
+  ]);
+};
 // ---------------------------------------------------------------- classification of every export
 const SUPPORT = { // no allow/deny answer of their own; fuzzed generically for crashes and hangs
   DEFAULT_API: 'constant', DEFAULT_COOKIE: 'constant', DENIED_CODES: 'constant', ENVIRONMENT_RE: 'constant (used by validateResource, fuzzed there)', FORBIDDEN_CODES: 'constant', MAX_ANSWER_BYTES: 'constant', MAX_POLICY_BYTES: 'constant (2 MiB policy payload limit, enforced in verifyPolicyBundle)', METHOD_RE: 'constant (used by validateResource)',
@@ -310,6 +330,7 @@ const SUPPORT = { // no allow/deny answer of their own; fuzzed generically for c
   FORMAT_PROBLEMS: 'constant (format-error texts)', signatureFormatProblem: 'names why a signature is malformed for error messages; never grants access (verifyMessageSignature decides)',
   KEY_STATUSES: 'constant', POLICY_FUTURE_SKEW_MS: 'constant', SPEC_VERSION: 'constant', SelfVerifyError: 'error class', _addr: 'address encoders (test helper)', buildMessage: 'string builder',
   fileNonceStore: 'nonce store (single-use take; covered in self-verify tests)', memoryNonceStore: 'nonce store', redisNonceStore: 'nonce store', staticProvider: 'test provider',
+  addressNetwork: 'address prefix → network (used by verifySignIn, fuzzed there)', revokedBeforeMs: 'time parse (used by verifyLocalPass)',
   SignInWithBitcoin: 'React button (browser UI; no decision)', SignInWithToken: 'React button (browser UI; no decision)', SignOutLink: 'React link (browser UI)', loadGate: 'loads gate.js in the browser (no decision)',
 };
 function classify(mod, name) {

@@ -33,7 +33,7 @@ const req = (ip = '203.0.113.7') => new Request('https://pepe.example/tokenlock/
 test('W1 Token only: pass, no_token and balance_unavailable land in a kvLog with PHP field names; onSignin still fires', async () => {
   const H = wallet(), X = wallet();
   const store = L.memoryKvStore();
-  const log = L.createSigninLog({ sink: L.kvLog(store), proxy: 'vercel', site: 'https://pepe.example' });
+  const log = L.createSigninLog({ sink: L.kvLog(store), proxy: 'vercel', site: 'https://pepe.example', ip: 'raw' }); // 0.6.10: raw is opt-in
   const hook = [];
   const fetch = mockFetch({ [XCP + H.address]: v2([{ asset: 'TOKENLOCK', quantity_normalized: '1' }]), [XCP + X.address]: v2([]) });
   const tl = SV.tokenSelfVerify({ site: 'https://pepe.example', store: SV.memoryNonceStore(), passSecret: SECRET, assets: ['TOKENLOCK'], tokenCheck: { servers: 'xcp.io', cacheSeconds: 0, fetch }, signinLog: log, onSignin: (e, r) => { hook.push([e.code, r instanceof Request]); } });

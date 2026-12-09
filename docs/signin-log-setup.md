@@ -24,6 +24,15 @@ server's error log (with no wallet addresses or IPs in it).
    For example, if your site is served from `/home/you/public_html`, the log goes to
    `/home/you/tokenlock-data/signin-log/`. That folder is outside the web root, so nobody can open it from a browser.
    The drop-in refuses to log anywhere inside the web root.
+
+   **Addon domains and subdomains (0.6.10).** On cPanel-style hosting an addon domain or subdomain is often served from a
+   folder inside the main site's web root, such as `/home/you/public_html/addon.example`. The folder above it is then the
+   main site's web root, so a `tokenlock-data` folder there could be downloaded from the main site. The drop-in therefore
+   does not use the default folder when the folder above your web root is named `public_html`, `www`, `htdocs`, `html` or
+   `httpdocs`, or holds `index.php`, `index.html` or `.htaccess`. The sign-in log is then off, and Token only sign-in on
+   your own server is refused until you name a folder outside every web root in `config.php`:
+   `'data_dir' => '/home/you/tokenlock-data'` (and `'signin_log' => array('dir' => ...)` if the log goes elsewhere).
+   Every data folder also gets a deny-all `.htaccess` and an empty `index.html`.
 2. **Add your wallet to `admins.txt`.** Create the file `admins.txt` in that log folder, with your wallet address on
    one line (one address per line; lines starting with `#` are notes). Or list the addresses in `config.php`:
    `'signin_log' => array('admins' => array('bc1q...'))`.
@@ -48,7 +57,7 @@ server check the Token. No `config.php` change is needed:
 2. **Make it private:** `chmod 600` on the file. The drop-in ignores a file that others can read, a link, a file
    inside the web root or one that is not valid, and keeps the hosted sign-in (one line in your error log says why).
 3. **Sign in again.** There is no pass secret to set: on the first sign-in the server makes its own pass key,
-   `tokenlock-data/.pass-key-<install>` (random, `0600`, one per copy). If it cannot make or read that key, sign-in
+   `tokenlock-data/.pass-key-<install>-<6 hex>` (random, `0600`, one per copy; 0.6.10 adds the 6 hex of the folder path). If it cannot make or read that key, sign-in
    is refused rather than let anyone in.
 
 After that, every attempt is in your log, including refusals such as `no_token` ("This address does not hold
@@ -129,15 +138,15 @@ hosted entries out, set `hosted: false`.
 
 | What | PHP (`config.php`) | npm (`createSigninLog`) |
 | --- | --- | --- |
-| Hashed IPs only | `'signin_log' => array('ip' => 'hash')` | `ip: 'hash'` |
+| Keep full IPs (opt in; default is hashed IPs only since 0.6.10) | `'signin_log' => array('ip' => 'raw')` | `ip: 'raw'` |
 | Days to keep (default 90) | `'retention_days' => 90` | `retentionDays: 90` |
 | Size cap per month | `'max_bytes' => 20971520` | `maxBytes: 20971520` |
 | Behind a proxy or CDN | `'trusted_proxies' => array('10.0.0.0/8')` | `trustedProxies: ['10.0.0.0/8']` (Node), `proxy: 'vercel'` or `'cloudflare'` |
 | Turn the log off | `'signin_log' => false` | do not pass `signinLog` |
 
-**IP addresses.** By default each entry has the visitor's IP address and a hash of it. The hash uses a random key
-that stays on your server (`.ip-key` in the log folder), so the same IP always gives the same hash in your log only.
-To store the hash only, set `'ip' => 'hash'` (PHP) or `ip: 'hash'` (npm). Forwarding headers (`X-Forwarded-For`,
+**IP addresses.** Since 0.6.10 each entry has only a hash of the visitor's IP address by default. The hash uses a
+random key that stays on your server (`.ip-key` in the log folder), so the same IP always gives the same hash in your
+log only. To keep the IP address itself as well, set `'ip' => 'raw'` (PHP) or `ip: 'raw'` (npm). Forwarding headers (`X-Forwarded-For`,
 `CF-Connecting-IP`) are only believed when the request comes from a proxy you listed.
 
 **Retention.** Whole months are deleted once every day in them is older than the retention period. When a month
@@ -149,7 +158,7 @@ Cells that start with `=`, `+`, `-`, `@` or a tab get a leading `'` so spreadshe
 ## Privacy
 
 The log holds personal data: IP addresses, wallet addresses and browser details. Tell your visitors in your own privacy
-notice that you keep a sign-in log, what it holds and for how long. Use `ip: 'hash'` if you do not need full IPs. Keep
+notice that you keep a sign-in log, what it holds and for how long. Keep the default `ip: 'hash'` unless you need full IPs. Keep
 the log folder (or store) private, and only list the wallets that really need to read it.
 
 ## Troubleshooting

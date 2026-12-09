@@ -18,7 +18,7 @@
  *   'signin_log' => '/home/you/tokenlock-data/signin-log',   // another folder (outside the web root)
  *   'signin_log' => array(
  *       'dir' => '/home/you/tokenlock-data/signin-log',
- *       'ip' => 'raw',                // 'raw' (default: the IP and a local keyed hash) or 'hash' (hash only)
+ *       'ip' => 'hash',               // 'hash' (default since 0.6.10: a local keyed hash only) or 'raw' (the IP too)
  *       'retention_days' => 90,       // 1-3650; whole monthly files are removed once all of their days are older
  *       'max_bytes' => 20971520,      // per monthly file, 65536-1073741824; when full, one log_full line, then nothing
  *       'trusted_proxies' => array(), // read X-Forwarded-For / CF-Connecting-IP only from these (defaults to early's)
@@ -70,7 +70,7 @@ function tokenlock_log_settings($reset = false)
     if ($memo !== null) {
         return $memo;
     }
-    $s = array('dir' => null, 'ip' => 'raw', 'retention_days' => 90, 'max_bytes' => 20971520, 'trusted_proxies' => array(),
+    $s = array('dir' => null, 'ip' => 'hash', 'retention_days' => 90, 'max_bytes' => 20971520, 'trusted_proxies' => array(),
         'hosted' => true, 'admins' => array(), 'why' => null);
     $cfg = function_exists('tokenlock_config') ? tokenlock_config() : array();
     $raw = array_key_exists('signin_log', $cfg) ? $cfg['signin_log'] : null;
@@ -140,10 +140,14 @@ function tokenlock_log_settings($reset = false)
     }
     $docroot = tokenlock_log_docroot();
     if ($dir === null) {
-        if ($docroot === null) {
+        list($dataDir, , $dataWhy) = tokenlock_data_dir_resolve($cfg, $docroot);
+        if ($dataDir === null) {
+            if ($dataWhy === 'served') {
+                return $memo = $bad("the default data folder (next to DOCUMENT_ROOT) looks like another site's web root, so it is not used. Set signin_log => dir (or data_dir) to a folder outside every web root.");
+            }
             return $memo = $bad('DOCUMENT_ROOT is unknown, so there is no default folder outside the web root. Set signin_log => dir.');
         }
-        $dir = dirname($docroot) . '/tokenlock-data/signin-log';
+        $dir = $dataDir . '/signin-log';
     }
     $ok = tokenlock_log_prepare_dir($dir, $docroot);
     if ($ok !== true) {
@@ -180,6 +184,16 @@ function tokenlock_log_prepare_dir($dir, $docroot)
     if (!is_string($dir) || $dir === '' || ($dir[0] !== '/' && !preg_match('#^[A-Za-z]:[\\\\/]#', $dir)) || strpos($dir, "\0") !== false) {
         return 'the folder must be an absolute path.';
     }
+    // 0.6.10: a folder that is already prepared (exists, 0700, writable, deny-all files present, outside the web
+    // root) is accepted after a few stat calls: no parent walk, mkdir, chmod or protect writes. Always checked on disk
+    // (never remembered), so a folder removed or loosened later is prepared again.
+    if (!@is_link($dir) && @is_dir($dir) && @is_writable($dir) && @is_file($dir . '/.htaccess') && @is_file($dir . '/index.html')) {
+        $real = @realpath($dir);
+        $perm = @fileperms($dir);
+        if ($real !== false && !tokenlock_log_inside($real, $docroot) && $perm !== false && ($perm & 0077) === 0) {
+            return true;
+        }
+    }
     // Refuse before creating anything: resolve the deepest existing parent and check it against the web root too.
     $probe = $dir;
     while (!@file_exists($probe) && dirname($probe) !== $probe) {
@@ -193,12 +207,17 @@ function tokenlock_log_prepare_dir($dir, $docroot)
     if (tokenlock_log_inside($rp . $tail, $docroot) || tokenlock_log_inside($rp, $docroot)) {
         return 'the folder is inside the web root (DOCUMENT_ROOT), so it is refused.';
     }
+    $created = array();
     if (!@is_dir($dir)) {
         $old = umask(0077);
         $made = @mkdir($dir, 0700, true);
         umask($old);
         if (!$made && !@is_dir($dir)) {
             return 'the folder does not exist and could not be created.';
+        }
+        // 0.6.10: every folder mkdir made between the deepest existing parent and $dir.
+        for ($c = rtrim($dir, '/\\'); strlen($c) > strlen(rtrim($probe, '/\\')) && dirname($c) !== $c; $c = dirname($c)) {
+            $created[] = $c;
         }
     }
     $real = @realpath($dir);
@@ -212,7 +231,106 @@ function tokenlock_log_prepare_dir($dir, $docroot)
     if ($perm !== false && ($perm & 0077) !== 0) {
         @chmod($real, 0700);
     }
+    // 0.6.10: deny-all .htaccess + empty index.html in this folder, in every folder made above, and in the
+    // tokenlock-data folder it sits in, so a folder that a web server does reach serves nothing.
+    $protect = array_merge(array($real), $created);
+    if (basename(dirname($real)) === 'tokenlock-data') {
+        $protect[] = dirname($real);
+    }
+    foreach (array_unique($protect) as $p) {
+        tokenlock_data_dir_protect($p);
+    }
     return true;
+}
+
+/**
+ * 0.6.10: write, only when missing, a deny-all .htaccess (Apache 2.4 and 2.2) and an empty index.html into $dir.
+ * Best effort: never throws, returns true when both files exist afterwards.
+ */
+function tokenlock_data_dir_protect($dir)
+{
+    if (!is_string($dir) || $dir === '' || !@is_dir($dir) || @is_link($dir)) {
+        return false;
+    }
+    $files = array(
+        '.htaccess' => "# TOKENLOCK private data: never served.\n<IfModule mod_authz_core.c>\n    Require all denied\n</IfModule>\n"
+            . "<IfModule !mod_authz_core.c>\n    Order allow,deny\n    Deny from all\n</IfModule>\n",
+        'index.html' => '',
+    );
+    $ok = true;
+    foreach ($files as $name => $body) {
+        $f = rtrim($dir, '/\\') . '/' . $name;
+        if (@file_exists($f) || @is_link($f)) {
+            continue;
+        }
+        $h = @fopen($f, 'x');
+        if (!$h) {
+            $ok = false;
+            continue;
+        }
+        if ($body !== '') {
+            @fwrite($h, $body);
+        }
+        @fclose($h);
+        @chmod($f, 0644);
+    }
+    return $ok && @is_file(rtrim($dir, '/\\') . '/.htaccess') && @is_file(rtrim($dir, '/\\') . '/index.html');
+}
+
+/**
+ * 0.6.10: does the folder above DOCUMENT_ROOT look like a web root itself? True when its name is public_html,
+ * www, htdocs, html or httpdocs, or it holds index.php, index.html or .htaccess (cPanel addon domains and subdomains
+ * often live at ~/public_html/addon.example, so their parent is the main site's web root).
+ */
+function tokenlock_data_dir_parent_is_served($docroot)
+{
+    if (!is_string($docroot) || $docroot === '') {
+        return false;
+    }
+    $d = rtrim($docroot, '/\\');
+    $parent = dirname($d);
+    if ($parent === $d || $parent === '' || $parent === '.') {
+        return false;
+    }
+    if (in_array(strtolower(basename($parent)), array('public_html', 'www', 'htdocs', 'html', 'httpdocs'), true)) {
+        return true;
+    }
+    foreach (array('index.php', 'index.html', '.htaccess') as $f) {
+        if (@file_exists($parent . '/' . $f)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * 0.6.10: the private data folder. array(folder|null, explicit, why|null):
+ *   - 'data_dir' in the settings (an absolute path) wins; it skips the web-root heuristic (the DOCUMENT_ROOT refusal in
+ *     tokenlock_log_prepare_dir still applies);
+ *   - otherwise <parent of DOCUMENT_ROOT>/tokenlock-data, unless that parent looks served (why 'served');
+ *   - null with why 'no_docroot' when DOCUMENT_ROOT is unknown.
+ * $cfg defaults to tokenlock_config(); pass it while the settings are still being built.
+ */
+function tokenlock_data_dir_resolve($cfg = null, $docroot = null)
+{
+    if ($cfg === null) {
+        $cfg = function_exists('tokenlock_config') ? tokenlock_config() : array();
+    }
+    if (is_array($cfg) && isset($cfg['data_dir']) && is_string($cfg['data_dir']) && $cfg['data_dir'] !== '') {
+        return array(rtrim($cfg['data_dir'], '/\\'), true, null);
+    }
+    $docroot = $docroot !== null ? $docroot : tokenlock_log_docroot();
+    if ($docroot === null) {
+        return array(null, false, 'no_docroot');
+    }
+    if (tokenlock_data_dir_parent_is_served($docroot)) {
+        if (function_exists('tokenlock_notice_once')) {
+            tokenlock_notice_once('served_parent', "[TOKENLOCK] the default data folder next to DOCUMENT_ROOT looks like another site's web root, so it is not used: "
+                . "the sign-in log is off and the automatic pass key is not made. Set 'data_dir' (and signin_log => dir) to a folder outside every web root.");
+        }
+        return array(null, false, 'served');
+    }
+    return array(dirname($docroot) . '/tokenlock-data', false, null);
 }
 
 /** Local key for IP hashes: <dir>/.ip-key, 32 random bytes as hex, created once (0600). null when unavailable. */

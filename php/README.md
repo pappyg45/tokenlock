@@ -18,6 +18,36 @@ How to turn it on: [Token checks on your own server](../docs/token-check-setup.m
 
 This drop-in works on PHP 7.4 or newer (shared hosting and cPanel are fine). It needs no Composer packages. It uses `curl` when it is available, and falls back to `file_get_contents` if it is not. [Try access demo](https://tokenlock.ai/). Questions: [hello@tokenlock.ai](mailto:hello@tokenlock.ai).
 
+## Settings for sign-in on your own server (0.6.10)
+
+These apply when your server runs the sign-in itself: Approved Wallets, Approved Wallets + TOKEN, and Token only with
+`'token_check' => array('source' => 'self', ...)`. Hosted Token only sign-in does not need them.
+
+**`public_origin` (required).** Your site's address: scheme and host only, such as `'public_origin' => 'https://example.com'`
+(a port is allowed; a path is not). It goes into the message the wallet signs and into every pass, and the browser's
+`Origin` is checked against it. Without it, `challenge.php` and `verify.php` answer 500 `bad_config` with "Set
+'public_origin' (for example https://example.com) in config.php.", and protected pages answer 500. The drop-in never
+takes your site's address from the request's `Host` header. A value with a path is a configuration error in every mode,
+hosted included.
+
+**`allowed_hosts` (optional).** For a site that answers on more than one host name (for example with and without `www`):
+leave `public_origin` empty and list the exact host names (with `:port` if you use one), such as
+`'allowed_hosts' => array('example.com', 'www.example.com')`. A request whose `Host` is not listed is refused with the
+same 500 `bad_config`.
+
+**`trusted_proxies` (behind Cloudflare or any other proxy or CDN).** `challenge.php` allows 30 requests per visitor IP
+every 10 minutes (429 `rate_limited` after that). If your site sits behind Cloudflare, a load balancer or another proxy,
+list the proxy's addresses, or every visitor arrives from the proxy's address and they all share one limit (and one IP in
+the sign-in log): `'signin_log' => array('trusted_proxies' => array('173.245.48.0/20', ...))` with your proxy's ranges
+(Cloudflare publishes its list at cloudflare.com/ips). `'early' => array('trusted_proxies' => ...)` is used when
+`signin_log` has none. `CF-Connecting-IP` and `X-Forwarded-For` are read only from a listed proxy, so nobody else can
+pick their own IP.
+
+**`cookie_path` (when protected pages are outside the drop-in's folder).** The pass cookie's default `Path` is the folder
+that holds the copy, its sign-in page and its after-sign-in page (`/` for `/tokenlock` with `/holders/`). If you protect
+pages elsewhere, for example a copy at `/wallets/tokenlock` locking pages under `/members/`, set
+`'cookie_path' => '/'` (or a folder above all of them), or the browser will not send the pass to those pages.
+
 ## Upgrading to 0.6.9 (current)
 
 Current release: **0.6.9** (PHP drop-in 0.6.9; npm SDK 0.6.9). Upload the `tokenlock/` files listed below, keeping your own
@@ -83,6 +113,22 @@ files `0600`. If the resolved folder is inside the web root (DOCUMENT_ROOT), or 
 notice goes to the server error log. Logging never changes a sign-in answer: it is best effort, every failure is caught,
 and the gate still fails closed exactly as before.
 
+**Two copies on one site (0.6.10).** Each copy of the drop-in now has its own pass cookie by default:
+`tokenlock_pass_<8 hex>` (from the copy's folder), on the folder it protects (the common folder of the copy's parent,
+`sign_in_page` and `after_sign_in`; `/` when unknown). So `/a/tokenlock` and `/b/tokenlock` no longer sign each other out.
+A visitor's 0.6.9 `tokenlock_pass` cookie keeps working once, but only if it is this copy's pass; it is then re-issued
+under the new name. Set `cookie_name` / `cookie_path` to keep fixed values. Protected pages outside those folders
+need `cookie_path` set explicitly (see [Settings for sign-in on your own server](#settings-for-sign-in-on-your-own-server-0610)).
+
+**Addon domains and subdomains (0.6.10).** On cPanel-style hosting an addon domain or subdomain is often served from a
+folder inside the main site's web root, such as `/home/you/public_html/addon.example`. The folder above it is then the
+main site's web root, so a `tokenlock-data` folder there could be downloaded from the main site. The drop-in therefore
+does not use the default folder when the folder above your web root is named `public_html`, `www`, `htdocs`, `html` or
+`httpdocs`, or holds `index.php`, `index.html` or `.htaccess`. The sign-in log is then off, and Token only sign-in on
+your own server is refused until you name a folder outside every web root in `config.php`:
+`'data_dir' => '/home/you/tokenlock-data'` (and `'signin_log' => array('dir' => ...)` if the log goes elsewhere).
+Every data folder also gets a deny-all `.htaccess` and an empty `index.html`.
+
 **What a line holds (schema 1).** One JSON object a line, UTC times to the second:
 `schema`, `t`, `event`, `result` (`pass`/`fail`), `code` (the drop-in's own reason codes, such as `ok`,
 `not_registered`, `not_holder`, `bad_signature`, `expired`, `unknown_challenge` for a reused or unknown challenge,
@@ -127,7 +173,7 @@ escaped, and CSV cells that start with `=`, `+`, `-`, `@`, a tab or a carriage r
 'signin_log' => '/home/you/tokenlock-data/signin-log',   // another folder outside the web root
 'signin_log' => array(
     'dir' => '/home/you/tokenlock-data/signin-log',
-    'ip' => 'raw',               // 'raw' (IP + hash, default) or 'hash' (hash only, no IP or forwarded text)
+    'ip' => 'hash',              // 'hash' (hash only, default since 0.6.10) or 'raw' (IP + hash, opt in)
     'retention_days' => 90,      // 1-3650
     'max_bytes' => 20971520,     // per monthly file
     'trusted_proxies' => array(),// defaults to early's trusted_proxies
@@ -141,7 +187,7 @@ the error log; it is never a configuration error, so it cannot stop sign-in.
 
 **Privacy.** This log stores wallet addresses, IP addresses, browser strings and the pages people visited, on your
 server. You are responsible for it: tell your visitors in your own privacy notice, keep it only as long as you need, and
-use `'ip' => 'hash'` if you do not want to keep IP addresses.
+IP addresses are kept only as a keyed hash unless you set `'ip' => 'raw'` (0.6.10).
 
 ## Upgrading to 0.6.7
 

@@ -30,16 +30,21 @@ return array(
     // still checked against the key's routes. Without this, a token-only site answers 403 policy_required.
     'token_only' => true,
 
-    // Optional. Leave blank unless PHP sits behind a proxy that hides https.
-    // If you use both www and non-www, leave this blank so each host is checked on its own.
-    // 'public_origin' => 'https://pepeproject.com',
+    // Required (0.6.10): your site's address, scheme and host only, no path. Sign-in on this server (Approved Wallets,
+    // Approved Wallets + TOKEN, and Token checks on your own server) puts it in the message the wallet signs and in
+    // the pass, and refuses to run without it (500 bad_config). It is never taken from the request's Host header.
+    // If the site answers on both www and non-www, set the one you use, or set 'public_origin' => '' and list
+    // both in 'allowed_hosts' => array('example.com', 'www.example.com').
+    'public_origin' => 'https://example.com',
 
-    // Optional. Defaults to the system temp directory. To keep the cache next
-    // to this library (already blocked by .htaccess), use: __DIR__ . '/cache'
+    // Optional. 0.6.10: defaults to <parent of web root>/tokenlock-data/nonces when that private folder is usable,
+    // else the system temp directory. To keep the cache next to this library (blocked by .htaccess), use: __DIR__ . '/cache'
     // 'cache_dir' => __DIR__ . '/cache',
 
     // 'api_base' => 'https://tokenlock.ai',
-    // 'cookie_name' => 'tokenlock_pass',
+    // 0.6.10: by default each copy of the drop-in has its own cookie (tokenlock_pass_<8 hex>) on the folder it protects,
+    // so two copies on one site do not sign each other out. A 0.6.9 'tokenlock_pass' cookie still works once and is renamed.
+    // 'cookie_name' => 'tokenlock_pass', 'cookie_path' => '/',
     // 'max_age_seconds' => 86400,
 
     // 0.6.1: Approved Wallets and Approved Wallets + TOKEN sign in on this server (self-verify; needs the PHP GMP
@@ -70,6 +75,7 @@ return array(
     //     ),
     //     // 'strategy' => 'agree', 'agree' => 2,     // N servers must answer and agree
     //     // 'min' => '1', 'timeout_ms' => 3000, 'cache_seconds' => 60, 'pass_ttl_seconds' => 900,
+    //     // 'recheck_holdings_seconds' => 300,       // 0.6.10: Token only re-checks a signed-in holder this often (0 = off)
     // ),
 
     // Enterprise access controls (sites with registered keys): the page path, method and environment are sent

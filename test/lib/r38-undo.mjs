@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { undoH0610 } from './h0610-undo.mjs'; // 0.6.10 candidate (hardening): peels first
 
 export const R38_BASE = '39fce9b697157b0285d5e2adedc755cb678a14d6';
 export const R38_BASE_TREE = '1c4ea7ee5bbdba26e4e1557093f4e223ece07fbe';
@@ -27,6 +28,7 @@ function once(s, a, b, label) {
 }
 /** Reverse every r38 hunk of `p` (each must occur exactly once); the remainder must be the 39fce9b file, byte for byte. */
 export function undoR38(p, text = readFileSync(join(ROOT, p), 'utf8')) {
+  text = undoH0610(p, text);
   const pairs = PACK.files[p];
   if (!pairs) return text;
   if (sha256(text) === PACK.base_sha256[p]) return text;

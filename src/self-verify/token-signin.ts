@@ -7,8 +7,8 @@
 // same events into the npm sign-in log sinks (fileLog, kvLog, webhookLog); pass the incoming request to challenge() /
 // verify() for the visitor's IP, browser and path. toSigninLogEvent() does the conversion for your own onSignin.
 import { sha256 } from '@noble/hashes/sha2.js';
-import { createChallenge, verifySignIn, type NonceStore, type PolicySource, type SignInResult, type ChallengeRecord } from './index.js';
-import { tokenCheckSettings, tokenCheckProvider, type TokenCheckOptions, type CheckMeta } from './token-check.js';
+import { createChallenge, verifySignIn, verifyLocalPass, issuePass, normalizeAsset, type NonceStore, type PolicySource, type SignInResult, type ChallengeRecord } from './index.js';
+import { tokenCheckSettings, tokenCheckProvider, checkBalances, type TokenCheckOptions, type TokenCheckSettings, type CheckMeta } from './token-check.js';
 import { emitSignin, type SigninLogLike } from '../signin-log/emit.js';
 
 export type TokenSelfVerifyMode = 'token' | 'wallets_token';
@@ -50,6 +50,15 @@ export interface TokenSelfVerifyOptions {
   signinLog?: SigninLogLike;
   /** Longest wait for onSignin before answering anyway (default 2000 ms). */
   hookTimeoutMs?: number;
+  /**
+   * 0.6.10: checkPass() re-runs the Token check for a pass this often (seconds since it was issued or last re-checked).
+   * Default 300 (as hosted Token only), 0 = off, else 60-3600.
+   */
+  recheckHoldingsSeconds?: number;
+  /** 0.6.10: 'mainnet' (default) or 'testnet' (testnet, signet and regtest addresses, for development). */
+  network?: 'mainnet' | 'testnet';
+  /** 0.6.10: checkPass() refuses passes issued before this ISO time (or ms): signs everyone out without a new passSecret. */
+  revokedBefore?: string | number;
 }
 export interface TokenSignInAnswer { ok: boolean; status: number; code: string; error?: string; address?: string; assets_held?: string[]; pass?: string; expires_at?: string; key_id?: string | null }
 
@@ -94,12 +103,92 @@ function balanceExtra(meta: CheckMeta | null): SigninEvent['extra'] {
   return x;
 }
 
+/** 0.6.10: options for tokenRecheck(). */
+export interface TokenRecheckOptions {
+  /** The same passSecret the pass was issued with. */
+  passSecret: string;
+  /** Your origin, e.g. https://shop.example (the pass must have been issued for it). */
+  site: string;
+  /** The Token(s) this site names now; the pass must name at least one of them. */
+  assets: string[];
+  /** The balance servers (as for tokenSelfVerify's tokenCheck), or settings from tokenCheckSettings(). */
+  tokenCheck?: TokenCheckOptions | TokenCheckSettings;
+  /** Default 300 (as hosted Token only); 0 = off; else 60-3600 seconds. */
+  recheckHoldingsSeconds?: number;
+  /** 0.6.10: passes issued before this ISO time (or ms) are refused (pass_revoked). */
+  revokedBefore?: string | number;
+  /** Time in ms (tests). */
+  now?: number;
+}
+/**
+ * What tokenRecheck() decided. `ok` = open the page. `pass`, when set, is the same pass re-issued with the time of this
+ * re-check (same issue time and expiry, never longer): set it as the cookie. `clearCookie` = clear the cookie (signed
+ * out, forged, expired, or no longer holds the Token). status: 200, 401 (sign in again) or 503 (no balance server
+ * answered: refused, the cookie is kept).
+ */
+export interface TokenRecheckAnswer { ok: boolean; status: 200 | 401 | 503; code: string; reason: string; address?: string; assets_held?: string[]; expires_at?: string; pass?: string; clearCookie: boolean }
+
+const RECHECK_DEFAULT_S = 300;
+function recheckSeconds(v: unknown): number {
+  if (v === undefined) return RECHECK_DEFAULT_S;
+  if (typeof v !== 'number' || !Number.isInteger(v) || !(v === 0 || (v >= 60 && v <= 3600))) throw new Error('recheckHoldingsSeconds must be 0 (off) or 60-3600.');
+  return v;
+}
+function passPayload(pass: string): any | null {
+  const m = /^tl3\.([A-Za-z0-9_-]+)\.[A-Za-z0-9_-]{43}$/.exec(pass);
+  if (!m) return null;
+  try { const p = JSON.parse(Buffer.from(m[1], 'base64url').toString('utf8')); return p && typeof p === 'object' ? p : null; } catch { return null; }
+}
+
+/**
+ * 0.6.10: the Token only pass check for Express / Next / any Node server, the same as the PHP drop-in 0.6.10:
+ *   1. verifyLocalPass(pass, { passSecret, identityOnly: true, site });
+ *   2. the pass names one of `assets` (a pass minted for no Token, or for a Token the site no longer names, is bad_pass);
+ *   3. its lifetime (e - i) is at most 24 h;
+ *   4. every `recheckHoldingsSeconds` (default 300) since it was issued or last re-checked, the Token balance is read
+ *      again (the cached check of sign-in): no longer held = no_token (clear the cookie); no server answered =
+ *      balance_unavailable (503, fails closed, keep the cookie); held = `pass` is the re-issued pass to set.
+ * Throws only on bad options (a configuration error).
+ */
+export async function tokenRecheck(pass: string, cfg: TokenRecheckOptions): Promise<TokenRecheckAnswer> {
+  const every = recheckSeconds(cfg?.recheckHoldingsSeconds);
+  const assets: string[] = [];
+  for (const a of Array.isArray(cfg?.assets) ? cfg.assets : []) { try { if (typeof a === 'string' && a !== '') assets.push(normalizeAsset(a)); } catch { /* not a Token name */ } }
+  if (!assets.length) throw new Error('tokenRecheck needs `assets`: the Token(s) that unlock this site.');
+  const n: TokenCheckSettings = isTokenCheckSettings(cfg.tokenCheck) ? cfg.tokenCheck : tokenCheckSettings((cfg.tokenCheck ?? {}) as TokenCheckOptions);
+  const now = cfg.now ?? Date.now();
+  const no = (status: 401 | 503, code: string, reason: string, clearCookie: boolean, extra: Partial<TokenRecheckAnswer> = {}): TokenRecheckAnswer => ({ ok: false, status, code, reason, clearCookie, ...extra });
+  const v = await verifyLocalPass(String(pass ?? ''), { passSecret: cfg.passSecret, identityOnly: true, site: cfg.site, now, ...(cfg.revokedBefore !== undefined ? { revokedBefore: cfg.revokedBefore } : {}) });
+  if (!(v.valid && v.allowed)) return no(401, v.code, v.reason, true);
+  const p = passPayload(String(pass));
+  if (!p || typeof p.sub !== 'string' || !Number.isInteger(p.i) || !Number.isInteger(p.e)) return no(401, 'bad_pass', 'Not a valid pass.', true);
+  const held: string[] = Array.isArray(p.h) ? p.h.filter((x: unknown) => typeof x === 'string') : [];
+  const match = held.filter((a) => assets.includes(a));
+  if (!match.length) return no(401, 'bad_pass', 'Not a valid pass.', true);
+  if (p.e - p.i > 86_400_000 || p.e <= p.i) return no(401, 'bad_pass', 'Not a valid pass.', true);
+  const base = { address: p.sub as string, assets_held: held, expires_at: v.expires_at };
+  const last = Math.max(p.i, Number.isInteger(p.r) && p.r <= now ? p.r : 0);
+  if (every === 0 || now - last <= every * 1000) return { ok: true, status: 200, code: 'ok', reason: 'Allowed.', clearCookie: false, ...base };
+  let still = false;
+  try {
+    const r = await checkBalances(n, p.sub, match);
+    still = Object.values(r.holdings).some((h) => !!h && h.held);
+  } catch {
+    return no(503, 'balance_unavailable', 'Could not check the Token balance right now. Try again in a minute.', false, base);
+  }
+  if (!still) return no(401, 'no_token', 'This wallet no longer holds the Token. Sign in again.', true, base);
+  const { v: _v, ...rest } = p;
+  return { ok: true, status: 200, code: 'ok', reason: 'Allowed.', clearCookie: false, ...base, pass: issuePass({ ...rest, r: now }, cfg.passSecret) };
+}
+function isTokenCheckSettings(o: any): o is TokenCheckSettings { return !!o && Array.isArray(o.servers) && typeof o.agree === 'number' && typeof o.fetch === 'function' && !!o.cache && typeof o.cache.get === 'function'; }
+
 export function tokenSelfVerify(o: TokenSelfVerifyOptions) {
   const mode: TokenSelfVerifyMode = o.mode ?? 'token';
   if (mode !== 'token' && mode !== 'wallets_token') throw new Error("mode must be 'token' or 'wallets_token'.");
   if (mode === 'wallets_token' && !o.policy) throw new Error('Approved Wallets + TOKEN needs `policy` (the list of Approved Wallets).');
   if (typeof o.passSecret !== 'string' || o.passSecret.length < 32) throw new Error('passSecret must be at least 32 characters.');
   const settings = tokenCheckSettings(o.tokenCheck ?? {});
+  const recheckEvery = recheckSeconds(o.recheckHoldingsSeconds); // 0.6.10: bad values fail at setup
   const hookWait = o.hookTimeoutMs ?? 2000;
   const emit = async (e: Omit<SigninEvent, 't' | 'via' | 'mode'>, request?: unknown, signature?: string) => {
     if (!o.onSignin && !o.signinLog) return;
@@ -145,7 +234,7 @@ export function tokenSelfVerify(o: TokenSelfVerifyOptions) {
     let r: SignInResult;
     try {
       r = await verifySignIn({ challenge_id: String(input?.challenge_id ?? ''), address: String(input?.address ?? ''), signature: String(input?.signature ?? '') },
-        { store, passSecret: o.passSecret, holdings: holdings as any, policy: o.policy });
+        { store, passSecret: o.passSecret, holdings: holdings as any, policy: o.policy, network: o.network });
     } catch {
       await emit({ event: 'signin', result: 'fail', code: 'unavailable', address: input?.address ?? null, tokens_required: [], tokens_held: null, holder_check: null, nonce: input?.challenge_id ?? null, nonce_issued: null, nonce_expires: null, pass_id: null, pass_expires: null, extra: balanceExtra(meta) }, request, sig);
       return { ok: false, status: 503, code: 'unavailable', error: 'Could not check the signature right now. Try again.' };
@@ -165,5 +254,15 @@ export function tokenSelfVerify(o: TokenSelfVerifyOptions) {
     return { ok: true, status: 200, code: 'ok', address: r.address, assets_held: r.assets_held, pass: r.pass, expires_at: r.expires_at, key_id: r.key_id ?? null };
   }
 
-  return { mode, challenge, verify, settings };
+  /**
+   * 0.6.10: the Token only pass check for this setup (tokenRecheck with its site, passSecret, assets, servers and
+   * recheckHoldingsSeconds). Token only mode; Approved Wallets + TOKEN checks passes with verifyLocalPass and its policy.
+   */
+  async function checkPass(pass: string, now?: number): Promise<TokenRecheckAnswer> {
+    if (mode !== 'token') throw new Error('checkPass is for Token only; Approved Wallets + TOKEN uses verifyLocalPass with its policy.');
+    return tokenRecheck(pass, { passSecret: o.passSecret, site: o.site, assets: await assetsFor(), tokenCheck: settings, recheckHoldingsSeconds: recheckEvery, now,
+      ...(o.revokedBefore !== undefined ? { revokedBefore: o.revokedBefore } : {}) });
+  }
+
+  return { mode, challenge, verify, checkPass, settings };
 }
