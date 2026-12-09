@@ -739,7 +739,9 @@ async function verifyLocalPassCore(token: string, o: { passSecret: string; polic
   // with each key's status). Any change, or a pass without `f` (0.6.11 and older), means: sign in again
   // (pass_policy_changed, never valid). The policy's own refusals keep their codes; a pass that would be allowed, or only
   // refused for this page, is refused with pass_policy_changed instead. The HMAC covers `f`, so an edited `f` is bad_pass.
-  const policyChanged = (pol: Policy | null) => { const want = o.fingerprint ?? passFingerprint(pol); return typeof p.f !== 'string' || p.f.length !== want.length || !timingSafeEqual(Buffer.from(p.f), Buffer.from(want)); };
+  // 0.6.12 follow-up: f must be 32 lower-case hex characters before the constant-time compare (equal byte lengths, so
+  // timingSafeEqual never throws); anything else is a refusal, as PHP's hash_equals on strings.
+  const policyChanged = (pol: Policy | null) => { const want = o.fingerprint ?? passFingerprint(pol); return typeof p.f !== 'string' || !FP_RE.test(p.f) || !timingSafeEqual(Buffer.from(p.f, 'utf8'), Buffer.from(want, 'utf8')); };
   if (o.policy) {
     let pol: Policy; try { pol = await o.policy.get(); } catch (e: any) { return no(e?.code === 'policy_expired' || e?.code === 'policy_invalid' ? e.code : 'policy_unavailable', base); }
     // evaluate() checks the policy's shape and validity window against `now` first (0.4.4), then the mode: a token-mode

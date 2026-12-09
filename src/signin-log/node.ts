@@ -144,10 +144,14 @@ export function fileLog(o: { dir: string; refuseInside?: string[] }): SigninLogS
 /**
  * identify() for self-verify sign-in: checks the local pass (identity only) with your passSecret, policy and site, the
  * same check your app uses. Approved Wallets modes: give the same `policy` so a wallet taken off the list is refused.
+ * 0.6.12: Token only (tokenSelfVerify) passes carry the fingerprint of the site's Token(s): give
+ * `fingerprint: passFingerprint(null, { mode: 'token', tokens: ['YOURTOKEN'] })`, or the pass is refused
+ * (pass_policy_changed).
  */
-export function selfVerifyIdentity(o: { passSecret: string; policy?: PolicySource; site?: string }) {
+export function selfVerifyIdentity(o: { passSecret: string; policy?: PolicySource; site?: string; fingerprint?: string }) {
   return async (pass: string): Promise<string | null> => {
-    const v = await verifyLocalPass(pass, { passSecret: o.passSecret, ...(o.policy ? { policy: o.policy } : {}), ...(o.site !== undefined ? { site: o.site } : {}), identityOnly: true });
+    const v = await verifyLocalPass(pass, { passSecret: o.passSecret, ...(o.policy ? { policy: o.policy } : {}), ...(o.site !== undefined ? { site: o.site } : {}),
+      ...(o.fingerprint !== undefined ? { fingerprint: o.fingerprint } : {}), identityOnly: true });
     return v.valid && v.allowed && typeof v.address === 'string' ? v.address : null;
   };
 }
