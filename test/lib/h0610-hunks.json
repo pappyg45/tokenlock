@@ -197,6 +197,13 @@
      272
     ],
     "new": "    assert.equal(j.next, '/holders/', 'next stays on this site');\n    const ck = setCookies(r);\n    assert.equal(ck.length, 1); assert.match(ck[0], new RegExp('^' + COOKIE + '=tl3\\\\.')); assert.match(ck[0], /HttpOnly/);\n    const again = await verify({ challenge_id: c.challenge_id, address: listed.address, signature: sig });\n    assert.equal(again.status, 403, 'a challenge is used once'); assert.deepEqual(setCookies(again), []);\n"
+   },
+   {
+    "base_lines": [
+     282,
+     283
+    ],
+    "new": "    // Tamper a character in the MIDDLE of the MAC (the part after the last '.'). The last base64url character of a\n    // 32-byte HMAC carries only 4 data bits, so changing it can decode to the same bytes and the pass stays valid.\n    const macAt = pass.lastIndexOf('.') + 1;\n    const mid = macAt + Math.floor((pass.length - macAt) / 2);\n    const tampered = pass.slice(0, mid) + (pass[mid] === 'A' ? 'B' : 'A') + pass.slice(mid + 1);\n    const forged = await fetch(S.url + '/holders/', { redirect: 'manual', headers: { cookie: tampered } });\n"
    }
   ],
   "php/test/http.mjs": [

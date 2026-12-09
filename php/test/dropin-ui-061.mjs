@@ -287,7 +287,12 @@ try {
     // r31g: was assert.ok(gt.includes(v2 ? 'This page is only shown after we check your wallet is approved.' : 'This page is only shown after we check your wallet is approved and we do the Token check.'));
     assert.ok(gt.includes(v2 ? 'This page is only shown to Approved Wallets.' : 'This page is only shown to Approved Wallets holding the Token.')); assert.doesNotMatch(gt, /we check|we do the token check/i);
     assert.equal(gt.includes('Held: '), !v2, label + ': Held line only with the Token');
-    const forged = await fetch(S.url + '/holders/', { redirect: 'manual', headers: { cookie: pass.replace(/.$/, (ch) => (ch === 'A' ? 'B' : 'A')) } });
+    // Tamper a character in the MIDDLE of the MAC (the part after the last '.'). The last base64url character of a
+    // 32-byte HMAC carries only 4 data bits, so changing it can decode to the same bytes and the pass stays valid.
+    const macAt = pass.lastIndexOf('.') + 1;
+    const mid = macAt + Math.floor((pass.length - macAt) / 2);
+    const tampered = pass.slice(0, mid) + (pass[mid] === 'A' ? 'B' : 'A') + pass.slice(mid + 1);
+    const forged = await fetch(S.url + '/holders/', { redirect: 'manual', headers: { cookie: tampered } });
     assert.equal(forged.status, 302, 'a tampered pass goes to sign-in');
     return undefined;
   }
