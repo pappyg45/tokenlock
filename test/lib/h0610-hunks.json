@@ -12,6 +12,15 @@
     "new": "# Changelog\n\n## 0.6.11 (npm and PHP drop-in): Approved Wallets on your own server\n\nVersions 0.6.11: `package.json`, `package-lock.json`, `src/core.ts` `VERSION`, `SIGNIN_LOG_VERSION`,\n`examples/cloudflare-worker/worker.js`, PHP `TOKENLOCK_PHP`, `signin.js` and the banners of the changed PHP files.\nSignature verifiers (`btcsig.ts`, `btcsig.php`) are unchanged.\n\n**No behavior change for existing installs.** Without the new settings, every mode works exactly as in 0.6.10: the\nsigned list from tokenlock.ai stays the source for `'self_verify'` sites, and hosted Token only is unchanged.\n\n- **Approved Wallets on your own server (PHP).** `'approved_wallets_local'` in `config.php` (new, opt-in): Approved\n  Wallets and Approved Wallets + TOKEN take their list from `config.php` and/or a plain file in the private data folder\n  (`approved-wallets.<this copy>.txt` or `approved-wallets.txt`, or a path you name), so a self-hosted copy signs in with\n  no call to tokenlock.ai and no secret key. The list becomes the same policy shape as the signed list (each Approved\n  Wallet may open every page this copy protects; stable key ids; in Approved Wallets + TOKEN each key names the Token),\n  so every existing check runs unchanged. The Token balance of Approved Wallets + TOKEN comes from `'token_check'` source\n  `'self'`, which this mode requires. New library `approved-wallets.php` (blocked by `.htaccess`).\n- **Fails closed.** An empty list (`approved_wallets_empty`), a missing file with no `'addresses'`, a line that is not a\n  Bitcoin address of the site's network, mixed-case bech32, a duplicate, a symlinked, web-root, group- or other-writable\n  or oversized file, or an unknown option (`approved_wallets_invalid`) refuses every sign-in; protected pages answer 503.\n  The error log names the entry or line number, never the list. With a `'self_verify'` block as well:\n  `bad_config` (500; the log names `approved_wallets_conflict`), and the signed list is not fetched. `'require_signed' => true` is reserved for owner-signed lists (a later version) and\n  refuses every list until then (`approved_wallets_unsigned`).\n- **npm.** `localApprovedWallets()` in `@tokenlock/sdk/self-verify` (new): the same list as a policy source, with the\n  same parsing, normalization, key ids and refusals as the PHP drop-in (shared test vectors). `tokenSelfVerify` gets mode\n  `'wallets'` (Approved Wallets: no Token, no balance read). `PolicySource` may carry `source` (`'local'` or\n  `'tokenlock'`); `signedPolicy()` stays available.\n- **Sign-in log.** Challenges, sign-ins and policy errors of a site with a list carry `extra.policy_source` (`local` or\n  `tokenlock`); the CSV export (PHP and npm) has a `policy_source` column at the end. Existing columns are unchanged.\n- **Tests.** `php/test/approved-wallets-local-0611.php` and `test/approved-wallets-local-0611.test.mjs` (shared vectors\n  in `php/test/fixtures/local-approved-wallets.json`): local sign-in, protected pages, list edits, every fail-closed case,\n  and no request to tokenlock.ai (PHP: real endpoints under `php -S` with curl and sockets disabled and every outbound\n  request recorded; npm: every fetch recorded). `fuzz-exports` classifies `localApprovedWallets` with a decision harness.\n\n## 0.6.10 (2026-12-09, npm and PHP drop-in): Security hardening\n\nVersions 0.6.10: `package.json`, `package-lock.json`, `src/core.ts` `VERSION`, `SIGNIN_LOG_VERSION`,\n`examples/cloudflare-worker/worker.js`, PHP `TOKENLOCK_PHP`, `signin.js` and the banners of the changed PHP files.\nSignature verifiers (`btcsig.ts`, `btcsig.php`) are unchanged. Challenges stay at 10 minutes and passes at\n24 h at most.\n\n**Upgrade notes (PHP).** Set `'public_origin'` in `config.php` before upgrading if you use sign-in on your own server\n(Approved Wallets, Approved Wallets + TOKEN, or `token_check` source `self`): without it, sign-in is refused with\n500 `bad_config`. On an addon domain or subdomain whose folder sits inside another site's web root, also set\n`'data_dir'`. Sign-in logs now keep hashed IPs only unless you set `'ip' => 'raw'`.\n`'public_origin'` with a path (such as `https://example.com/shop`) is now a configuration error in every mode, hosted\nToken only included: set the origin only. Protected pages outside the drop-in copy's folder need `'cookie_path'` set\nexplicitly (for example `'/'`), because the default cookie Path is now that folder. Behind Cloudflare or another proxy,\nset `'trusted_proxies'` (in `signin_log` or `early`), or all visitors share one challenge rate limit. See php/README.md\n\"Settings for sign-in on your own server\".\n\n- **Data folder (PHP).** The default `<parent of DOCUMENT_ROOT>/tokenlock-data` is not used when that parent looks\n  like a web root (`public_html`, `www`, `htdocs`, `html`, `httpdocs`, or it holds `index.php`, `index.html` or\n  `.htaccess`). Then the sign-in log is off, and the automatic pass key is not made, so sign-in fails closed. New\n  `'data_dir'`. Every data folder gets a deny-all `.htaccess` and an empty `index.html`.\n- **Origin (PHP).** Local sign-in takes its site from `'public_origin'`, or from the Host only when it is listed\n  in the new `'allowed_hosts'`, never from the bare Host header. Otherwise 500 `bad_config`: \"Set 'public_origin'\n  (for example https://example.com) in config.php.\" `config.sample.php` makes `public_origin` a required line.\n- **Token only passes (PHP + npm).** A local Token only pass must name a Token the site names now and live at\n  most 24 h. Its holder is re-checked every `recheck_holdings_seconds` / `recheckHoldingsSeconds` (default 300; 0 = off;\n  60-3600). No longer held: refused and the cookie cleared. No balance server answers: 503, the cookie kept. npm:\n  `tokenRecheck(pass, cfg)` and `tokenSelfVerify(...).checkPass(pass)`.\n- **Files and abuse (PHP).** Old nonce and balance-cache files are cleaned up on about 1 in 50 writes.\n  `challenge.php` allows 30 requests per IP per 10 minutes (429 `rate_limited`, `Retry-After`). With no `cache_dir`,\n  nonces and caches live in `<tokenlock-data>/nonces` instead of the shared temp folder.\n- **Networks (PHP + npm).** Sign-in accepts mainnet addresses only, unless `'network' => 'testnet'`\n  (`network: 'testnet'`), as the hosted sign-in does. Others answer `bad_address`.\n- **Cookies (PHP).** Each copy of the drop-in has its own default cookie (`tokenlock_pass_<8 hex>`) on the folder\n  it protects, so two copies on one site no longer sign each other out. A 0.6.9 `tokenlock_pass` cookie works once\n  (only when it is this copy's pass) and is renamed. npm: docs only.\n- **Sign-in log IPs (PHP + npm).** Sign-in logs default to `ip: 'hash'`; `'raw'` is opt-in.\n- **Install key (PHP).** The install key adds 6 hex of the copy's path, so `/wallets/tokenlock` and `/wallets-tokenlock` no\n  longer share a pass key. A 0.6.9 key file is renamed once.\n- **Revocation (PHP + npm).** `'revoked_before'` / `revokedBefore`: local passes issued before that time are refused\n  (`pass_revoked`).\n- **Docs.** Legacy BIP-137 header flags are not enforced, the same in all three verifiers.\n- **Balance-server presets (npm).** Each entry of `PRESETS` is frozen too, so changing an entry no longer changes the server a preset name resolves to.\n\n## 0.6.9 (npm and PHP drop-in): Token checks and a sign-in log on your own server\n"
    }
   ],
+  "LICENSE": [
+   {
+    "base_lines": [
+     2,
+     3
+    ],
+    "new": "Copyright (c) 2026 TOKENLOCK\n"
+   }
+  ],
   "README.md": [
    {
     "base_lines": [
@@ -161,9 +170,9 @@
    {
     "base_lines": [
      0,
-     5
+     6
     ],
-    "new": "{\n  \"name\": \"@tokenlock/sdk\",\n  \"version\": \"0.6.11\",\n  \"description\": \"Zero-trust access for the token era. An extra layer in front of your login, admin, or API. Middleware for Next.js and Express, a React sign-in button, and a tiny client for the TOKENLOCK API.\",\n  \"license\": \"MIT\",\n"
+    "new": "{\n  \"name\": \"@tokenlock/sdk\",\n  \"version\": \"0.6.11\",\n  \"description\": \"Zero-trust access for the token era. An extra layer in front of your login, admin, or API. Middleware for Next.js and Express, a React sign-in button, and a tiny client for the TOKENLOCK API.\",\n  \"license\": \"MIT\",\n  \"author\": \"TOKENLOCK <hello@tokenlock.ai>\",\n"
    },
    {
     "base_lines": [
@@ -1274,6 +1283,13 @@
    },
    {
     "base_lines": [
+     123,
+     124
+    ],
+    "new": "  assert.equal(pkg.author, 'TOKENLOCK <hello@tokenlock.ai>', 'author is TOKENLOCK');\n"
+   },
+   {
+    "base_lines": [
      141,
      146
     ],
@@ -1554,6 +1570,7 @@
  },
  "base_sha256": {
   "CHANGELOG.md": "e55df1f5d9478d60b78f7e7afa0f52c40fd45a3084717748a83245bbd2aaba02",
+  "LICENSE": "ca90cbfcdac1ee455a0cd510d63875994f601d852b67f696cd82e61cb29f6892",
   "README.md": "e72ecd722ba00dd24bb962c341aa2f0a9fe3ca1e1035583f3ea1c274ab8842af",
   "docs/self-verify-spec.md": "0770344218f038167f7ddd0dd0ef973303627631dbc3e1b04ca58864f64d6ed5",
   "docs/signin-log-setup.md": "62bd5ab2692c63def98c34e4c41d7013ecf61878b85caef4b3b1f08acd0855c5",
