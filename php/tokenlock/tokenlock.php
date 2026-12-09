@@ -1788,9 +1788,10 @@ function tokenlock_require()
         tokenlock_migrate_cookie($pass, $info, isset($info['renewed_pass']) ? $info['renewed_pass'] : null); // 0.6.10
         return $info;
     }
-    if (tokenlock_pass_is_legacy($pass)) {
+    if (tokenlock_pass_is_legacy($pass) && !(is_array($info) && (!empty($info['valid']) || !empty($info['identity_valid'])))) {
         // 0.6.10: an old-name cookie that is not this copy's pass (another copy on this site): as if signed out,
-        // and the cookie is left alone so that copy keeps working.
+        // and the cookie is left alone so that copy keeps working. A genuine old-name pass that this page refuses
+        // (identity_valid, e.g. policy_required) keeps its answer, as in local mode.
         $pass = null;
         $info = null;
     }

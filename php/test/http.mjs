@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import net from 'node:net';
+import { createHash } from 'node:crypto';
 // RC5 (disclosed, test harness only): ports come from the OS and a php -S that exits at startup fails the start. Before,
 // ports were random in a ~900-port range: two servers could pick the same one, the second failed to bind, and its
 // requests reached the first server (seen once in the RC5 final run: early.mjs 'no early settings' got 302).
@@ -18,6 +19,13 @@ const PK = 'pk_' + 'b'.repeat(43);
 const GOOD = 'pp1.' + 'Z'.repeat(40) + '.' + 'Q'.repeat(43);
 const FORGED = 'pp1.' + 'Y'.repeat(40) + '.' + 'Q'.repeat(43);
 const DOWN = 'pp1.' + 'D'.repeat(40) + '.' + 'Q'.repeat(43);
+// 0.6.10: each copy has its own default cookie name, tokenlock_pass_<first 8 hex of sha256(install key)>. The install
+// key is the copy's folder under the web root plus 6 hex of sha256 of that folder (tokenlock_tc_install_key()). This
+// test serves php/ as the web root, so the copy is /tokenlock. LEGACY is the old (0.6.9) name, used on purpose below.
+const sha256 = (s) => createHash('sha256').update(s).digest('hex');
+const COOKIE = 'tokenlock_pass_' + sha256('tokenlock-' + sha256('tokenlock').slice(0, 6)).slice(0, 8);
+const LEGACY = 'tokenlock_pass';
+const setCookies = (res) => (res.headers.getSetCookie ? res.headers.getSetCookie() : []);
 const future = () => new Date(Date.now() + 3600e3).toISOString();
 
 const results = [];
@@ -26,7 +34,7 @@ async function step(name, fn) {
   catch (e) { results.push(['FAIL', name, e.message]); console.log('  ✖', name, '-', e.message); }
 }
 
-function cookie(res, name = 'tokenlock_pass') {
+function cookie(res, name = COOKIE) {
   const raw = res.headers.getSetCookie ? res.headers.getSetCookie() : [];
   const list = raw.length ? raw : (res.headers.get('set-cookie') ? [res.headers.get('set-cookie')] : []);
   return list.find((c) => c.startsWith(name + '=')) || list[0] || '';
@@ -110,12 +118,12 @@ try {
     assert.doesNotMatch(await r.text(), /Signed in as|bc1qtest/i);
   });
   await step('forged pass cookie → 302 and cookie cleared', async () => {
-    const r = await fetch(LOCAL + '/holders/', { redirect: 'manual', headers: { cookie: 'tokenlock_pass=' + FORGED } });
+    const r = await fetch(LOCAL + '/holders/', { redirect: 'manual', headers: { cookie: COOKIE + '=' + FORGED } });
     assert.equal(r.status, 302);
-    assert.match(cookie(r), /tokenlock_pass=; .*Max-Age=0/);
+    assert.match(cookie(r), new RegExp(COOKIE + '=; .*Max-Age=0'));
   });
   await step('good pass cookie → holders page shows the address', async () => {
-    const r = await fetch(LOCAL + '/holders/', { headers: { cookie: 'tokenlock_pass=' + GOOD } });
+    const r = await fetch(LOCAL + '/holders/', { headers: { cookie: COOKIE + '=' + GOOD } });
     assert.equal(r.status, 200);
     const t = await r.text();
     assert.match(t, /bc1qtest/);
@@ -126,9 +134,35 @@ try {
     const p3 = spawn(PHP, ['-d', 'display_errors=0', '-S', `127.0.0.1:${port3}`, '-t', root], { cwd: root, env: { ...process.env, TOKENLOCK_API: API, TOKENLOCK_SITE_KEY: PK, TOKENLOCK_SECRET_KEY: SK, TOKENLOCK_CACHE_DIR: path.join(root, 'tokenlock', 'cache'), TOKENLOCK_TOKEN_ONLY: '' }, stdio: 'ignore' });
     try {
       await new Promise((r) => setTimeout(r, 500)); await alive(p3, 'port3');
-      const r = await fetch(`http://127.0.0.1:${port3}/holders/`, { redirect: 'manual', headers: { cookie: 'tokenlock_pass=' + GOOD, accept: 'application/json' } });
-      assert.equal(r.status, 403); assert.equal((await r.json()).code, 'policy_required');
+      // the copy's own cookie name, then a genuine pass under the old name: both are signed in and refused by policy
+      for (const name of [COOKIE, LEGACY]) {
+        const r = await fetch(`http://127.0.0.1:${port3}/holders/`, { redirect: 'manual', headers: { cookie: name + '=' + GOOD, accept: 'application/json' } });
+        assert.equal(r.status, 403, name); assert.equal((await r.json()).code, 'policy_required', name);
+      }
     } finally { p3.kill(); }
+  });
+  await step('0.6.10: old-name cookie (hosted): a genuine pass denied by policy answers 403 policy_required, a forged one is signed out; the old cookie is never cleared', async () => {
+    const port4 = await freePort();
+    const p4 = spawn(PHP, ['-d', 'display_errors=0', '-S', `127.0.0.1:${port4}`, '-t', root], { cwd: root, env: { ...process.env, TOKENLOCK_API: API, TOKENLOCK_SITE_KEY: PK, TOKENLOCK_SECRET_KEY: SK, TOKENLOCK_CACHE_DIR: path.join(root, 'tokenlock', 'cache'), TOKENLOCK_TOKEN_ONLY: '' }, stdio: 'ignore' });
+    const legacyTouched = (r) => setCookies(r).filter((c) => c.startsWith(LEGACY + '='));
+    try {
+      await new Promise((r) => setTimeout(r, 500)); await alive(p4, 'port4');
+      const at = (pass, json) => fetch(`http://127.0.0.1:${port4}/holders/`, { redirect: 'manual', headers: { cookie: LEGACY + '=' + pass, ...(json ? { accept: 'application/json' } : {}) } });
+      // genuine old-name pass, refused by this page's policy: signed in but not allowed
+      let r = await at(GOOD, true);
+      assert.equal(r.status, 403); assert.equal((await r.json()).code, 'policy_required');
+      assert.deepEqual(legacyTouched(r), [], 'API: old-name cookie left alone');
+      r = await at(GOOD, false);
+      assert.equal(r.status, 403, 'page: forbidden, not sent to sign-in'); assert.equal(r.headers.get('location'), null);
+      assert.deepEqual(legacyTouched(r), [], 'page: old-name cookie left alone');
+      // forged old-name pass: as if signed out, and the cookie may belong to another copy, so it is left alone
+      r = await at(FORGED, true);
+      assert.equal(r.status, 401); assert.equal((await r.json()).code, 'signin_required');
+      assert.deepEqual(legacyTouched(r), [], 'API: forged old-name cookie left alone');
+      r = await at(FORGED, false);
+      assert.equal(r.status, 302); assert.match(r.headers.get('location') || '', /^\/tokenlock\/signin\.php\?next=/);
+      assert.deepEqual(legacyTouched(r), [], 'page: forged old-name cookie left alone');
+    } finally { p4.kill(); }
   });
   await step('forged pass → POST session.php is 401, no cookie', async () => {
     const r = await fetch(LOCAL + '/tokenlock/session.php', {
@@ -157,7 +191,7 @@ try {
     });
     assert.equal(r.status, 200);
     const sc = cookie(r);
-    assert.match(sc, /tokenlock_pass=pp1\./);
+    assert.match(sc, new RegExp(COOKIE + '=pp1\\.'));
     assert.match(sc, /HttpOnly/);
     assert.match(sc, /SameSite=Lax/);
     assert.doesNotMatch(sc, /Secure/);
@@ -198,7 +232,7 @@ try {
     assert.doesNotMatch(t, /sk_/);
   });
   await step('API unavailable (503) → fail closed: 503 "try again" page, cookie kept, nothing shown', async () => {
-    const r = await fetch(LOCAL + '/holders/', { redirect: 'manual', headers: { cookie: 'tokenlock_pass=' + DOWN } });
+    const r = await fetch(LOCAL + '/holders/', { redirect: 'manual', headers: { cookie: COOKIE + '=' + DOWN } });
     assert.equal(r.status, 503); assert.equal(r.headers.get('retry-after'), '15');
     assert.equal(r.headers.get('set-cookie'), null);
     const t = await r.text(); assert.match(t, /Please try again/); assert.doesNotMatch(t, /You(?:'|&rsquo;)re in/);
@@ -209,7 +243,7 @@ try {
     try {
       await new Promise((r) => setTimeout(r, 500)); await alive(p2, 'port2');
       for (const c of [DOWN, GOOD]) {
-        const r = await fetch(`http://127.0.0.1:${port2}/holders/`, { redirect: 'manual', headers: { cookie: 'tokenlock_pass=' + c } });
+        const r = await fetch(`http://127.0.0.1:${port2}/holders/`, { redirect: 'manual', headers: { cookie: COOKIE + '=' + c } });
         assert.equal(r.status, 500); assert.equal(r.headers.get('x-tokenlock'), null);
         const body = await r.text(); assert.doesNotMatch(body, /You(?:'|&rsquo;)re in|Not verified right now/); assert.doesNotMatch(body, /Warning|Notice|Fatal|sk_/);
       }
