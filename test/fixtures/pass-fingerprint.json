@@ -1,0 +1,173 @@
+{
+  "note": "TOKENLOCK 0.6.12 pass policy fingerprints: PHP and npm must give the same text and fingerprint.",
+  "cases": [
+    {
+      "id": "no-policy",
+      "policy": null,
+      "text": "tokenlock pass policy v1\nmode token\ntokens \nany_name no\nwallets 0",
+      "fingerprint": "3c531274011d5686502dc652595c360f"
+    },
+    {
+      "id": "token-only",
+      "policy": null,
+      "tokens": [
+        "TOKENLOCK"
+      ],
+      "mode": "token",
+      "text": "tokenlock pass policy v1\nmode token\ntokens TOKENLOCK\nany_name no\nwallets 0",
+      "fingerprint": "7f7dac80ebd01c22bd1c5e5cb6c7187b"
+    },
+    {
+      "id": "token-only-case-order",
+      "policy": null,
+      "tokens": [
+        "pepecash",
+        "TokenLock",
+        "TOKENLOCK"
+      ],
+      "mode": "token",
+      "text": "tokenlock pass policy v1\nmode token\ntokens PEPECASH,TOKENLOCK\nany_name no\nwallets 0",
+      "fingerprint": "128c04124c818b6bf7884cc3d7da984b"
+    },
+    {
+      "id": "token-policy",
+      "policy": {
+        "mode": "token",
+        "assets": [
+          "TOKENLOCK"
+        ]
+      },
+      "text": "tokenlock pass policy v1\nmode token\ntokens TOKENLOCK\nany_name no\nwallets 0",
+      "fingerprint": "7f7dac80ebd01c22bd1c5e5cb6c7187b"
+    },
+    {
+      "id": "token-policy-any-name",
+      "policy": {
+        "mode": "token",
+        "assets": [],
+        "any_name": true
+      },
+      "text": "tokenlock pass policy v1\nmode token\ntokens \nany_name yes\nwallets 0",
+      "fingerprint": "1799418e8d7849f23e22e92a0b8224a1"
+    },
+    {
+      "id": "wallets-token",
+      "policy": {
+        "v": 1,
+        "mode": "registered_keys",
+        "assets": [
+          "TOKENLOCK"
+        ],
+        "keys": [
+          {
+            "id": "k1",
+            "address": "bc1qhsl2429czalu0dh0yks9ny7x4nse8pk29t0gy8",
+            "status": "active"
+          },
+          {
+            "id": "k2",
+            "address": "bc1qkt2r3m5lnzvmn7n3fcuh8xs5lnf7fs6pus3e4j",
+            "status": "active"
+          }
+        ]
+      },
+      "text": "tokenlock pass policy v1\nmode wallets_token\ntokens TOKENLOCK\nany_name no\nwallets 2\nbc1qhsl2429czalu0dh0yks9ny7x4nse8pk29t0gy8 active\nbc1qkt2r3m5lnzvmn7n3fcuh8xs5lnf7fs6pus3e4j active",
+      "fingerprint": "cae8c60612a45cfd8da754b54741afb0"
+    },
+    {
+      "id": "wallets-token-reordered",
+      "policy": {
+        "v": 1,
+        "mode": "registered_keys",
+        "assets": [
+          "tokenlock"
+        ],
+        "keys": [
+          {
+            "id": "k2",
+            "address": "bc1qkt2r3m5lnzvmn7n3fcuh8xs5lnf7fs6pus3e4j",
+            "status": "active"
+          },
+          {
+            "id": "k1",
+            "address": "bc1qhsl2429czalu0dh0yks9ny7x4nse8pk29t0gy8",
+            "status": "active"
+          }
+        ]
+      },
+      "text": "tokenlock pass policy v1\nmode wallets_token\ntokens TOKENLOCK\nany_name no\nwallets 2\nbc1qhsl2429czalu0dh0yks9ny7x4nse8pk29t0gy8 active\nbc1qkt2r3m5lnzvmn7n3fcuh8xs5lnf7fs6pus3e4j active",
+      "fingerprint": "cae8c60612a45cfd8da754b54741afb0"
+    },
+    {
+      "id": "wallets-token-revoked",
+      "policy": {
+        "v": 1,
+        "mode": "registered_keys",
+        "assets": [
+          "TOKENLOCK"
+        ],
+        "keys": [
+          {
+            "id": "k1",
+            "address": "bc1qhsl2429czalu0dh0yks9ny7x4nse8pk29t0gy8",
+            "status": "active"
+          },
+          {
+            "id": "k2",
+            "address": "bc1qkt2r3m5lnzvmn7n3fcuh8xs5lnf7fs6pus3e4j",
+            "status": "revoked"
+          }
+        ]
+      },
+      "text": "tokenlock pass policy v1\nmode wallets_token\ntokens TOKENLOCK\nany_name no\nwallets 2\nbc1qhsl2429czalu0dh0yks9ny7x4nse8pk29t0gy8 active\nbc1qkt2r3m5lnzvmn7n3fcuh8xs5lnf7fs6pus3e4j revoked",
+      "fingerprint": "608e644951bc0ebbc21b551f5acea7b0"
+    },
+    {
+      "id": "wallets",
+      "policy": {
+        "v": 2,
+        "token_required": false,
+        "mode": "registered_keys",
+        "keys": [
+          {
+            "id": "k1",
+            "address": "bc1qhsl2429czalu0dh0yks9ny7x4nse8pk29t0gy8",
+            "status": "active"
+          },
+          {
+            "id": "k2",
+            "address": "bc1qkt2r3m5lnzvmn7n3fcuh8xs5lnf7fs6pus3e4j",
+            "status": "active"
+          },
+          {
+            "id": "k3",
+            "address": "167GdkJPpQXmWJD8GovhUwvc3zAe5edLx1",
+            "status": "active"
+          }
+        ]
+      },
+      "text": "tokenlock pass policy v1\nmode wallets\ntokens \nany_name no\nwallets 3\n167GdkJPpQXmWJD8GovhUwvc3zAe5edLx1 active\nbc1qhsl2429czalu0dh0yks9ny7x4nse8pk29t0gy8 active\nbc1qkt2r3m5lnzvmn7n3fcuh8xs5lnf7fs6pus3e4j active",
+      "fingerprint": "083c7c694a0cc4ae341309382176f5ad"
+    },
+    {
+      "id": "wallets-forced-mode",
+      "policy": {
+        "v": 1,
+        "mode": "registered_keys",
+        "assets": [
+          "IGNORED"
+        ],
+        "keys": [
+          {
+            "id": "k1",
+            "address": "bc1qhsl2429czalu0dh0yks9ny7x4nse8pk29t0gy8",
+            "status": "active"
+          }
+        ]
+      },
+      "mode": "wallets",
+      "text": "tokenlock pass policy v1\nmode wallets\ntokens \nany_name no\nwallets 1\nbc1qhsl2429czalu0dh0yks9ny7x4nse8pk29t0gy8 active",
+      "fingerprint": "eff16ed8cd5f0e8c6140a8e4d3945c22"
+    }
+  ]
+}

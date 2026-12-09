@@ -1,0 +1,116 @@
+{
+  "note": "TOKENLOCK 0.6.12 owner-signed Approved Wallets: canonical text vectors (PHP and npm must match byte for byte) and signatures over the wallets-token-one text. Throwaway keys (fixed seeds, never funded).",
+  "owner_addresses": [
+    "bc1qm5xhwmkyyke3e9ecm6aglgkysgwkzaaa6s9xsz",
+    "bc1pext3msp0xm60nfcx059t3vad625jt608sdt5dctahtf73vz8sgnsh9t2yt",
+    "1M9pU4p2GT2TxH8oYf86Uwk8DBuNVict4r"
+  ],
+  "not_owner": "bc1qwx7kw68wfq4mju9zdfse3m9ele0uhfcpkrs9hg",
+  "signed_text": "wallets-token-one",
+  "text": [
+    {
+      "id": "wallets-basic",
+      "input": {
+        "serial": 1,
+        "site": "https://shop.example",
+        "network": "mainnet",
+        "mode": "wallets",
+        "addresses": [
+          "bc1qkt2r3m5lnzvmn7n3fcuh8xs5lnf7fs6pus3e4j",
+          "bc1qhsl2429czalu0dh0yks9ny7x4nse8pk29t0gy8"
+        ]
+      },
+      "text": "TOKENLOCK approved-wallets v1\nserial: 1\nsite: https://shop.example\nnetwork: mainnet\nmode: Approved Wallets\ntokens: none\nwallets: 2\nbc1qhsl2429czalu0dh0yks9ny7x4nse8pk29t0gy8\nbc1qkt2r3m5lnzvmn7n3fcuh8xs5lnf7fs6pus3e4j"
+    },
+    {
+      "id": "wallets-token-messy",
+      "input": {
+        "serial": 42,
+        "site": "HTTPS://Shop.Example:443/members?x=1",
+        "network": "mainnet",
+        "mode": "wallets_token",
+        "tokens": [
+          "tokenlock",
+          "PEPECASH",
+          "TokenLock"
+        ],
+        "addresses": [
+          "  BC1QHSL2429CZALU0DH0YKS9NY7X4NSE8PK29T0GY8 ",
+          "167GdkJPpQXmWJD8GovhUwvc3zAe5edLx1",
+          "bc1p3hkacpa7sva8ju7ferhmpmr4tjmujp0xn7yu6n5dqq6snpkfu5aska05yz"
+        ]
+      },
+      "text": "TOKENLOCK approved-wallets v1\nserial: 42\nsite: https://shop.example\nnetwork: mainnet\nmode: Approved Wallets + TOKEN\ntokens: PEPECASH,TOKENLOCK\nwallets: 3\n167GdkJPpQXmWJD8GovhUwvc3zAe5edLx1\nbc1p3hkacpa7sva8ju7ferhmpmr4tjmujp0xn7yu6n5dqq6snpkfu5aska05yz\nbc1qhsl2429czalu0dh0yks9ny7x4nse8pk29t0gy8"
+    },
+    {
+      "id": "wallets-port-kept",
+      "input": {
+        "serial": 9007199254740991,
+        "site": "http://shop.example:8080",
+        "network": "mainnet",
+        "mode": "wallets",
+        "tokens": [
+          "IGNORED"
+        ],
+        "addresses": [
+          "36KUefuNp1HSpvo8Ur6RXfBnremPq4sfB1"
+        ]
+      },
+      "text": "TOKENLOCK approved-wallets v1\nserial: 9007199254740991\nsite: http://shop.example:8080\nnetwork: mainnet\nmode: Approved Wallets\ntokens: none\nwallets: 1\n36KUefuNp1HSpvo8Ur6RXfBnremPq4sfB1"
+    },
+    {
+      "id": "wallets-token-one",
+      "input": {
+        "serial": 7,
+        "site": "https://club.example",
+        "mode": "wallets_token",
+        "tokens": [
+          "TOKENLOCK"
+        ],
+        "addresses": [
+          "bc1qhsl2429czalu0dh0yks9ny7x4nse8pk29t0gy8",
+          "bc1qkt2r3m5lnzvmn7n3fcuh8xs5lnf7fs6pus3e4j",
+          "bc1q8qyzejp26vtr5hpvmaulajuhvtawxma4j484h3"
+        ]
+      },
+      "text": "TOKENLOCK approved-wallets v1\nserial: 7\nsite: https://club.example\nnetwork: mainnet\nmode: Approved Wallets + TOKEN\ntokens: TOKENLOCK\nwallets: 3\nbc1q8qyzejp26vtr5hpvmaulajuhvtawxma4j484h3\nbc1qhsl2429czalu0dh0yks9ny7x4nse8pk29t0gy8\nbc1qkt2r3m5lnzvmn7n3fcuh8xs5lnf7fs6pus3e4j"
+    }
+  ],
+  "signatures": [
+    {
+      "id": "owner-bip322-p2wpkh",
+      "address": "bc1qm5xhwmkyyke3e9ecm6aglgkysgwkzaaa6s9xsz",
+      "signature": "AkgwRQIhAJzmt13Mh6K3SxW3sySM4SVBh2e41LFV/qRc0TNcY20uAiA8rCQeO+nTL/LDvNQi5CFP4jfF5kXEgOmJQ7QTMeeahAEhApxVMOQ4XrxBza+CV+35orqvhQakCZEDIR5u1zghA+1n",
+      "owner": true,
+      "kind": "bip322"
+    },
+    {
+      "id": "owner-bip322-p2tr",
+      "address": "bc1pext3msp0xm60nfcx059t3vad625jt608sdt5dctahtf73vz8sgnsh9t2yt",
+      "signature": "AUC8mU1FLUzYZT4kRXpH4Pq8pBJb57gkPvoq8ornef1EsbZpJskBTgYgNhCV+2o5ai3fxUfzOvrZ1FxiGnV74G9Y",
+      "owner": true,
+      "kind": "bip322"
+    },
+    {
+      "id": "owner-legacy-p2pkh",
+      "address": "1M9pU4p2GT2TxH8oYf86Uwk8DBuNVict4r",
+      "signature": "HyM/skUShL5UlYbSQBSI6hClYYwNZdejaPjvREWLzXV2WllLtO2rU/8cgSv/NP8YdEEvWGJKbjiW+7Cgax36N5o=",
+      "owner": true,
+      "kind": "legacy"
+    },
+    {
+      "id": "owner-legacy-p2wpkh",
+      "address": "bc1qm5xhwmkyyke3e9ecm6aglgkysgwkzaaa6s9xsz",
+      "signature": "JwIkWXoYJ34qRHgnJniVdkVBEJ4s75RZOshuYkqCeLRMYXCbl/zlJCOou20CtyMR7Z68zK1ctxD1NKmtl+4qtT0=",
+      "owner": true,
+      "kind": "legacy"
+    },
+    {
+      "id": "not-owner-bip322-p2wpkh",
+      "address": "bc1qwx7kw68wfq4mju9zdfse3m9ele0uhfcpkrs9hg",
+      "signature": "AkgwRQIhAJpGxoDbMPTwqrfiT4x6MxwfYzpVBzxwCNT394yK9c4cAiBCikORJM28D2+D+1GA/qQgydsHI6h7p5JKtLeQzLO1wwEhA+U60mUD1AN/lBCsMJvhAe9Y3VEs9GP/Yngse0foN/w5",
+      "owner": false,
+      "kind": "bip322"
+    }
+  ]
+}
