@@ -48,9 +48,9 @@ that holds the copy, its sign-in page and its after-sign-in page (`/` for `/toke
 pages elsewhere, for example a copy at `/wallets/tokenlock` locking pages under `/members/`, set
 `'cookie_path' => '/'` (or a folder above all of them), or the browser will not send the pass to those pages.
 
-## Upgrading to 0.6.9 (current)
+## Upgrading to 0.6.10 (current)
 
-Current release: **0.6.9** (PHP drop-in 0.6.9; npm SDK 0.6.9). Upload the `tokenlock/` files listed below, keeping your own
+Current release: **0.6.10** (PHP drop-in 0.6.10; npm SDK 0.6.10). Upload the `tokenlock/` files listed below, keeping your own
 `config.php`. Without a new `token_check` block nothing changes.
 
 - **Token checks on your own server** (optional): `'token_check' => array('source' => 'self', ...)` lets a Token only
@@ -59,7 +59,7 @@ Current release: **0.6.9** (PHP drop-in 0.6.9; npm SDK 0.6.9). Upload the `token
   in your local sign-in log. The same block moves the Token check of Approved Wallets + TOKEN onto your balance servers.
   See [Token checks on your own server](#token-checks-on-your-own-server-069).
 - Files: `token-check.php` (new, blocked by `.htaccess`), `tokenlock.php`, `signin-ui.php`, `signin.php`, `signin.js`
-  (`?v=0.6.9`), `challenge.php`, `verify.php`, `log-viewer.php`, `signin-log.php`, `.htaccess`.
+  (`?v=0.6.10`), `challenge.php`, `verify.php`, `log-viewer.php`, `signin-log.php`, `.htaccess`.
 
 ## Token checks on your own server (0.6.9)
 

@@ -257,7 +257,7 @@ eq(in_array('route_not_allowed', tokenlock_forbidden_codes(), true), true, '0.2.
 // r31i retarget (0.6.6). Was: eq(TOKENLOCK_PHP, '0.6.5', 'version 0.6.5');
 // copyfix (0.6.7). Was: eq(TOKENLOCK_PHP, '0.6.6', 'version 0.6.6');
 // r38 retarget (0.6.9). Was: eq(TOKENLOCK_PHP, '0.6.7', 'version 0.6.7');
-eq(TOKENLOCK_PHP, '0.6.9', 'version 0.6.9');
+eq(TOKENLOCK_PHP, '0.6.10', 'version 0.6.10');
 // 0.5.1: the default hosted origin is tokenlock.ai; an explicit api_base still overrides it (trailing slash trimmed).
 $tl051 = tokenlock_defaults();
 eq($tl051['api_base'], 'https://tokenlock.ai', '0.5.1 default api_base is https://tokenlock.ai');

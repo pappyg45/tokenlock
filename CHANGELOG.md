@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased (0.6.10 candidate): Security hardening
+## 0.6.10 (2026-12-09, npm and PHP drop-in): Security hardening
 
-Version numbers are unchanged (still 0.6.9 in `package.json`, `TOKENLOCK_PHP` and `signin.js`); bump them when this is
-released. Signature verifiers (`btcsig.ts`, `btcsig.php`) are unchanged. Challenges stay at 10 minutes and passes at
+Versions 0.6.10: `package.json`, `package-lock.json`, `src/core.ts` `VERSION`, `SIGNIN_LOG_VERSION`,
+`examples/cloudflare-worker/worker.js`, PHP `TOKENLOCK_PHP`, `signin.js` and the banners of the changed PHP files.
+Signature verifiers (`btcsig.ts`, `btcsig.php`) are unchanged. Challenges stay at 10 minutes and passes at
 24 h at most.
 
 **Upgrade notes (PHP).** Set `'public_origin'` in `config.php` before upgrading if you use sign-in on your own server

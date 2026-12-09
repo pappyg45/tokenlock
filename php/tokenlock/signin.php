@@ -1,6 +1,6 @@
 <?php
 /**
- * TOKENLOCK PHP drop-in 0.6.9: the sign-in page for every access mode. The mode is decided on the server
+ * TOKENLOCK PHP drop-in 0.6.10: the sign-in page for every access mode. The mode is decided on the server
  * (tokenlock_ui_mode() in signin-ui.php); the card copy follows it. The wallet modal is the local signin.js:
  * this page never loads gate.js from another site.
  */

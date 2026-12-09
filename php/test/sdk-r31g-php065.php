@@ -59,16 +59,16 @@ echo "F2c version 0.6.5\n";
 // r31i retarget (0.6.6). Was: ok(TOKENLOCK_PHP === '0.6.5', 'TOKENLOCK_PHP is 0.6.5');
 // copyfix (0.6.7). Was: ok(TOKENLOCK_PHP === '0.6.6', 'TOKENLOCK_PHP is 0.6.6');
 // r38 retarget (0.6.9). Was: ok(TOKENLOCK_PHP === '0.6.7', 'TOKENLOCK_PHP is 0.6.7');
-ok(TOKENLOCK_PHP === '0.6.9', 'TOKENLOCK_PHP is 0.6.9');
+ok(TOKENLOCK_PHP === '0.6.10', 'TOKENLOCK_PHP is 0.6.10');
 $js = file_get_contents($ROOT . '/tokenlock/signin.js');
 // r31i retarget (0.6.6). Was: ok(strpos($js, "window.TokenlockSignIn = { version: '0.6.5'") !== false, 'signin.js TokenlockSignIn.version is 0.6.5');
 // copyfix (0.6.7). Was: ok(strpos($js, "window.TokenlockSignIn = { version: '0.6.6'") !== false, 'signin.js TokenlockSignIn.version is 0.6.6');
 // r38 retarget (0.6.9). Was: ok(strpos($js, "window.TokenlockSignIn = { version: '0.6.7'") !== false, 'signin.js TokenlockSignIn.version is 0.6.7');
-ok(strpos($js, "window.TokenlockSignIn = { version: '0.6.9'") !== false, 'signin.js TokenlockSignIn.version is 0.6.9');
+ok(strpos($js, "window.TokenlockSignIn = { version: '0.6.10'") !== false, 'signin.js TokenlockSignIn.version is 0.6.10');
 // r31i retarget (0.6.6). Was: ok(strpos(tokenlock_ui_render_signin(array_merge($base, array('mode' => 'token'))), '<script src="/tokenlock/signin.js?v=0.6.5"') !== false, 'the page loads signin.js?v=0.6.5');
 // copyfix (0.6.7). Was: …signin.js?v=0.6.6…
 // r38 retarget (0.6.9). Was: ok(strpos(tokenlock_ui_render_signin(array_merge($base, array('mode' => 'token'))), '<script src="/tokenlock/signin.js?v=0.6.7"') !== false, 'the page loads signin.js?v=0.6.7');
-ok(strpos(tokenlock_ui_render_signin(array_merge($base, array('mode' => 'token'))), '<script src="/tokenlock/signin.js?v=0.6.9"') !== false, 'the page loads signin.js?v=0.6.9');
+ok(strpos(tokenlock_ui_render_signin(array_merge($base, array('mode' => 'token'))), '<script src="/tokenlock/signin.js?v=0.6.10"') !== false, 'the page loads signin.js?v=0.6.10');
 $tl = file_get_contents($ROOT . '/tokenlock/tokenlock.php');
 ok(strpos($tl, " * Your content stays on your server.\n *\n") !== false, 'tokenlock.php banner: "Your content stays on your server."');
 foreach (array_filter(glob($ROOT . '/tokenlock/*'), 'is_file') as $f) {
