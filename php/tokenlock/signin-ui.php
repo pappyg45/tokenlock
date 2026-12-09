@@ -233,9 +233,14 @@ function tokenlock_ui_local_aw()
         error_log('[TOKENLOCK] approved_wallets_local' . ($detail !== null ? ' (' . $detail . ')' : '') . ': ' . $why . '; sign-in refused.');
         return $memo = array('mode' => null, 'policy' => null, 'error' => $code, 'detail' => $detail, 'source' => 'local');
     };
-    if (!is_array($cfg['approved_wallets_local']) || $cfg['approved_wallets_local'] === array()) {
+    $shape = tokenlock_aw_block_shape($cfg['approved_wallets_local']);
+    if ($shape === 'approved_wallets_empty_block') {
         // Present but empty (or not an array): a settings error, never "off" (the old mode is not used).
         return $fail('bad_config', "the block is present but empty: add its 'mode' and Approved Wallets, or leave the setting out", 'approved_wallets_empty_block');
+    }
+    if ($shape === 'approved_wallets_bad_shape') {
+        // 0.6.12: a plain list (array('wallets'), a bare list of addresses) or no known option: a settings error (500), never "off".
+        return $fail('bad_config', "it must be an array of options such as 'mode' and 'addresses', not a plain list or a block with no known option", 'approved_wallets_bad_shape');
     }
     if (tokenlock_ui_self_verify_cfg() !== null) {
         // A settings error (bad_config, 500); the log line names approved_wallets_conflict. The signed list is never fetched.
@@ -267,12 +272,13 @@ function tokenlock_ui_local_aw()
     if (tokenlock_ui_pass_secret() === null) {
         return $fail('bad_config', "no pass secret: set 'token_check' => 'pass_secret' (or 'pass_secret_env'), or make the private data folder usable so this server can make its own key");
     }
-    $r = tokenlock_aw_check($block, array('network' => isset($cfg['network']) ? $cfg['network'] : 'mainnet', 'token_assets' => $tokenAssets));
+    $r = tokenlock_aw_check($block, array('network' => isset($cfg['network']) ? $cfg['network'] : 'mainnet', 'token_assets' => $tokenAssets,
+        'site' => tokenlock_local_origin())); // 0.6.12: a signed list names its site
     if ($r['error'] === 'approved_wallets_assets_conflict') {
         return $fail('bad_config', $r['why'], 'approved_wallets_assets_conflict'); // a settings error (500), not an outage
     }
     if ($r['error'] !== null) {
-        return $fail($r['error'], $r['why']);
+        return $fail($r['error'], $r['why'], $r['error']); // 0.6.12: the error log line names the code
     }
     return $memo = array('mode' => $r['mode'], 'policy' => $r['policy'], 'error' => null, 'source' => 'local');
 }
@@ -419,6 +425,8 @@ function tokenlock_ui_problem($code)
             return "An update to this site\xE2\x80\x99s access policy was refused because it would loosen or roll back access, so sign-in is paused. If you run this site, $dash, then reload this page.";
         case 'approved_wallets_invalid':
         case 'approved_wallets_unsigned':
+        case 'approved_wallets_bad_signature': // 0.6.12
+        case 'approved_wallets_rollback': // 0.6.12
             return "This site\xE2\x80\x99s list of Approved Wallets could not be used, so sign-in is refused. If you run this site, the server error log names the line to fix.";
         case 'approved_wallets_empty':
             return "This site\xE2\x80\x99s list of Approved Wallets is empty, so sign-in is refused. If you run this site, add the Approved Wallets to approved_wallets_local in tokenlock/config.php or to the list file.";

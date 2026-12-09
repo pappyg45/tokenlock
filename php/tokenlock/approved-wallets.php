@@ -11,8 +11,16 @@
  *       'addresses' => array('bc1q...'),     // and/or a file: <tokenlock-data>/approved-wallets.<this copy>.txt,
  *       'file' => '/path/outside/web/root',  //   <tokenlock-data>/approved-wallets.txt, or this path
  *       'assets' => array('TOKENLOCK'),      // Approved Wallets + TOKEN only, when 'token_check' names no Token
- *       'require_signed' => false,           // true: only an owner-signed list is accepted (not available yet: refuses every list)
+ *       'require_signed' => false,           // 0.6.12: true = only a list signed by an owner address is accepted
+ *       'owner_addresses' => array('bc1q...'), //   (require_signed only) the address(es) that sign the list
+ *       'signature_file' => '/path/approved-wallets.sig', // (require_signed only) default: <tokenlock-data>/approved-wallets.<this copy>.sig
  *   ),
+ *
+ * 0.6.12 owner-signed lists: the owner signs the canonical text of the list (tokenlock_aw_signed_text(); print it with
+ * php/tools/approved-wallets-text.php) with a normal wallet message signature (BIP-322 or legacy) from an owner address,
+ * and puts "serial: N" and "signature: ..." in the signature file. The highest accepted serial is kept in the private
+ * data folder (approved-wallets.<this copy>.serial); a lower one is refused (approved_wallets_rollback). With
+ * 'require_signed' => false the signature file is not read (a plain list, as before).
  *
  * Fails closed: an empty list, a missing file with no 'addresses', any line that is not a Bitcoin address of this site's
  * network, a duplicate address, an unreadable or unsafe file, or an unknown option refuses every sign-in. Never allow-all.
@@ -20,24 +28,13 @@
  *
  * This file is a library (blocked from the web by .htaccess). PHP 7.4 or later.
  */
+require_once dirname(__FILE__) . '/tokenlock.php'; // tokenlock_aw_known_keys(), tokenlock_aw_block_shape()
 require_once dirname(__FILE__) . '/self-verify.php';
 
 define('TOKENLOCK_AW_MAX_BYTES', 262144); // 256 KiB: a larger list file is refused
-
-/** The options 'approved_wallets_local' accepts. */
-function tokenlock_aw_known_keys()
-{
-    return array('mode', 'addresses', 'file', 'assets', 'require_signed');
-}
-
-/**
- * True when config.php sets 'approved_wallets_local' (anything but null / left out): the local list decides and nothing is
- * fetched. A block that is present but empty is on, and refused as a configuration error (approved_wallets_empty_block).
- */
-function tokenlock_aw_enabled($cfg)
-{
-    return is_array($cfg) && isset($cfg['approved_wallets_local']);
-}
+define('TOKENLOCK_AW_SIGNED_HEADER', 'TOKENLOCK approved-wallets v1');
+define('TOKENLOCK_AW_MAX_SERIAL', 9007199254740991); // 2^53 - 1: the same limit in PHP and JavaScript
+define('TOKENLOCK_AW_MAX_OWNERS', 10);
 
 /**
  * One list entry, normalized to the exact string sign-in compares with (===): trimmed; bech32 (bc1 / tb1 / bcrt1) in
@@ -122,11 +119,16 @@ function tokenlock_aw_file($block, $dataDir, $installKey)
  * Read a list file safely: not a symlink, a regular file, outside the web root, not writable by group or others, at most
  * 256 KiB. Returns array(text, null) or array(null, why).
  */
-function tokenlock_aw_read_file($file, $docroot)
+function tokenlock_aw_read_file($file, $docroot, $what = 'list')
 {
+    if ($what !== 'list') { // 0.6.12: the signature file has the same rules; the messages name it
+        list($t, $why) = tokenlock_aw_read_file($file, $docroot, 'list');
+        return array($t, $why === null ? null : str_replace(array('the list file', "'file'"), array('the ' . $what . ' file', "'" . $what . "_file'"), $why));
+    }
     if (!is_string($file) || $file === '' || ($file[0] !== '/' && !preg_match('#^[A-Za-z]:[\\\\/]#', $file))) {
         return array(null, "'file' must be an absolute path");
     }
+    clearstatcache(true, $file); // 0.6.12: never a cached mode or size (long-running PHP workers)
     if (is_link($file)) {
         return array(null, 'the list file is a symlink');
     }
@@ -174,11 +176,236 @@ function tokenlock_aw_policy($mode, $addresses, $assets)
     return $p;
 }
 
+/** 0.6.12: the mode name in the signed text (the names the dashboard and the docs use). */
+function tokenlock_aw_mode_name($mode)
+{
+    return $mode === 'wallets_token' ? 'Approved Wallets + TOKEN' : 'Approved Wallets';
+}
+
+/**
+ * 0.6.12: the canonical text an owner signs for a list of Approved Wallets. Byte-identical to approvedWalletsText() in the
+ * npm SDK (shared vectors: test/fixtures/approved-wallets-signed.json). Lines joined by "\n", no line at the end:
+ *
+ *   TOKENLOCK approved-wallets v1
+ *   serial: 12
+ *   site: https://shop.example
+ *   network: mainnet
+ *   mode: Approved Wallets + TOKEN
+ *   tokens: PEPECASH,TOKENLOCK          (Approved Wallets: "tokens: none")
+ *   wallets: 2
+ *   bc1q...                              (one normalized address a line, sorted by byte value)
+ *
+ * Addresses are normalized here (tokenlock_aw_normalize), as the list is. Returns array(text, null) or array(null, why).
+ */
+function tokenlock_aw_signed_text($serial, $site, $network, $mode, $tokens, $addresses)
+{
+    if (!is_int($serial) || $serial < 1 || $serial > TOKENLOCK_AW_MAX_SERIAL) {
+        return array(null, 'the serial must be a whole number from 1 to 9007199254740991');
+    }
+    $origin = tokenlock_sv_site_origin($site);
+    if ($origin !== null) {
+        $origin = preg_replace(array('#^(https://[^/]+):443$#', '#^(http://[^/]+):80$#'), '$1', $origin);
+    }
+    // A plain ASCII host name whose last label starts with a letter (no IDN, no IP address) so PHP and JavaScript
+    // write the same bytes.
+    if ($origin === null || !preg_match('#^https?://([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)*[a-z]([a-z0-9-]*[a-z0-9])?(:[1-9][0-9]{0,4})?$#', $origin)) {
+        return array(null, 'the site must be an origin such as https://shop.example');
+    }
+    if ($network !== 'mainnet' && $network !== 'testnet') {
+        return array(null, "the network must be 'mainnet' or 'testnet'");
+    }
+    if ($mode !== 'wallets' && $mode !== 'wallets_token') {
+        return array(null, "the mode must be 'wallets' or 'wallets_token'");
+    }
+    require_once dirname(__FILE__) . '/token-check.php';
+    $t = array();
+    if ($mode === 'wallets_token') {
+        foreach ((array) $tokens as $x) {
+            $n = is_string($x) ? tokenlock_tc_asset($x) : null;
+            if ($n === null) {
+                return array(null, 'a Token name is not valid');
+            }
+            $t[$n] = true;
+        }
+        if (!$t) {
+            return array(null, 'Approved Wallets + TOKEN needs the Token(s)');
+        }
+        $t = array_keys($t);
+        sort($t, SORT_STRING);
+    }
+    $a = array();
+    foreach (array_values((array) $addresses) as $i => $x) {
+        list($n, $why) = tokenlock_aw_normalize($x, $network);
+        if ($n === null) {
+            return array(null, 'address ' . ($i + 1) . ' ' . $why);
+        }
+        $a[$n] = true;
+    }
+    $a = array_map('strval', array_keys($a));
+    sort($a, SORT_STRING);
+    if (!$a) {
+        return array(null, 'the list is empty');
+    }
+    $lines = array(TOKENLOCK_AW_SIGNED_HEADER, 'serial: ' . $serial, 'site: ' . $origin, 'network: ' . $network,
+        'mode: ' . tokenlock_aw_mode_name($mode), 'tokens: ' . ($t ? implode(',', $t) : 'none'), 'wallets: ' . count($a));
+    return array(implode("\n", array_merge($lines, $a)), null);
+}
+
+/**
+ * 0.6.12: a signature file: "serial: N" and "signature: <BIP-322 or legacy signature>", each once; blank lines and lines
+ * starting with # are ignored (UTF-8 BOM, LF or CRLF). Returns array(serial, signature) or null when it is not that.
+ */
+function tokenlock_aw_parse_signature_file($text)
+{
+    if (!is_string($text)) {
+        return null;
+    }
+    if (strncmp($text, "\xEF\xBB\xBF", 3) === 0) {
+        $text = substr($text, 3);
+    }
+    $got = array();
+    foreach (explode("\n", $text) as $line) {
+        $line = trim($line, " \t\r\0\x0B");
+        if ($line === '' || $line[0] === '#') {
+            continue;
+        }
+        if (!preg_match('/^(serial|signature):[ \t]*(\S+)$/', $line, $m) || isset($got[$m[1]])) {
+            return null;
+        }
+        $got[$m[1]] = $m[2];
+    }
+    if (!isset($got['serial'], $got['signature']) || !preg_match('/^[1-9][0-9]{0,15}$/', $got['serial'])) {
+        return null;
+    }
+    $n = (int) $got['serial'];
+    if ($n > TOKENLOCK_AW_MAX_SERIAL || (string) $n !== $got['serial']) {
+        return null;
+    }
+    return array($n, $got['signature']);
+}
+
+/** 0.6.12: the signature file: the block's 'signature_file', else <data>/approved-wallets.<install>.sig, else <data>/approved-wallets.sig. */
+function tokenlock_aw_signature_path($block, $dataDir, $installKey)
+{
+    if (isset($block['signature_file'])) {
+        return $block['signature_file'];
+    }
+    if ($dataDir === null) {
+        return null;
+    }
+    foreach (array($installKey !== null ? $dataDir . '/approved-wallets.' . $installKey . '.sig' : null, $dataDir . '/approved-wallets.sig') as $c) {
+        if ($c !== null && (is_link($c) || file_exists($c))) {
+            return $c;
+        }
+    }
+    return null;
+}
+
+/**
+ * 0.6.12: replay protection. Keeps the highest accepted serial in <data>/approved-wallets.<install>.serial (or
+ * approved-wallets.serial). A lower serial is refused, the same serial is accepted, a higher one is stored. Fails closed:
+ * no data folder, or a serial file that cannot be read, locked or written, refuses the list. Returns null (accepted) or
+ * array(code, why).
+ */
+function tokenlock_aw_serial_accept($serial, $dataDir, $installKey)
+{
+    if ($dataDir === null || !is_dir($dataDir)) {
+        return array('approved_wallets_invalid', 'no private data folder to keep the list serial in (needed with require_signed)');
+    }
+    $path = $dataDir . '/approved-wallets.' . ($installKey !== null ? $installKey . '.' : '') . 'serial';
+    if (is_link($path)) {
+        return array('approved_wallets_invalid', 'the serial file is a symlink');
+    }
+    $h = @fopen($path, 'c+');
+    if ($h === false) {
+        return array('approved_wallets_invalid', 'the serial file cannot be opened for writing');
+    }
+    @chmod($path, 0600);
+    try {
+        if (!flock($h, LOCK_EX)) {
+            return array('approved_wallets_invalid', 'the serial file cannot be locked');
+        }
+        $raw = stream_get_contents($h, 64);
+        $raw = is_string($raw) ? trim($raw) : false;
+        if ($raw === false || ($raw !== '' && !preg_match('/^[1-9][0-9]{0,15}$/', $raw))) {
+            return array('approved_wallets_invalid', 'the serial file cannot be read (it should hold one whole number)');
+        }
+        $kept = $raw === '' ? 0 : (int) $raw;
+        if ($serial < $kept) {
+            return array('approved_wallets_rollback', 'the signed list has serial ' . $serial . ', lower than serial ' . $kept . ' already accepted (an older list)');
+        }
+        if ($serial > $kept) {
+            if (!ftruncate($h, 0) || rewind($h) === false || fwrite($h, $serial . "\n") === false || !fflush($h)) {
+                return array('approved_wallets_invalid', 'the serial file cannot be written');
+            }
+        }
+        return null;
+    } finally {
+        @flock($h, LOCK_UN);
+        fclose($h);
+    }
+}
+
+/**
+ * 0.6.12: check an owner-signed list. $addresses are the normalized Approved Wallets; $tokens the effective Token(s).
+ * Returns null (accepted, serial kept) or array(code, why). Codes: approved_wallets_unsigned (no signature file),
+ * approved_wallets_bad_signature (unreadable file or no owner address signed this exact text), approved_wallets_rollback,
+ * approved_wallets_invalid (settings, site unknown, serial store).
+ */
+function tokenlock_aw_check_signed($block, $mode, $addresses, $tokens, $network, $site, $dataDir, $installKey, $docroot)
+{
+    $sigPath = tokenlock_aw_signature_path($block, $dataDir, $installKey);
+    if ($sigPath === null) {
+        return array('approved_wallets_unsigned', "'require_signed' is true but there is no signature file (approved-wallets.sig in the data folder, or 'signature_file')");
+    }
+    $owners = array();
+    $list = isset($block['owner_addresses']) ? $block['owner_addresses'] : null;
+    if (!is_array($list) || !$list || array_keys($list) !== range(0, count($list) - 1) || count($list) > TOKENLOCK_AW_MAX_OWNERS) {
+        return array('approved_wallets_invalid', "'require_signed' needs 'owner_addresses': a list of 1 to 10 owner addresses");
+    }
+    foreach ($list as $i => $x) {
+        list($a, $why) = tokenlock_aw_normalize($x, $network);
+        if ($a === null) {
+            return array('approved_wallets_invalid', "'owner_addresses' entry " . ($i + 1) . ' ' . $why);
+        }
+        $owners[] = $a;
+    }
+    if (tokenlock_sv_site_origin($site) === null) {
+        return array('approved_wallets_invalid', "this site's origin is unknown (set 'public_origin'): a signed list names its site");
+    }
+    list($text, $why) = tokenlock_aw_read_file($sigPath, $docroot, 'signature');
+    if ($text === null) {
+        return array(is_string($sigPath) && !file_exists($sigPath) && !is_link($sigPath) ? 'approved_wallets_unsigned' : 'approved_wallets_invalid', $why);
+    }
+    $parsed = tokenlock_aw_parse_signature_file($text);
+    if ($parsed === null) {
+        return array('approved_wallets_bad_signature', "the signature file is not 'serial: N' and 'signature: ...'");
+    }
+    list($signed, $why) = tokenlock_aw_signed_text($parsed[0], $site, $network, $mode, $tokens, $addresses);
+    if ($signed === null) {
+        return array('approved_wallets_invalid', $why);
+    }
+    require_once dirname(__FILE__) . '/btcsig.php';
+    $ok = false;
+    foreach ($owners as $o) {
+        if (tokenlock_verify_message_signature($o, $signed, $parsed[1])) {
+            $ok = true;
+            break;
+        }
+    }
+    if (!$ok) {
+        return array('approved_wallets_bad_signature', 'the signature does not match this list, site, mode, Token(s) and serial from an owner address');
+    }
+    return tokenlock_aw_serial_accept($parsed[0], $dataDir, $installKey);
+}
+
 /**
  * Check the 'approved_wallets_local' block and build its policy. $o: network ('mainnet' | 'testnet'), token_assets (the
- * Token(s) 'token_check' names, or array()), data_dir, install_key, docroot (all optional; tests pass them).
+ * Token(s) 'token_check' names, or array()), site (this site's origin; needed with require_signed), data_dir, install_key,
+ * docroot (all optional; tests pass them).
  * Returns array('mode' => wallets|wallets_token|null, 'policy' => array|null, 'error' => code|null, 'why' => operator text|null,
  * 'count' => number of Approved Wallets). Codes: approved_wallets_invalid, approved_wallets_empty, approved_wallets_unsigned,
+ * approved_wallets_bad_signature, approved_wallets_rollback (0.6.12, require_signed),
  * and approved_wallets_assets_conflict when 'token_check' and the block both name Tokens and they differ (the caller
  * turns it into a configuration error).
  */
@@ -203,9 +430,12 @@ function tokenlock_aw_check($block, $o = array())
     if (array_key_exists('require_signed', $block) && !is_bool($block['require_signed'])) {
         return $fail('approved_wallets_invalid', "'require_signed' must be true or false");
     }
-    if (!empty($block['require_signed'])) {
-        // Owner-signed lists are not available in this version: a plain list is never accepted when signing is required.
-        return $fail('approved_wallets_unsigned', "'require_signed' is true but the list is a plain list (owner-signed lists are not available in this version)");
+    $signedOn = !empty($block['require_signed']);
+    foreach (array('owner_addresses', 'signature_file') as $k) {
+        if (!$signedOn && array_key_exists($k, $block)) {
+            // 0.6.12: never let an owner believe a signature is checked when it is not.
+            return $fail('approved_wallets_invalid', "'$k' is only used with 'require_signed' => true");
+        }
     }
     $assets = array();
     if (array_key_exists('assets', $block)) {
@@ -292,6 +522,12 @@ function tokenlock_aw_check($block, $o = array())
         $assets = $tokenAssets ? $tokenAssets : $assets;
         if (!$assets) {
             return $fail('approved_wallets_invalid', "Approved Wallets + TOKEN needs the Token: name it in 'token_check' => 'assets' or in 'approved_wallets_local' => 'assets'");
+        }
+    }
+    if ($signedOn) {
+        $bad = tokenlock_aw_check_signed($block, $mode, $addresses, $assets, $network, isset($o['site']) ? $o['site'] : null, $dataDir, $installKey, $docroot);
+        if ($bad !== null) {
+            return $fail($bad[0], $bad[1]);
         }
     }
     $policy = tokenlock_aw_policy($mode, $addresses, $assets);

@@ -1315,6 +1315,37 @@ function tokenlock_early_problem($e)
  * (fail_open, check_resource), strict = false, unknown options (typos), wrong types and a missing or malformed secret
  * key are all configuration errors: they are reported, never silently ignored or guessed.
  */
+/** 0.6.11: the options 'approved_wallets_local' accepts (0.6.12: and the owner-signed list options). */
+function tokenlock_aw_known_keys()
+{
+    return array('mode', 'addresses', 'file', 'assets', 'require_signed', 'owner_addresses', 'signature_file');
+}
+
+/**
+ * 0.6.12: the shape of a present 'approved_wallets_local' value. null: left out (null) or an array of options with at
+ * least one known option (its values are checked in approved-wallets.php). 'approved_wallets_empty_block': array(), '' or
+ * any other non-array. 'approved_wallets_bad_shape': a non-empty list (array('wallets'), a bare list of addresses) or an
+ * array whose keys are all unknown. Both codes are configuration errors (500 bad_config), never "off".
+ */
+function tokenlock_aw_block_shape($b)
+{
+    if ($b === null) {
+        return null;
+    }
+    if (!is_array($b) || $b === array()) {
+        return 'approved_wallets_empty_block';
+    }
+    if (array_keys($b) === range(0, count($b) - 1)) {
+        return 'approved_wallets_bad_shape';
+    }
+    foreach (array_keys($b) as $k) {
+        if (is_string($k) && in_array($k, tokenlock_aw_known_keys(), true)) {
+            return null;
+        }
+    }
+    return 'approved_wallets_bad_shape';
+}
+
 function tokenlock_config_problem($cfg = null)
 {
     $cfg = $cfg === null ? tokenlock_config() : $cfg;
@@ -1338,8 +1369,13 @@ function tokenlock_config_problem($cfg = null)
     }
     // 0.6.11: 'approved_wallets_local' left out (null) is off; present, it must be a non-empty array of options. An
     // empty block never falls back to the old mode (its options are checked in approved-wallets.php).
-    if (isset($cfg['approved_wallets_local']) && (!is_array($cfg['approved_wallets_local']) || $cfg['approved_wallets_local'] === array())) {
+    // 0.6.12: a list (array('wallets'), a bare list of addresses) or a block with no recognized option is refused here too.
+    $awShape = tokenlock_aw_block_shape(isset($cfg['approved_wallets_local']) ? $cfg['approved_wallets_local'] : null);
+    if ($awShape === 'approved_wallets_empty_block') {
         return "'approved_wallets_local' is present but empty (approved_wallets_empty_block): add its 'mode' and Approved Wallets, or leave the setting out.";
+    }
+    if ($awShape === 'approved_wallets_bad_shape') {
+        return "'approved_wallets_local' must be an array of options such as 'mode' and 'addresses' (approved_wallets_bad_shape): a plain list, or a block with no known option, is refused.";
     }
     // 0.6.9: a Token only site that checks Token balances itself (token_check source 'self', no self_verify block) signs
     // in without the TOKENLOCK API, so it needs no secret key. A key that IS set must still be well formed.
