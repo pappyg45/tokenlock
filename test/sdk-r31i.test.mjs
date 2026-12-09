@@ -70,7 +70,9 @@ test('V2 reasons twinned (not_registered, policy_required); the signed line unch
   assert.equal(php(`require '${SV}'; echo tokenlock_sv_reasons()['not_registered'];`), nodeNotReg);
   assert.ok(read('php/tokenlock/self-verify.php').includes(`'reason' => '${nodeNeed}'`), 'PHP policy_required reason = Node');
   // every reason PHP and Node both define reads the same (the shared table)
-  const nodeR = Object.fromEntries([...ts.slice(ts.indexOf('const REASONS'), ts.indexOf('};', ts.indexOf('const REASONS'))).matchAll(/ ([a-z_]+): '([^']*)'/g)].map((m) => [m[1], m[2]]));
+  // 0.6.12 follow-up retarget: the string may hold an escaped quote (pass_policy_changed: 'This site\\'s ...'), so the
+  // pattern reads escapes and unescapes them. Was: .matchAll(/ ([a-z_]+): '([^']*)'/g)].map((m) => [m[1], m[2]])
+  const nodeR = Object.fromEntries([...ts.slice(ts.indexOf('const REASONS'), ts.indexOf('};', ts.indexOf('const REASONS'))).matchAll(/ ([a-z_]+): '((?:[^'\\]|\\.)*)'/g)].map((m) => [m[1], m[2].replace(/\\(.)/g, '$1')]));
   const phpR = JSON.parse(php(`require '${SV}'; echo json_encode(tokenlock_sv_reasons());`));
   for (const k of Object.keys(nodeR).filter((k) => k in phpR && !/bad_resource|bad_secret|bad_input|policy_required/.test(k))) assert.equal(phpR[k], nodeR[k], k);
   // the signed line: unchanged, and Node and PHP build the same bytes for every mode

@@ -170,8 +170,13 @@ test('tokenSelfVerify: Token only pass / no_token / balance_unavailable / bad_si
   assert.match(c.message, /^Sign in with your Token\nSite: https:\/\/pepe\.example\nRequires: TOKENLOCK\nVia: self-verify\n/);
   let r = await tl.verify({ challenge_id: c.challenge_id, address: H.address, signature: signLegacy(H.priv, c.message) });
   assert.deepEqual([r.ok, r.assets_held], [true, ['TOKENLOCK']]);
-  const lp = await SV.verifyLocalPass(r.pass, { passSecret: SECRET, identityOnly: true, site: 'https://pepe.example' });
-  assert.deepEqual([lp.valid, lp.allowed, lp.address], [true, true, H.address], 'the pass checks locally');
+  // 0.6.12 follow-up retarget: a Token only pass carries the fingerprint of the site's Token(s), so it is checked with
+  // that fingerprint (or checkPass / tokenRecheck); plain verifyLocalPass with no policy refuses it. Was: the plain call
+  // expected [true, true, H.address].
+  const lp = await SV.verifyLocalPass(r.pass, { passSecret: SECRET, identityOnly: true, site: 'https://pepe.example', fingerprint: SV.passFingerprint(null, { mode: 'token', tokens: ['TOKENLOCK'] }) });
+  assert.deepEqual([lp.valid, lp.allowed, lp.address], [true, true, H.address], 'the pass checks locally (with the Token only fingerprint)');
+  const plain = await SV.verifyLocalPass(r.pass, { passSecret: SECRET, identityOnly: true, site: 'https://pepe.example' });
+  assert.deepEqual([plain.valid, plain.code], [false, 'pass_policy_changed'], 'plain verifyLocalPass (no policy, no fingerprint) refuses it');
   r = await go(N);
   assert.deepEqual([r.ok, r.status, r.code, r.error], [false, 403, 'no_token', 'This address does not hold TOKENLOCK.']);
   r = await go(H, true);
