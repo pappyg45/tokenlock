@@ -48,11 +48,14 @@ needed. Passes and failures of all three local modes are in your local sign-in l
 - **Approved Wallets + TOKEN.** Set `'mode' => 'wallets_token'` and a `'token_check'` block with `'source' => 'self'`
   that names the Token in `'assets'`: the Token balance comes from the balance servers you choose there. If you pick the
   `'tokenlock'` preset, that balance check is the only request to tokenlock.ai. Without `'token_check'` source `'self'`,
-  sign-in is refused (500 `bad_config`).
+  sign-in is refused (500 `bad_config`). If you also set the block's `'assets'`, it must name the same Tokens as
+  `'token_check'` (in any order), else sign-in is refused (500 `bad_config`).
 - **Fails closed.** An empty list, a missing file with no `'addresses'`, a line that is not a Bitcoin address of your
   network, a duplicate, an unsafe or unreadable file, or an unknown option refuses every sign-in and answers 503 on
   protected pages. It never lets everyone in. The server error log names the entry or line number to fix (never the
-  list). With a `'self_verify'` block as well, sign-in is refused with 500: keep one of the two.
+  list). With a `'self_verify'` block as well, sign-in is refused with 500: keep one of the two. A block that is
+  present but empty (`'approved_wallets_local' => array()`) is refused with 500 too: it never falls back to the old mode.
+  Leave the setting out to keep the old mode.
 - **Pages.** Each Approved Wallet in a plain list may open every page this copy protects. For rules per page, keep the
   signed list from the TOKENLOCK dashboard (`'self_verify'`).
 - **Pass key.** `'token_check' => 'pass_secret'` (or `'pass_secret_env'`) when set, else the key this server makes for

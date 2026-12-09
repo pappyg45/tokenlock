@@ -93,6 +93,7 @@ return array(
     // ),
     //
     // An empty list, a missing file or a line that is not a Bitcoin address refuses every sign-in. It never lets everyone in.
+    // Leave the whole setting out to keep the old mode: a block that is present but empty is a configuration error.
     // Each Approved Wallet in a plain list may open every page this copy protects.
 
     // Enterprise access controls (sites with registered keys): the page path, method and environment are sent

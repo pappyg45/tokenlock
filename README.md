@@ -52,7 +52,7 @@ const v = await verifyLocalPass(pass, { passSecret: process.env.PASS_SECRET!, po
 ```
 
 - **Approved Wallets:** `mode: 'wallets'` (new in `tokenSelfVerify`): no Token is asked for and no balance is read.
-- **Approved Wallets + TOKEN:** `localApprovedWallets({ mode: 'wallets_token', addresses, assets: ['TOKENLOCK'] })` with
+- **Approved Wallets + TOKEN:** `localApprovedWallets({ mode: 'wallets_token', addresses, assets: ['TOKENLOCK'] })` (`assets` is required in this mode) with
   `tokenSelfVerify({ mode: 'wallets_token', policy, tokenCheck: { servers: … } })`: the Token balance comes from the
   balance servers you choose.
 - **The list:** `addresses`, a plain `file` (one Bitcoin address a line, `#` starts a comment; refused when it is a

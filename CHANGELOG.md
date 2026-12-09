@@ -20,10 +20,15 @@ signed list from tokenlock.ai stays the source for `'self_verify'` sites, and ho
   Bitcoin address of the site's network, mixed-case bech32, a duplicate, a symlinked, web-root, group- or other-writable
   or oversized file, or an unknown option (`approved_wallets_invalid`) refuses every sign-in; protected pages answer 503.
   The error log names the entry or line number, never the list. With a `'self_verify'` block as well:
-  `bad_config` (500; the log names `approved_wallets_conflict`), and the signed list is not fetched. `'require_signed' => true` is reserved for owner-signed lists (a later version) and
+  `bad_config` (500; the log names `approved_wallets_conflict`), and the signed list is not fetched. A block that is
+  present but empty (`'approved_wallets_local' => array()`) is also 500 `bad_config` (`approved_wallets_empty_block`) and
+  never falls back to the old mode; the setting left out (default `null`) changes nothing. In Approved Wallets + TOKEN,
+  `'token_check' => 'assets'` and the block's `'assets'` must name the same Tokens when both are set (compared as
+  normalized names, in any order), else 500 `bad_config` (`approved_wallets_assets_conflict`). `'require_signed' => true` is reserved for owner-signed lists (a later version) and
   refuses every list until then (`approved_wallets_unsigned`).
 - **npm.** `localApprovedWallets()` in `@tokenlock/sdk/self-verify` (new): the same list as a policy source, with the
-  same parsing, normalization, key ids and refusals as the PHP drop-in (shared test vectors). `tokenSelfVerify` gets mode
+  same parsing, normalization, key ids and refusals as the PHP drop-in (shared test vectors). Mode `'wallets_token'`
+  needs `assets` (missing or empty throws `approved_wallets_invalid` at setup), so page checks are always tied to a Token. `tokenSelfVerify` gets mode
   `'wallets'` (Approved Wallets: no Token, no balance read). `PolicySource` may carry `source` (`'local'` or
   `'tokenlock'`); `signedPolicy()` stays available.
 - **Sign-in log.** Challenges, sign-ins and policy errors of a site with a list carry `extra.policy_source` (`local` or
@@ -32,6 +37,7 @@ signed list from tokenlock.ai stays the source for `'self_verify'` sites, and ho
   in `php/test/fixtures/local-approved-wallets.json`): local sign-in, protected pages, list edits, every fail-closed case,
   and no request to tokenlock.ai (PHP: real endpoints under `php -S` with curl and sockets disabled and every outbound
   request recorded; npm: every fetch recorded). `fuzz-exports` classifies `localApprovedWallets` with a decision harness.
+  The PHP test copies the drop-in with one `glob()` per file type: brace patterns are missing on some PHP builds (musl/Alpine).
 
 ## 0.6.10 (2026-12-09, npm and PHP drop-in): Security hardening
 
