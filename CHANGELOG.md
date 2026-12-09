@@ -42,6 +42,7 @@ set `'trusted_proxies'` (in `signin_log` or `early`), or all visitors share one 
 - **Revocation (PHP + npm).** `'revoked_before'` / `revokedBefore`: local passes issued before that time are refused
   (`pass_revoked`).
 - **Docs.** Legacy BIP-137 header flags are not enforced, the same in all three verifiers.
+- **Balance-server presets (npm).** Each entry of `PRESETS` is frozen too, so changing an entry no longer changes the server a preset name resolves to.
 
 ## 0.6.9 (npm and PHP drop-in): Token checks and a sign-in log on your own server
 

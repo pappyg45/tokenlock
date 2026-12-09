@@ -26,10 +26,10 @@ export interface BalanceServer {
 }
 export type PresetName = 'tokenlock' | 'counterparty' | 'xcp.io' | 'tokenscan';
 export const PRESETS: Readonly<Record<PresetName, { type: ServerType; url: string }>> = Object.freeze({
-  tokenlock: { type: 'tokenlock', url: 'https://tokenlock.ai' },
-  counterparty: { type: 'counterparty-v2', url: 'https://api.counterparty.io:4000' },
-  'xcp.io': { type: 'counterparty-v2', url: 'https://api.xcp.io' },
-  tokenscan: { type: 'tokenscan', url: 'https://tokenscan.io/api' },
+  tokenlock: Object.freeze({ type: 'tokenlock', url: 'https://tokenlock.ai' }),
+  counterparty: Object.freeze({ type: 'counterparty-v2', url: 'https://api.counterparty.io:4000' }),
+  'xcp.io': Object.freeze({ type: 'counterparty-v2', url: 'https://api.xcp.io' }),
+  tokenscan: Object.freeze({ type: 'tokenscan', url: 'https://tokenscan.io/api' }),
 });
 export interface BalanceCache { get(key: string): Promise<string | null> | string | null; set(key: string, value: string, ttlSeconds: number): Promise<void> | void }
 export interface TokenCheckOptions {

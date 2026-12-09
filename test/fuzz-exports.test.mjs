@@ -601,6 +601,15 @@ test('token-check support exports: units, presets, cache expiry, server hosts, s
   // presets: frozen, https only, each usable by name
   assert.ok(Object.isFrozen(S.PRESETS));
   assert.throws(() => { S.PRESETS.evil = { type: 'tokenlock', url: 'https://evil.example' }; }, TypeError);
+  // 0.6.10: each preset entry is frozen too; trying to change one does not change what the preset name resolves to
+  for (const [name, p] of Object.entries(S.PRESETS)) {
+    assert.ok(Object.isFrozen(p), name + ' entry is frozen');
+    const before = S.tokenCheckSettings({ servers: name }).servers.map((x) => x.url);
+    assert.throws(() => { 'use strict'; p.url = 'https://evil.example'; }, TypeError);
+    try { Object.defineProperty(p, 'url', { value: 'https://evil.example' }); } catch {}
+    assert.equal(p.url, before[0], name + ' entry unchanged');
+    assert.deepEqual(S.tokenCheckSettings({ servers: name }).servers.map((x) => x.url), before, name);
+  }
   for (const [name, p] of Object.entries(S.PRESETS)) {
     assert.match(p.url, /^https:\/\//, name);
     assert.deepEqual(S.tokenCheckSettings({ servers: name }).servers.map((x) => [x.name, x.url]), [[name, p.url]]);
