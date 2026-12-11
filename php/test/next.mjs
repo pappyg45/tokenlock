@@ -20,7 +20,12 @@ step('signin.php and signin.js never assign location.href from ?next= directly',
   assert.match(js, /signIn\(\{ next: document\.body\.getAttribute\('data-next'\) \}\)/);
   assert.match(js, /var next = safePath\(opts\.next, FALLBACK\);/);
   assert.match(js, /location\.assign\(mode === 'token' \? next : safePath\(r\.next, next\)\);/);
-  assert.equal((js.match(/location\.(assign|replace)\(|location\s*=|window\.open\(/g) || []).length, 1, 'signin.js navigates in one place');
+  // 0.6.13 retarget: one more navigation, TOKENLOCK Authenticator on an iPhone opens its universal link (https://<host>/q/<id>),
+  // only after create() checked it with LINK_RE; never a page address. Was: ...length, 1, 'signin.js navigates in one place');
+  assert.equal((js.match(/location\.(assign|replace)\(|location\s*=|window\.open\(/g) || []).length, 2, 'signin.js navigates in two places');
+  assert.equal((js.match(/location\.assign\(s\.link\);/g) || []).length, 1, 'the second is the Authenticator link');
+  assert.match(js, /\|\| !LINK_RE\.test\(d\.link \|\| ''\) \|\|/, 'the link is checked when the session is made');
+  assert.match(js, /var LINK_RE = \/\^https:\\\/\\\/\[A-Za-z0-9\.-\]\+\(:\\d\{1,5\}\)\?\\\/q\\\/\[A-Za-z0-9_-\]\{16,64\}\$\|/, 'LINK_RE: https://<host>/q/<id> only (loopback http for the dev build)');
   assert.match(page, /\$next = tokenlock_safe_next\(isset\(\$_GET\['next'\]\)/);
 });
 const start = js.indexOf('function safePath(v, fallback) {');

@@ -1,5 +1,56 @@
 # Changelog
 
+## 0.6.13 (npm and PHP drop-in): TOKENLOCK Authenticator in every sign-in popup
+
+Versions 0.6.13: `package.json`, `package-lock.json`, `src/core.ts` `VERSION`, `SIGNIN_LOG_VERSION`,
+`examples/cloudflare-worker/worker.js`, PHP `TOKENLOCK_PHP`, `signin.js` and the banners of the PHP files the release
+tests pin. Message formats, signature verifiers (`btcsig.ts`, `btcsig.php`), passes, the 10-minute nonce and the 24 h
+pass maximum are unchanged.
+
+**Upgrade note. PHP: upload the whole `tokenlock/` folder from one release** (new files `qr.php`, `qr-lib.php`,
+`qrcode.js`; `signin.js` and `signin-ui.php` must come from the same release, as the README already says). **npm:
+nothing to do for hosted sites** (they get TOKENLOCK Authenticator from `gate.js`); self-verify sites add
+`@tokenlock/sdk/qr` if they want the button.
+
+- **Where it appears.** TOKENLOCK Authenticator is the first button in the hosted `gate.js` popups (used by
+  `<SignInWithBitcoin />`, the Next.js and Express examples and the Cloudflare Worker), in the PHP drop-in popup
+  (`signin.js`, every access mode), and on Node self-verify pages through `@tokenlock/sdk/qr`. The order is TOKENLOCK
+  Authenticator, XCP Wallet, Unisat, Xverse, Leather, Horizon Wallet, then "Paste a signature instead". The existing
+  popup copy, layout and wallet path are unchanged; with the Authenticator off the popup is the 0.6.12 one.
+- **Phone and computer.** On an iPhone or iPad the tap opens the app with the universal link
+  (`https://tokenlock.ai/q/<id>`), with an "Open TOKENLOCK Authenticator" link (`tokenlock://q/<id>?host=…`) after
+  1.5 s. Elsewhere the popup shows a QR code of the same link and a match code that the app shows too. The browser polls
+  every 1.5 s (3 s while hidden), then claims the pass once and ends the way a wallet sign-in ends. The app signs the
+  same 8-line message with its signing key.
+- **`qrRelay` (npm) / `'qr_relay'` (PHP).** `'hosted'` (default): only the 12-minute hand-off goes through TOKENLOCK's
+  hosted mailbox. Your server posts its challenge, reads the signature back and checks everything itself (signature,
+  Approved Wallets, Token balances, its own single-use nonce); the mailbox never decides. What leaves your server: the
+  site's address, the one-time sign-in message and the visitor's signature, for up to 12 minutes. `false`: no button
+  (every route answers 404 `qr_off`). An https origin: your own relay answering the app's two routes (experimental;
+  today's app only opens tokenlock.ai). Hosted Token only (PHP `token` mode, `gate.js`) uses TOKENLOCK's own QR
+  sessions with the site key and is not affected by `qrRelay` except `false`.
+- **New npm subpath `@tokenlock/sdk/qr`** (`exports` `./qr`, ESM and CJS, zero dependencies): `qrSessions({ verifier,
+  site, siteName, store, qrRelay, hostedRelay, fetch, timeoutMs })` with `handle()` (web-standard), `express()`,
+  `appRoutes()` / `appExpress()` (own relay); stores `memoryQrStore()`, `fileQrStore(dir)` (0700 / 0600, atomic) and
+  `redisQrStore(client)` (compare-and-set in one script). Bad options throw `bad_config` at construction. Browser
+  routes are same-origin only; 30 creates per IP per 10 minutes (429 with `Retry-After`). Poll keys are 24 random bytes,
+  kept only as SHA-256. An any-name site answers 400 `qr_not_supported`. Example: `examples/self-verify-qr/`.
+- **New PHP files.** `qr.php` (`?op=create`, `?op=status&id=…` with `X-Poll-Key`, `?op=claim&id=…`; the own-relay
+  routes `session`, `signin` and `q`), `qr-lib.php` (blocked by `.htaccess`) and `qrcode.js` (qrcode-generator 1.4.4,
+  MIT, as a classic script, ASCII, loaded only when a computer needs a QR code). Stores: `'qr_store' => 'file'`
+  (default, `<tokenlock-data>/qr`), `'sqlite'` or `'redis'`. A claim sets the same pass cookie as `verify.php`. Wrong
+  `qr_*` values are 500 `bad_config` and no button, never a silent default. `signin-ui.php`: the challenge and verify
+  handlers are split into callable functions with the same outputs, and the script tag gets `data-qr` and
+  `data-qr-url`.
+- **Refusals in the popup.** "This key isn't approved for this site.", "This key doesn't hold the Token this site
+  needs.", "Can't check Tokens right now. Try again in a moment.", "This sign-in expired. Start again.", "Too many
+  tries. Wait N seconds and try again." and "Could not start the sign-in. Try again in a moment.", each with Start again.
+- **Tests.** `test/sdk-0613-qr.test.mjs` (Node: options, end to end against a local mock mailbox and a mock app with
+  throwaway keys, BIP-322 and legacy, a mailbox that lies, parallel polls, the three stores, same origin),
+  `test/sdk-0613-signin-static.test.mjs` (popup copy, colours, additions only), `php/test/sdk-0613-qr.php` (PHP:
+  file, sqlite and redis stores, cookie only on a valid claim, settings), `php/test/sdk-0613-signin-js-dom.mjs` (jsdom)
+  and `php/test/sdk-0613-signin-chrome.mjs` (headless Chrome, with screenshots). No test reaches a real host.
+
 ## 0.6.12 (npm and PHP drop-in): passes follow the access rules; owner-signed lists
 
 Versions 0.6.12: `package.json`, `package-lock.json`, `src/core.ts` `VERSION`, `SIGNIN_LOG_VERSION`,

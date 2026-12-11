@@ -24,29 +24,29 @@ const hasPhp = (() => { try { execFileSync('php', ['-v'], { stdio: 'ignore' }); 
 test('C3 npm is 0.6.9; PHP drop-in is 0.6.9', () => {
   // r36 retarget (npm 0.6.8). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.6');
   // r38 retarget (0.6.9). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.8');
-  assert.equal(JSON.parse(read('package.json')).version, '0.6.12');
+  assert.equal(JSON.parse(read('package.json')).version, '0.6.13'); // 0.6.13 retarget. Was: '0.6.12'
   // r36 retarget (npm 0.6.8). Was: const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.6'); assert.equal(lock.packages[''].version, '0.6.6');
   // r38 retarget (0.6.9). Was: const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.8'); assert.equal(lock.packages[''].version, '0.6.8');
-  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.12'); assert.equal(lock.packages[''].version, '0.6.12');
+  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.13'); assert.equal(lock.packages[''].version, '0.6.13'); // 0.6.13 retarget. Was: '0.6.12'
   // r36 retarget (npm 0.6.8). Was: assert.match(read('src/core.ts'), /export const VERSION = '0\.6\.6';/);
   // r38 retarget (0.6.9). Was: assert.match(read('src/core.ts'), /export const VERSION = '0\.6\.8';/);
-  assert.match(read('src/core.ts'), /export const VERSION = '0\.6\.12';/);
+  assert.match(read('src/core.ts'), /export const VERSION = '0\.6\.13';/); // 0.6.13 retarget. Was: '0.6.12'
   // r36 retarget (npm 0.6.8). Was: assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.6';/);
   // r38 retarget (0.6.9). Was: assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.8';/);
-  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.12';/);
+  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.13';/); // 0.6.13 retarget. Was: '0.6.12'
   // r38 retarget (0.6.9). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.7'\);/);
-  assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.12'\);/);
+  assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.13'\);/); // 0.6.13 retarget. Was: '0.6.12'
   // r38 retarget (0.6.9). Was: assert.match(read('php/tokenlock/signin.js'), /window\.TokenlockSignIn = \{ version: '0\.6\.7',/);
-  assert.match(read('php/tokenlock/signin.js'), /window\.TokenlockSignIn = \{ version: '0\.6\.12',/);
+  assert.match(read('php/tokenlock/signin.js'), /window\.TokenlockSignIn = \{ version: '0\.6\.13',/); // 0.6.13 retarget. Was: '0.6.12'
   for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js']) {
     // r38 retarget (0.6.9). Was: assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\.6\.7:/, f);
-    assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\.6\.12:/, f);
+    assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\.6\.13:/, f); // 0.6.13 retarget. Was: '0.6.12'
   }
   // r36 retarget (npm 0.6.8). Was: assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.6**, PHP drop-in **0.6.7**.'));
   // r38 retarget (0.6.9). Was: assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.8**, PHP drop-in **0.6.8**.'));
-  assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.12**, PHP drop-in **0.6.12**.'));
+  assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.13**, PHP drop-in **0.6.13**.')); // 0.6.13 retarget. Was: '0.6.12'
   // r38 retarget (0.6.9). Was: assert.ok(read('php/README.md').includes('## Upgrading to 0.6.7 (current)'));
-  assert.ok(read('php/README.md').includes('## Upgrading to 0.6.12 (current)'));
+  assert.ok(read('php/README.md').includes('## Upgrading to 0.6.13 (current)')); // 0.6.13 retarget. Was: '0.6.12'
 });
 
 test('C1 and C2 the two new strings; wallets heading unchanged', () => {

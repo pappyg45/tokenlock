@@ -293,10 +293,10 @@ test('P2 README and PHP README: the Token only cache sentences are replaced (old
   // copyfix (0.6.7). Was: Current release: npm … **0.6.6**, PHP drop-in **0.6.6**.
   // r36 retarget (npm 0.6.8). Was: assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.6**, PHP drop-in **0.6.7**.') && read('README.md').includes('\nRelease: npm `@tokenlock/sdk` **0.6.5**, PHP drop-in **0.6.4**.') && !read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.5**'));
   // r38 retarget (0.6.9). Was: assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.8**, PHP drop-in **0.6.8**.') && read('README.md').includes('\nRelease: npm `@tokenlock/sdk` **0.6.5**, PHP drop-in **0.6.4**.') && !read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.5**'));
-  assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.12**, PHP drop-in **0.6.12**.') && read('README.md').includes('\nRelease: npm `@tokenlock/sdk` **0.6.5**, PHP drop-in **0.6.4**.') && !read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.5**'));
+  assert.ok(read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.13**, PHP drop-in **0.6.13**.') && read('README.md').includes('\nRelease: npm `@tokenlock/sdk` **0.6.5**, PHP drop-in **0.6.4**.') && !read('README.md').includes('Current release: npm `@tokenlock/sdk` **0.6.5**')); // 0.6.13 retarget. Was: '0.6.12'
   // copyfix (0.6.7). Was: ## Upgrading to 0.6.6 (current) and not 0.6.[45] (current)
   // r38 retarget (0.6.9). Was: assert.ok(read('php/README.md').includes('## Upgrading to 0.6.7 (current)') && read('php/README.md').includes('\n## Upgrading to 0.6.6\n') && read('php/README.md').includes('\n## Upgrading to 0.6.5\n') && read('php/README.md').includes('\n## Upgrading to 0.6.4\n') && !/## Upgrading to 0\.6\.[456] \(current\)/.test(read('php/README.md')));
-  assert.ok(read('php/README.md').includes('## Upgrading to 0.6.12 (current)') && read('php/README.md').includes('\n## Upgrading to 0.6.8\n') && read('php/README.md').includes('\n## Upgrading to 0.6.7\n') && read('php/README.md').includes('\n## Upgrading to 0.6.6\n') && read('php/README.md').includes('\n## Upgrading to 0.6.5\n') && read('php/README.md').includes('\n## Upgrading to 0.6.4\n') && !/## Upgrading to 0\.6\.[45678] \(current\)/.test(read('php/README.md')));
+  assert.ok(read('php/README.md').includes('## Upgrading to 0.6.13 (current)') && read('php/README.md').includes('\n## Upgrading to 0.6.8\n') && read('php/README.md').includes('\n## Upgrading to 0.6.7\n') && read('php/README.md').includes('\n## Upgrading to 0.6.6\n') && read('php/README.md').includes('\n## Upgrading to 0.6.5\n') && read('php/README.md').includes('\n## Upgrading to 0.6.4\n') && !/## Upgrading to 0\.6\.[45678] \(current\)/.test(read('php/README.md'))); // 0.6.13 retarget. Was: '0.6.12'
   assert.ok(read('README.md').includes('## 0.6.3: safer matchers, a literal sign-in page, and no cache without a hint\n\nSDK and PHP drop-in 0.6.3.'), 'the 0.6.3 section stays, no longer "Current release"');
   // Was (README): "Identity answers on token-only sites are cached up to 60 s unless `cache: false`."
   assert.ok(!r.includes('Identity answers on token-only sites are cached up to 60 s unless `cache: false`.'));
@@ -325,7 +325,7 @@ test('P2 README and PHP README: the Token only cache sentences are replaced (old
   // r38 retarget (0.6.9). Was: assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## PHP drop-in 0\.6\.7 \(copy[^\n]*\)\n[\s\S]*?\n## 0\.6\.6 \(npm[^\n]*\)\n[\s\S]*?\n## PHP drop-in 0\.6\.6 \([^\n]*\)\n[\s\S]*?\n## PHP drop-in 0\.6\.5 \(wording[^\n]*; npm SDK stays 0\.6\.5\)\n[\s\S]*?\n## 0\.6\.5 \(wording/);
   // h0610 retarget (0.6.10 candidate): an Unreleased 0.6.10 section may come first. Was:
   //   assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## 0\.6\.9 \(npm and PHP drop-in\)[^\n]*\n[\s\S]*?\n## PHP drop-in 0\.6\.8 \(local sign-in log[^\n]*\)\n[\s\S]*?\n## PHP drop-in 0\.6\.7 \(copy[^\n]*\)\n[\s\S]*?\n## 0\.6\.6 \(npm[^\n]*\)\n[\s\S]*?\n## PHP drop-in 0\.6\.6 \([^\n]*\)\n[\s\S]*?\n## PHP drop-in 0\.6\.5 \(wording[^\n]*; npm SDK stays 0\.6\.5\)\n[\s\S]*?\n## 0\.6\.5 \(wording/);
-  assert.match(read('CHANGELOG.md'), /^# Changelog\n\n(## 0\.6\.12 \(npm and PHP drop-in\)[^\n]*\n[\s\S]*?\n)?(## 0\.6\.11 \(npm and PHP drop-in\)[^\n]*\n[\s\S]*?\n)?(## 0\.6\.10 \(2026-12-09, npm and PHP drop-in\)[^\n]*\n[\s\S]*?\n)?## 0\.6\.9 \(npm and PHP drop-in\)[^\n]*\n[\s\S]*?\n## PHP drop-in 0\.6\.8 \(local sign-in log[^\n]*\)\n[\s\S]*?\n## PHP drop-in 0\.6\.7 \(copy[^\n]*\)\n[\s\S]*?\n## 0\.6\.6 \(npm[^\n]*\)\n[\s\S]*?\n## PHP drop-in 0\.6\.6 \([^\n]*\)\n[\s\S]*?\n## PHP drop-in 0\.6\.5 \(wording[^\n]*; npm SDK stays 0\.6\.5\)\n[\s\S]*?\n## 0\.6\.5 \(wording/);
+  assert.match(read('CHANGELOG.md'), /^# Changelog\n\n(## 0\.6\.13 \(npm and PHP drop-in\)[^\n]*\n[\s\S]*?\n)?(## 0\.6\.12 \(npm and PHP drop-in\)[^\n]*\n[\s\S]*?\n)?(## 0\.6\.11 \(npm and PHP drop-in\)[^\n]*\n[\s\S]*?\n)?(## 0\.6\.10 \(2026-12-09, npm and PHP drop-in\)[^\n]*\n[\s\S]*?\n)?## 0\.6\.9 \(npm and PHP drop-in\)[^\n]*\n[\s\S]*?\n## PHP drop-in 0\.6\.8 \(local sign-in log[^\n]*\)\n[\s\S]*?\n## PHP drop-in 0\.6\.7 \(copy[^\n]*\)\n[\s\S]*?\n## 0\.6\.6 \(npm[^\n]*\)\n[\s\S]*?\n## PHP drop-in 0\.6\.6 \([^\n]*\)\n[\s\S]*?\n## PHP drop-in 0\.6\.5 \(wording[^\n]*; npm SDK stays 0\.6\.5\)\n[\s\S]*?\n## 0\.6\.5 \(wording/); // 0.6.13 retarget. Was: no 0.6.13 group
   assert.match(read('CHANGELOG.md'), /\n## 0\.6\.4 \(docs only/); // 0.6.5: the published docs-only 0.6.4 section stays
   assert.ok(r.includes('| `cache` | `true` |') && r.includes('| `signInPage` | (required) | One literal path such as `\'/signin\'`.'));
 });
@@ -340,38 +340,38 @@ test('P3 npm is 0.6.9 and the PHP drop-in is 0.6.9; gate.js is not in this repo;
   // r31i retarget (0.6.6). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4'
   // r36 retarget (npm 0.6.8). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.6'); // 0.6.5 retarget. Was: '0.6.4'
   // r38 retarget (0.6.9). Was: assert.equal(JSON.parse(read('package.json')).version, '0.6.8'); // 0.6.5 retarget. Was: '0.6.4'
-  assert.equal(JSON.parse(read('package.json')).version, '0.6.12'); // 0.6.5 retarget. Was: '0.6.4'
+  assert.equal(JSON.parse(read('package.json')).version, '0.6.13'); // 0.6.13 retarget. Was: '0.6.12' (0.6.5 retarget. Was: '0.6.4')
   // r31i retarget (0.6.6). Was: const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.5'); assert.equal(lock.packages[''].version, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4'
   // r36 retarget (npm 0.6.8). Was: const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.6'); assert.equal(lock.packages[''].version, '0.6.6'); // 0.6.5 retarget. Was: '0.6.4'
   // r38 retarget (0.6.9). Was: const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.8'); assert.equal(lock.packages[''].version, '0.6.8'); // 0.6.5 retarget. Was: '0.6.4'
-  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.12'); assert.equal(lock.packages[''].version, '0.6.12'); // 0.6.5 retarget. Was: '0.6.4'
+  const lock = JSON.parse(read('package-lock.json')); assert.equal(lock.version, '0.6.13'); assert.equal(lock.packages[''].version, '0.6.13'); // 0.6.13 retarget. Was: '0.6.12' (0.6.5 retarget. Was: '0.6.4')
   // r31i retarget (0.6.6). Was: assert.equal(core.VERSION, '0.6.5'); // 0.6.5 retarget. Was: '0.6.4'
   // r36 retarget (npm 0.6.8). Was: assert.equal(core.VERSION, '0.6.6'); // 0.6.5 retarget. Was: '0.6.4'
   // r38 retarget (0.6.9). Was: assert.equal(core.VERSION, '0.6.8'); // 0.6.5 retarget. Was: '0.6.4'
-  assert.equal(core.VERSION, '0.6.12'); // 0.6.5 retarget. Was: '0.6.4'
+  assert.equal(core.VERSION, '0.6.13'); // 0.6.13 retarget. Was: '0.6.12' (0.6.5 retarget. Was: '0.6.4')
   // r31i retarget (0.6.6). Was: assert.match(read('src/core.ts'), /export const VERSION = '0\.6\.5';/); // 0.6.5 retarget. Was: '0.6.4'
   // r36 retarget (npm 0.6.8). Was: assert.match(read('src/core.ts'), /export const VERSION = '0\.6\.6';/); // 0.6.5 retarget. Was: '0.6.4'
   // r38 retarget (0.6.9). Was: assert.match(read('src/core.ts'), /export const VERSION = '0\.6\.8';/); // 0.6.5 retarget. Was: '0.6.4'
-  assert.match(read('src/core.ts'), /export const VERSION = '0\.6\.12';/); // 0.6.5 retarget. Was: '0.6.4'
+  assert.match(read('src/core.ts'), /export const VERSION = '0\.6\.13';/); // 0.6.13 retarget. Was: '0.6.12' (0.6.5 retarget. Was: '0.6.4')
   // r31g retarget (PHP drop-in 0.6.5). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.4'\);/);
   // r31i retarget (0.6.6). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.5'\);/);
   // copyfix (0.6.7). Was: TOKENLOCK_PHP 0.6.6
   // r38 retarget (0.6.9). Was: assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.7'\);/);
-  assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.12'\);/);
+  assert.match(read('php/tokenlock/tokenlock.php'), /define\('TOKENLOCK_PHP', '0\.6\.13'\);/); // 0.6.13 retarget. Was: '0.6.12'
   // r31i retarget (0.6.6). Was: assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.5';/); // 0.6.5 retarget. Was: '0.6.4'
   // r36 retarget (npm 0.6.8). Was: assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.6';/); // 0.6.5 retarget. Was: '0.6.4'
   // r38 retarget (0.6.9). Was: assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.8';/); // 0.6.5 retarget. Was: '0.6.4'
-  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.12';/); // 0.6.5 retarget. Was: '0.6.4'
+  assert.match(read('examples/cloudflare-worker/worker.js'), /const VERSION = '0\.6\.13';/); // 0.6.13 retarget. Was: '0.6.12' (0.6.5 retarget. Was: '0.6.4')
   // r31g retarget. Was: assert.match(read('php/tokenlock/signin.js'), /TokenlockSignIn = \{ version: '0\.6\.4',/);
   // r31i retarget (0.6.6). Was: assert.match(read('php/tokenlock/signin.js'), /TokenlockSignIn = \{ version: '0\.6\.5',/);
   // copyfix (0.6.7). Was: version: '0.6.6'
   // r38 retarget (0.6.9). Was: assert.match(read('php/tokenlock/signin.js'), /TokenlockSignIn = \{ version: '0\.6\.7',/);
-  assert.match(read('php/tokenlock/signin.js'), /TokenlockSignIn = \{ version: '0\.6\.12',/);
+  assert.match(read('php/tokenlock/signin.js'), /TokenlockSignIn = \{ version: '0\.6\.13',/); // 0.6.13 retarget. Was: '0.6.12'
   // r31g retarget. Was: … assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\.6\.4:/, f);
   // r31i retarget (0.6.6). Was: for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js']) assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\.6\.5:/, f);
   // copyfix (0.6.7). Was: TOKENLOCK PHP drop-in 0.6.6:
   // r38 retarget (0.6.9). Was: for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js']) assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\.6\.7:/, f);
-  for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js']) assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\.6\.12:/, f);
+  for (const f of ['verify.php', 'challenge.php', 'signin-ui.php', 'signin.php', 'signin.js']) assert.match(read('php/tokenlock/' + f), /TOKENLOCK PHP drop-in 0\.6\.13:/, f); // 0.6.13 retarget. Was: '0.6.12'
   const files = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' }).split('\n');
   assert.ok(!files.some((f) => /(^|\/)gate\.js$/.test(f)), 'no gate.js in this repo');
   // the new and edited user-facing text
@@ -385,7 +385,8 @@ test('P3 npm is 0.6.9 and the PHP drop-in is 0.6.9; gate.js is not in this repo;
   assert.doesNotMatch(added, /\btoken[- ]only\b/, 'Token only takes a capital T'); assert.doesNotMatch(added, /Approved wallets/, 'Approved Wallets');
   assert.doesNotMatch(added, /audit(ed)? (is )?complete|independently audited/i);
   // PHP 7.4: nothing newer in the lines 0.6.3 adds to the drop-in and its tests
-  const php = execFileSync('git', ['diff', '-U0', SDK063_BASE, '--', 'php/tokenlock', 'php/test/unit.php', 'php/test/dropin-ui-061.php'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).join('\n')
+  // 0.6.13 retarget: PHP files only (the vendored php/tokenlock/qrcode.js has a JavaScript c.match(...), not PHP 8 match). Was: '--', 'php/tokenlock', 'php/test/unit.php', ...
+  const php = execFileSync('git', ['diff', '-U0', SDK063_BASE, '--', 'php/tokenlock/*.php', 'php/tokenlock/.htaccess', 'php/test/unit.php', 'php/test/dropin-ui-061.php'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).join('\n')
     + read('php/test/sdk-063-review-fixes.php');
   assert.doesNotMatch(php, /\?->|\bmatch\s*\(|\bstr_(contains|starts_with|ends_with)\(|#\[|\bnever\b\s*[{;]|\):\s*(mixed|static)\b|\breadonly\b|\benum\s+\w/);
 });

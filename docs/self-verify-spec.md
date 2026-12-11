@@ -256,6 +256,60 @@ removes the Token requirement without a higher `state_version` (`policy_relaxati
 (`policy_invalid`), an Approved Wallets challenge with no policy (`policy_required`) or under a policy that requires a
 Token (`not_holder`), and a Token sign-in with no holdings source (`lookup_failed`). No option turns any of these into "allow".
 
+## 8a. QR hand-off (TOKENLOCK Authenticator, 0.6.13)
+
+TOKENLOCK Authenticator is an iPhone signing app. Its signing key signs the same 8-line message as a wallet (§2) and the
+site checks it with the same verifiers, list, Token check and single-use nonce. Only the transport is new.
+
+**Links.** The app opens `https://tokenlock.ai/q/<session_id>` (universal link; the QR code on a computer encodes
+exactly this string) or `tokenlock://q/<session_id>?host=tokenlock.ai`. `session_id` is 16-64 base64url characters
+(the SDK makes 32). Today's app accepts only tokenlock.ai and authtest.tokenlock.ai as hosts (a development build also
+accepts `http://127.0.0.1:<port>`).
+
+**Session JSON** (`GET /api/v1/gate/qr-session/<id>` on the host): exactly these 13 keys.
+
+| key | rule |
+|---|---|
+| `session_id` | the id in the link |
+| `status` | `"pending"` (anything else, or HTTP 410, and the app refuses) |
+| `site_name` | 1-60 characters, no control characters |
+| `origin` | the site's exact origin; equal to the message's `Site:` line |
+| `server_origin` | the origin the app called (`https://tokenlock.ai`) |
+| `match_code` | `/^[A-HJ-NP-Z2-9]{4,8}$/` (the SDK makes 6); shown in the browser and in the app |
+| `mode` | `"Approved Wallets"`, `"Approved Wallets + TOKEN"` or `"Token only"` |
+| `message` | the 8-line message (§2), LF only, no trailing newline; `Via: self-verify` or `Via: <host>` |
+| `challenge_id` | 32 lower-case hex, equal to the `Nonce:` line |
+| `issued_at`, `expires_at` | ISO with milliseconds and `Z`; the SDK uses the challenge's own times (10 minutes) |
+| `assets` | empty for Approved Wallets, the required Token(s) otherwise (at most 10) |
+| `any_name` | `false` (an any-name site has no QR sign-in: `qr_not_supported`) |
+
+**Sign-in** (`POST /api/v1/gate/qr-session/<id>/signin`, from the app): `{ address, signature, challenge_id }`. The only
+success answer is `200 { "ok": true, "code": "accepted" }`. Refusal codes the app words: `not_on_approved_list`,
+`not_token_holder`, `lookup_failed` (also any 503); 410 is expired.
+
+**Mailbox (`qrRelay: 'hosted'`, the default).** The site's server creates the challenge as for a wallet and posts
+`{ kind: "relay", origin, site_name, mode, assets, challenge_id, issued_at, expires_at, message }` to
+`https://tokenlock.ai/api/v1/gate/qr-session`. The mailbox rebuilds the message from those fields and refuses one byte
+of difference, checks the app's signature over it, marks the nonce used on its side and keeps `{ address, signature }`;
+it never evaluates a list or a balance and never issues a pass. The site's server polls the mailbox's `status` with the
+mailbox's poll key (never given to the browser), claims `{ address, signature, challenge_id }` once, and verifies
+everything itself (`tokenSelfVerify().verify` / `tokenlock_sv` sign-in: signature, then list or holdings, then its own
+single-use nonce). A signature for another message or nonce is refused locally. Sent to tokenlock.ai: the site's
+address, the one-time message and the visitor's signature, kept at most 12 minutes.
+
+**Browser routes on the site** (same origin only; no CORS): `POST <qr>/create` →
+`{ ok, session_id, poll_key, link, deep_link, match_code, expires_at, mode }` (a local id and a new local poll key);
+`GET <qr>/<id>/status` with `X-Poll-Key` → `{ status: pending|approved|denied|expired, match_code, expires_at, code? }`;
+`POST <qr>/<id>/claim` `{ poll_key }` → the pass once (Node: what `verify()` answers; PHP: the pass cookie and
+`{ ok, address, assets_held, expires_at, next }`). Errors: `bad_request`, `not_found` (404, also for a wrong poll key),
+`expired` (410), `not_approved` (409), `denied` (409 with `reason`), `already_used` (410), `rate_limited` (429, 30
+creates per IP per 10 minutes, `Retry-After`), `unavailable` (503), `qr_not_supported` (400), `qr_off` (404). Poll keys
+are 24 random bytes, kept only as SHA-256. The mailbox is claimed at most once per session even with parallel polls
+(the local record moves `pending` → `resolving` by compare-and-set first).
+
+**Own relay (`qrRelay: 'https://…'`, experimental).** The site's server answers the two app routes itself from its own
+store, with `server_origin` = the relay origin and the link `<relay>/q/<id>`. Needs an app build that allows that host.
+
 ## 9. Test vectors
 
 - `test/fixtures/sig-vectors.json`: 396 signatures (BIP-322 and legacy, valid and tampered), labeled with what the hosted check answers.

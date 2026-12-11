@@ -2,7 +2,7 @@
 
 **Zero-trust access for the token era.** Lock a section of a PHP site behind a Bitcoin wallet sign-in. Your content stays on your server.
 
-Visitors sign a one-time message in a BIP-322 compatible Bitcoin wallet (XCP Wallet, Horizon, Unisat, Xverse and Leather). Nothing is paid or sent, and the private key never leaves the wallet. They get a short-lived pass. Your page checks that pass with your secret key before anything is shown. You can revoke a pass, or sign a wallet out everywhere, from the [dashboard](https://tokenlock.ai/dashboard). For a Token only site that needs that revoke to take effect on the very next request, set `'cache' => false`.
+Visitors sign a one-time message with TOKENLOCK Authenticator, XCP Wallet, Horizon, Unisat, Xverse and Leather. Any Bitcoin wallet that signs BIP-322 messages works too. Nothing is paid or sent, and the private key never leaves the wallet or the app. They get a short-lived pass. Your page checks that pass with your secret key before anything is shown. You can revoke a pass, or sign a wallet out everywhere, from the [dashboard](https://tokenlock.ai/dashboard). For a Token only site that needs that revoke to take effect on the very next request, set `'cache' => false`.
 
 You choose the access rule in the [TOKENLOCK dashboard](https://tokenlock.ai/dashboard), not in this code:
 
@@ -17,8 +17,47 @@ Every access mode can run the sign-in and the Token check on your own server. Yo
 How to turn it on: [Token checks on your own server](../docs/token-check-setup.md) and [the sign-in log setup guide](../docs/signin-log-setup.md).
 From 0.6.11 the list of Approved Wallets can live on your server too: [Approved Wallets on your own server](#approved-wallets-on-your-own-server-0611).
 From 0.6.12 passes end when the access rules change, and the list can be signed by its owner: [0.6.12](#passes-follow-the-access-rules-owner-signed-lists-0612).
+From 0.6.13 the sign-in popup offers TOKENLOCK Authenticator first: [TOKENLOCK Authenticator](#tokenlock-authenticator-in-the-sign-in-popup-0613).
 
 This drop-in works on PHP 7.4 or newer (shared hosting and cPanel are fine). It needs no Composer packages. It uses `curl` when it is available, and falls back to `file_get_contents` if it is not. [Try access demo](https://tokenlock.ai/). Questions: [hello@tokenlock.ai](mailto:hello@tokenlock.ai).
+
+## TOKENLOCK Authenticator in the sign-in popup (0.6.13)
+
+The sign-in popup lists TOKENLOCK Authenticator first, then XCP Wallet, Unisat, Xverse, Leather and Horizon Wallet. On a
+computer a click shows a QR code and a match code; the visitor scans it with TOKENLOCK Authenticator and signs with the
+app's signing key. On an iPhone the tap opens the app. Your server checks the signature, the Approved Wallets, the
+Token balances and its own single-use nonce exactly as for a wallet, then sets the same pass cookie as `verify.php`.
+Hosted Token only (no `'self_verify'`) uses TOKENLOCK's own QR sign-in with your `pk_` key.
+
+It is on by default. Settings in `config.php` (see `config.sample.php`):
+
+| Setting | Values | Default |
+|---|---|---|
+| `'qr_relay'` | `'hosted'`: only the 12-minute QR hand-off goes through tokenlock.ai; every check stays on your server. `false`: no TOKENLOCK Authenticator button. `'https://relay.example.com'`: your own relay (experimental, below). | `'hosted'` |
+| `'qr_store'` | `'file'`, `'sqlite'` (needs `pdo_sqlite`) or `'redis'` (set `'qr_redis'` to a connected phpredis or Predis client) | `'file'` |
+| `'qr_dir'` | an absolute folder outside every web root, for the file and sqlite stores | `<tokenlock-data>/qr` |
+
+A wrong value is a configuration error: 500 `bad_config` with the reason in the error log, and no button. It is never
+quietly replaced by a default. Hosted Token only uses just `'qr_relay' => false` from these (the values are still
+checked).
+
+**What leaves your server.** The QR hand-off sends your site's address, the one-time sign-in message and the visitor's
+signature to tokenlock.ai for up to 12 minutes. Nothing else. Set `'qr_relay' => false` to turn the button off.
+
+**Limits.** A session lasts 10 minutes and is used once. The app is iPhone only; elsewhere the popup shows the QR code.
+`qr.php` uses `curl` for the relay call.
+
+**Own relay (experimental).** With `'qr_relay' => 'https://your-site.example'` your server answers the app's two routes
+itself. Add to the `.htaccess` in your web root (the drop-in in `/tokenlock/`):
+
+```
+RewriteEngine On
+RewriteRule ^api/v1/gate/qr-session/([A-Za-z0-9_-]{16,64})$ tokenlock/qr.php?op=session&id=$1 [L]
+RewriteRule ^api/v1/gate/qr-session/([A-Za-z0-9_-]{16,64})/signin$ tokenlock/qr.php?op=signin&id=$1 [L]
+RewriteRule ^q/([A-Za-z0-9_-]{16,64})$ tokenlock/qr.php?op=q&id=$1 [L]
+```
+
+Needs a TOKENLOCK Authenticator build that allows your host; today's app only opens tokenlock.ai.
 
 ## Passes follow the access rules; owner-signed lists (0.6.12)
 
@@ -174,9 +213,22 @@ that holds the copy, its sign-in page and its after-sign-in page (`/` for `/toke
 pages elsewhere, for example a copy at `/wallets/tokenlock` locking pages under `/members/`, set
 `'cookie_path' => '/'` (or a folder above all of them), or the browser will not send the pass to those pages.
 
-## Upgrading to 0.6.12 (current)
+## Upgrading to 0.6.13 (current)
 
-Current release: **0.6.12** (PHP drop-in 0.6.12; npm SDK 0.6.12). Upload the `tokenlock/` files listed below, keeping
+Current release: **0.6.13** (PHP drop-in 0.6.13; npm SDK 0.6.13). Upload the whole `tokenlock/` folder from this release,
+keeping your own `config.php`.
+
+- **TOKENLOCK Authenticator** is the first button in the sign-in popup (on by default; `'qr_relay' => false` turns it
+  off). See [TOKENLOCK Authenticator in the sign-in popup](#tokenlock-authenticator-in-the-sign-in-popup-0613).
+- New files: `qr.php`, `qr-lib.php` (blocked from the web by `.htaccess`) and `qrcode.js`. `signin.js` and
+  `signin-ui.php` must come from the same release.
+- Files: `qr.php`, `qr-lib.php`, `qrcode.js`, `signin.js`, `signin-ui.php`, `tokenlock.php`, `.htaccess`,
+  `config.sample.php`, and the version banners (`signin.js?v=0.6.13`). No change to the message signed, the signature
+  checks, the pass or its limits.
+
+## Upgrading to 0.6.12
+
+Release: **0.6.12** (PHP drop-in 0.6.12; npm SDK 0.6.12). Upload the `tokenlock/` files listed below, keeping
 your own `config.php`.
 
 - **Everyone signs in once more.** Passes now carry a fingerprint of the access rules and passes from 0.6.11 have none,
@@ -603,6 +655,9 @@ public_html/
     verify.php            (0.6.1: Approved Wallets sign-in only)
     session.php
     signout.php
+    qr.php                (0.6.13: TOKENLOCK Authenticator sign-in)
+    qr-lib.php            (0.6.13: its library; blocked from the web)
+    qrcode.js             (0.6.13: the QR code drawer, loaded only when needed)
     self-verify.php, btcsig.php (self-verify library; blocked)
     page.css
     cache/                (optional local cache; already blocked)
@@ -692,7 +747,8 @@ Paths are matched in canonical form, case-insensitively (see Security below), so
 ## Requirements
 
 - PHP 7.4 or newer (7.4.33 on A2 / LiteSpeed is fine)
-- `curl` recommended; otherwise `allow_url_fopen` must be on
+- `curl` recommended; otherwise `allow_url_fopen` must be on (TOKENLOCK Authenticator, 0.6.13, needs `curl`)
+- `'qr_store' => 'sqlite'` only: `pdo_sqlite`
 - HTTPS on the live site (the cookie is marked Secure)
 - Self-verify only: the GMP extension (`php-gmp`; on cPanel, "Select PHP Version" → Extensions → gmp)
 

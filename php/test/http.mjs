@@ -226,7 +226,7 @@ try {
     // r31i retarget (0.6.6). Was: assert.match(t, /<script src="\/tokenlock\/signin\.js\?v=0\.6\.5" data-tokenlock-signin data-mode="token"/);
     // copyfix (0.6.7). Was: assert.match(t, /<script src="\/tokenlock\/signin\.js\?v=0\.6\.6" data-tokenlock-signin data-mode="token"/);
     // r38 retarget (0.6.9). Was: assert.match(t, /<script src="\/tokenlock\/signin\.js\?v=0\.6\.7" data-tokenlock-signin data-mode="token"/);
-    assert.match(t, /<script src="\/tokenlock\/signin\.js\?v=0\.6\.12" data-tokenlock-signin data-mode="token"/);
+    assert.match(t, /<script src="\/tokenlock\/signin\.js\?v=0\.6\.13" data-tokenlock-signin data-mode="token"/); // 0.6.13 retarget. Was: ?v=0\.6\.12 (not in reference/sdk-0612-pins.txt)
     assert.doesNotMatch(t, /gate\.js/);
     assert.match(t, new RegExp('data-site-key="' + PK + '"'));
     assert.doesNotMatch(t, /sk_/);

@@ -4,7 +4,7 @@
 
 Control what your partners and their AI agents can access. Give a vendor access to a private portal, or let its agent read one API endpoint. Your partner signs in with a Bitcoin wallet. You choose which wallets qualify and what each can do. Your content stays on your server.
 
-Visitors sign a one-time message in a BIP-322 compatible Bitcoin wallet (XCP Wallet, Horizon, Unisat, Xverse and Leather). Nothing is paid or sent, and the private key never leaves the wallet. They get a short-lived pass. Your middleware checks the pass with your secret key on every request to a locked path. You can revoke a pass, or sign a wallet out everywhere, from the [dashboard](https://tokenlock.ai/dashboard). For a Token only site that needs that revoke to take effect on the very next request, set `cache: false`.
+Visitors sign a one-time message with TOKENLOCK Authenticator, XCP Wallet, Horizon, Unisat, Xverse and Leather. Any Bitcoin wallet that signs BIP-322 messages works too. Nothing is paid or sent, and the private key never leaves the wallet or the app. They get a short-lived pass. Your middleware checks the pass with your secret key on every request to a locked path. You can revoke a pass, or sign a wallet out everywhere, from the [dashboard](https://tokenlock.ai/dashboard). For a Token only site that needs that revoke to take effect on the very next request, set `cache: false`.
 
 You choose the access rule in the dashboard, not in code:
 
@@ -19,6 +19,7 @@ Every access mode can run the sign-in and the Token check on your own server. Yo
 How to turn it on: [Token checks on your own server](docs/token-check-setup.md) and [the sign-in log setup guide](docs/signin-log-setup.md).
 From 0.6.11 the list of Approved Wallets can live on your server too: [Approved Wallets on your own server](#0611-approved-wallets-on-your-own-server-npm-and-php-drop-in).
 From 0.6.12 passes end when the access rules change, and the list can be signed by its owner: [0.6.12](#0612-passes-follow-the-access-rules-owner-signed-lists-npm-and-php-drop-in).
+From 0.6.13 the sign-in popup offers TOKENLOCK Authenticator first: [QR sign-in on your own server](#0613-tokenlock-authenticator-in-the-sign-in-popup).
 
 [Try access demo](https://tokenlock.ai/). Questions: [hello@tokenlock.ai](mailto:hello@tokenlock.ai).
 
@@ -36,6 +37,57 @@ Sign in at **https://tokenlock.ai/dashboard**, add your site (its address, e.g. 
 NEXT_PUBLIC_TOKENLOCK_SITE_KEY=pk_…
 TOKENLOCK_SECRET_KEY=sk_…
 ```
+
+## 0.6.13: TOKENLOCK Authenticator in the sign-in popup
+
+**What the visitor sees.** The sign-in popup lists TOKENLOCK Authenticator first, then XCP Wallet, Unisat, Xverse,
+Leather and Horizon Wallet, then "Paste a signature instead" as before. On a computer, a click shows a QR code and a
+match code; the visitor scans it with TOKENLOCK Authenticator, checks that the match code is the same on both screens,
+and signs with the app's signing key. On an iPhone the tap opens the app directly. The popup shows "Verified" and then
+ends the way a wallet sign-in ends. The message signed, the signature checks, the pass, the 10-minute nonce and the 24 h
+pass limit are unchanged.
+
+**Hosted sites (Token only, Approved Wallets, Approved Wallets + TOKEN through tokenlock.ai): nothing to do.** The popup
+is hosted `gate.js`; `<SignInWithBitcoin />`, the Next.js and Express examples and the Cloudflare Worker get the button
+from it.
+
+**PHP drop-in.** Upload the whole `tokenlock/` folder from this release (new files `qr.php`, `qr-lib.php` and
+`qrcode.js`; `signin.js` and `signin-ui.php` must come from the same release). The button is on by default. Settings in
+`config.php`: `'qr_relay' => 'hosted'` (default), `false` (no button) or your relay's https origin (experimental);
+`'qr_store' => 'file'` (default), `'sqlite'` or `'redis'` (with `'qr_redis'`); `'qr_dir'` (default
+`<tokenlock-data>/qr`). A wrong value is a configuration error (500, the reason in the error log), never a silent
+default. Needs PHP's `curl` for the relay call; the sqlite store needs `pdo_sqlite`. See `php/README.md`.
+
+**Node (self-verify).** `@tokenlock/sdk/qr` (new subpath, zero dependencies) adds the three routes the popup calls:
+
+```ts
+import { tokenSelfVerify, localApprovedWallets, fileNonceStore } from '@tokenlock/sdk/self-verify';
+import { qrSessions, fileQrStore } from '@tokenlock/sdk/qr';
+
+const verifier = tokenSelfVerify({ site: 'https://shop.example', store: fileNonceStore('/var/lib/shop/nonces'),
+  passSecret: process.env.TOKENLOCK_PASS_SECRET!, mode: 'wallets', policy: localApprovedWallets({ mode: 'wallets', file: '/var/lib/shop/approved-wallets.txt' }) });
+const qr = qrSessions({ verifier, site: 'https://shop.example', siteName: 'Shop', store: fileQrStore('/var/lib/shop/qr') });
+app.use('/api/tokenlock/qr', qr.express()); // POST /create, GET /:id/status, POST /:id/claim (same origin only)
+```
+
+The claim answers what `verifier.verify()` answers (the pass), once. On the page, hosted `gate.js` 1.2.0 shows the
+button with `ProveItGate.renderSigner(box, { message, onSigned, qr: { mode: 'own', base: '/api/tokenlock/qr', done } })`.
+Full example: `examples/self-verify-qr/`. Stores: `memoryQrStore()`, `fileQrStore(dir)`, `redisQrStore(client)`.
+
+**`qrRelay` / `qr_relay`.**
+
+- `'hosted'` (default): the phone talks to TOKENLOCK's hosted mailbox; your server posts its challenge there, reads
+  the signature back and checks everything itself (signature, Approved Wallets, Token balances on your servers, its own
+  single-use nonce) and issues its own pass. The mailbox never decides. The QR hand-off sends your site's address, the
+  one-time sign-in message and the visitor's signature to tokenlock.ai for up to 12 minutes. Nothing else. Set
+  `qrRelay: false` to turn the button off.
+- `false`: no TOKENLOCK Authenticator button; the routes answer 404 `qr_off`.
+- `'https://relay.example.com'` (experimental): your server answers the app's two routes itself (Node `qr.appExpress()`;
+  PHP rewrite lines in `php/README.md`). Needs a TOKENLOCK Authenticator build that allows your host; today's app only
+  opens tokenlock.ai.
+
+**Limits.** A session lasts 10 minutes and is used once. The app is iPhone only; elsewhere the popup shows the QR code.
+A site set to accept any name (`any_name`) shows the button disabled ("not available here").
 
 ## 0.6.12: passes follow the access rules; owner-signed lists (npm and PHP drop-in)
 
@@ -119,7 +171,7 @@ npm `@tokenlock/sdk` stays **0.6.6**. The PHP drop-in is **0.6.7**: the Approved
 
 ## 0.6.6: sign-in errors that name the cause; Token only settings fix
 
-Current release: npm `@tokenlock/sdk` **0.6.12**, PHP drop-in **0.6.12**. No access decision changes:
+Current release: npm `@tokenlock/sdk` **0.6.13**, PHP drop-in **0.6.13**. No access decision changes:
 
 - **Self-verify reasons (Node and PHP, the same text):** `not_registered` reads "This wallet is not an Approved Wallet
   for this site." (Node used older wording), and the Approved Wallets sign-in with no policy configured reads "This
@@ -457,7 +509,7 @@ export default function SignIn() {
 }
 ```
 
-The button opens a wallet picker (XCP Wallet, Horizon, Unisat, Xverse and Leather, and other browser wallets when installed) and always lets people paste a signature from any wallet with "Sign message" (Sparrow, Electrum, Bitcoin Core).
+The button opens a picker (TOKENLOCK Authenticator first, then XCP Wallet, Horizon, Unisat, Xverse and Leather, and other browser wallets when installed) and always lets people paste a signature from any wallet with "Sign message" (Sparrow, Electrum, Bitcoin Core).
 
 ## 5. Who is signed in: `getPass`
 
