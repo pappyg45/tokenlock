@@ -1,4 +1,4 @@
-/*! TOKENLOCK PHP drop-in 0.6.12: sign-in UI (card button, wallet modal, one-click sign, auto-submit, paste fallback).
+/*! TOKENLOCK PHP drop-in 0.6.13: sign-in UI (card button, wallet modal, one-click sign, auto-submit, paste fallback).
  * Wallet detection follows gate.js 1.1.0, but XCP Wallet is labelled "XCP Wallet" (0.6.4; was "Bitcoin wallet") (window.xcpwallet, with the
  * xcp-wallet#discover / xcp-wallet#initialized wait), then Unisat, Xverse, Leather and Horizon Wallet.
  *
@@ -12,6 +12,9 @@
  *                  server checks the signature and reads Token balances from the servers the site owner chose.
  * This file loads no other script except, only when the TOKENLOCK API asks for it after repeated failed sign-ins, the
  * Cloudflare Turnstile quick check (the same as the hosted sign-in).
+ * 0.6.13: TOKENLOCK Authenticator is the first button (data-qr: site = TOKENLOCK's own QR sessions with the site key,
+ * hosted / own = qr.php on this site, off = no button). On a computer it shows a QR code (qrcode.js from this folder,
+ * loaded only on that click); on an iPhone or iPad it opens the app. The page polls and finishes on its own.
  */
 (function () {
   'use strict';
@@ -40,6 +43,9 @@
   var VERIFY_URL = safePath(attr('data-verify', ''), '/tokenlock/verify.php');
   var SESSION_URL = safePath(attr('data-session', ''), '/tokenlock/session.php');
   var FALLBACK = safePath(attr('data-fallback', ''), '/holders/');
+  var QR = attr('data-qr', 'off'); // 0.6.13: site | hosted | own | off
+  var QR_URL = safePath(attr('data-qr-url', ''), '/tokenlock/qr.php');
+  var VERSION = '0.6.13';
 
   var COPY = {
     token: { title: 'Sign in with your Token' },
@@ -174,6 +180,199 @@
     });
   }
 
+
+  // ------------------------------------------------------------------ TOKENLOCK Authenticator (0.6.13)
+  // A signing app (never a wallet): one session per click, a match code on both screens, polling; the pass comes only
+  // from the claim, once. Classes follow the vault panel (tl-auth*), with the CSS below.
+  var AUTH = 'TOKENLOCK Authenticator';
+  var POLL_MS = 1500;
+  var AUTH_REFUSED = {
+    not_on_approved_list: 'This key isn\'t approved for this site.',
+    not_token_holder: 'This key doesn\'t hold the Token this site needs.',
+    lookup_failed: 'Can\'t check Tokens right now. Try again in a moment.'
+  };
+  var AUTH_EXPIRED = 'This sign-in expired. Start again.';
+  var AUTH_START_FAILED = 'Could not start the sign-in. Try again in a moment.';
+  function isIOS() {
+    var ua = navigator.userAgent || '';
+    return /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
+  var SESSION_RE = /^[A-Za-z0-9_-]{16,64}$/;
+  var POLLKEY_RE = /^[A-Za-z0-9_-]{32}$/;
+  var LINK_RE = /^https:\/\/[A-Za-z0-9.-]+(:\d{1,5})?\/q\/[A-Za-z0-9_-]{16,64}$|^http:\/\/(127\.0\.0\.1|localhost)(:\d{1,5})?\/q\/[A-Za-z0-9_-]{16,64}$/;
+  var DEEP_RE = /^tokenlock:\/\/q\/[A-Za-z0-9_-]{16,64}\?host=[A-Za-z0-9.%-]+$/;
+  /** QR codes: qrcode.js from this folder, loaded once, only when a computer needs one. */
+  var qrLoad = null;
+  function loadQr() {
+    if (window.TokenlockQr) return Promise.resolve(window.TokenlockQr);
+    if (!qrLoad) qrLoad = new Promise(function (res, rej) {
+      var src = '/tokenlock/qrcode.js';
+      try { var u = new URL('qrcode.js', SCRIPT && SCRIPT.src ? SCRIPT.src : location.href); if (u.origin === location.origin) src = u.pathname; } catch (e) { /* default */ }
+      var s = document.createElement('script'); s.src = safePath(src, '/tokenlock/qrcode.js') + '?v=' + VERSION; s.async = true;
+      s.onload = function () { window.TokenlockQr ? res(window.TokenlockQr) : (qrLoad = null, rej(new Error('qr'))); };
+      s.onerror = function () { qrLoad = null; rej(new Error('qr')); };
+      document.head.appendChild(s);
+    });
+    return qrLoad;
+  }
+  function qfetch(url, opts) {
+    opts.cache = 'no-store';
+    return fetch(url, opts).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (d) {
+        d = d && typeof d === 'object' && !Array.isArray(d) ? d : {};
+        d.__status = r.status; d.__retry = r.headers.get('retry-after');
+        return d;
+      });
+    });
+  }
+  /** The three calls: TOKENLOCK's own sessions (site key, Token only) or qr.php on this site. */
+  function authOps(q) {
+    if (q.mode === 'site') {
+      var base = API + '/api/v1/gate/qr-session';
+      return {
+        create: function () {
+          if (!/^https?:\/\//.test(API)) return Promise.reject(new Error(AUTH_START_FAILED));
+          return qfetch(base, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ site_key: SITE_KEY || undefined, assets: [], any_name: false, origin: location.origin }) });
+        },
+        status: function (s) { return qfetch(base + '/' + encodeURIComponent(s.session_id) + '/status', { headers: { 'x-poll-key': s.poll_key } }); },
+        claim: function (s) { return qfetch(base + '/' + encodeURIComponent(s.session_id) + '/claim', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ poll_key: s.poll_key }) }); }
+      };
+    }
+    var same = { credentials: 'same-origin', headers: { 'content-type': 'application/json', 'accept': 'application/json' } };
+    return {
+      create: function () { return qfetch(QR_URL + '?op=create', { method: 'POST', credentials: same.credentials, headers: same.headers, body: '{}' }); },
+      status: function (s) { return qfetch(QR_URL + '?op=status&id=' + encodeURIComponent(s.session_id), { credentials: 'same-origin', headers: { 'accept': 'application/json', 'x-poll-key': s.poll_key } }); },
+      claim: function (s) { return qfetch(QR_URL + '?op=claim&id=' + encodeURIComponent(s.session_id), { method: 'POST', credentials: same.credentials, headers: same.headers, body: JSON.stringify({ poll_key: s.poll_key, next: q.next || '' }) }); }
+    };
+  }
+  /**
+   * The Authenticator button (first in the grid) and its panel. q: { mode, anyName, next, done(result) }. done runs the
+   * same ending as a wallet sign-in; it throws to show an error. Returns { stop }.
+   */
+  function addAuthenticator(root, grid, q) {
+    var ops = authOps(q);
+    var st = { seq: 0, s: null, timer: 0, panel: null, pre: null, ios: isIOS(), open: 0 };
+    var b = el('button', { type: 'button', class: 'pig-w tl-auth-btn', 'data-tokenlock-button': '1' }, esc(AUTH));
+    grid.insertBefore(b, grid.firstChild);
+    function disable() { b.disabled = true; b.innerHTML = esc(AUTH) + '<small>not available here</small>'; }
+    if (q.anyName) { disable(); return { stop: function () {} }; }
+    function fresh(s) { return s && Date.parse(s.expires_at) - Date.now() > 60000; }
+    function create() {
+      return ops.create().then(function (d) {
+        if (d.__status === 429) throw new Error('Too many tries. Wait ' + (/^\d{1,5}$/.test(d.__retry || '') ? d.__retry : 'a few') + ' seconds and try again.');
+        if (d.__status === 400 && d.code === 'qr_not_supported') { var e = new Error('qr_not_supported'); e.unsupported = true; throw e; }
+        if (!d.ok || !SESSION_RE.test(d.session_id || '') || !POLLKEY_RE.test(d.poll_key || '') || !LINK_RE.test(d.link || '') || !DEEP_RE.test(d.deep_link || '')
+          || !/^[A-HJ-NP-Z2-9]{4,8}$/.test(d.match_code || '')) throw new Error(AUTH_START_FAILED);
+        return d;
+      }, function (e) { throw (e && e.message === AUTH_START_FAILED) ? e : new Error(AUTH_START_FAILED); });
+    }
+    function stop() { clearTimeout(st.timer); clearTimeout(st.open); st.timer = 0; st.open = 0; }
+    function close() { stop(); st.seq++; st.s = null; if (st.panel) st.panel.remove(); st.panel = null; }
+    function say(text, cls) { var x = st.panel && st.panel.querySelector('.tl-auth-status'); if (x) { x.textContent = text; x.className = 'tl-auth-status' + (cls ? ' ' + cls : ''); } }
+    function again() { var a = st.panel && st.panel.querySelector('.tl-auth-again'); if (a) a.hidden = false; stop(); }
+    function finish(seq, s) {
+      ops.claim(s).then(function (r) {
+        if (seq !== st.seq) return;
+        if (r.__status === 409 && r.code === 'denied') { say(AUTH_REFUSED[r.reason] || AUTH_REFUSED.not_on_approved_list, 'tl-bad'); return again(); }
+        var good = q.mode === 'site' ? (r.valid === true && typeof r.pass === 'string') : (r.ok === true);
+        if (r.__status !== 200 || !good) { say(r.__status === 410 || r.__status === 404 ? AUTH_EXPIRED : AUTH_START_FAILED, 'tl-bad'); return again(); }
+        say('Verified', 'tl-ok');
+        st.panel.classList.add('tl-done');
+        delete r.__status; delete r.__retry;
+        return Promise.resolve(q.done(r)).catch(function (e) { if (seq === st.seq) { say((e && e.message) || AUTH_START_FAILED, 'tl-bad'); again(); } });
+      }, function () { if (seq === st.seq) { say(AUTH_START_FAILED, 'tl-bad'); again(); } });
+    }
+    function poll(seq, s) {
+      if (seq !== st.seq) return;
+      ops.status(s).then(function (d) {
+        if (seq !== st.seq) return;
+        if (d.status === 'approved') return finish(seq, s);
+        if (d.status === 'denied') { say(AUTH_REFUSED[d.code] || (d.code === 'expired' ? AUTH_EXPIRED : AUTH_REFUSED.not_on_approved_list), 'tl-bad'); return again(); }
+        if (d.status === 'expired' || d.status === 'not_found' || Date.now() >= Date.parse(s.expires_at)) { say(AUTH_EXPIRED, 'tl-bad'); return again(); }
+        st.timer = setTimeout(function () { poll(seq, s); }, document.hidden ? POLL_MS * 2 : POLL_MS);
+      }, function () { if (seq === st.seq) st.timer = setTimeout(function () { poll(seq, s); }, POLL_MS * 2); });
+    }
+    // Back from the app (iOS): check at once instead of waiting for the next tick.
+    function onVisible() { if (!document.hidden && st.s && st.timer) { clearTimeout(st.timer); st.timer = 0; poll(st.seq, st.s); } }
+    document.addEventListener('visibilitychange', onVisible);
+    function addQr(p, s, before) {
+      loadQr().then(function (Q) {
+        if (!st.panel || st.s !== s) return;
+        var box = el('div', { class: 'tl-auth-qr' });
+        box.innerHTML = Q.svg(s.link);
+        var svg = box.querySelector('svg'); if (svg) { svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'Sign-in code for ' + AUTH); }
+        p.insertBefore(box, before);
+        p.insertBefore(el('p', { class: 'tl-auth-step' }, esc('Scan with ' + AUTH)), before);
+      }, function () {
+        if (!st.panel || st.s !== s) return;
+        var t = el('p', { class: 'tl-auth-link' }); t.textContent = s.link;
+        var c = el('button', { type: 'button', class: 'tl-auth-copy' }, 'Copy');
+        c.onclick = function () { if (navigator.clipboard) navigator.clipboard.writeText(s.link); c.textContent = 'Copied'; };
+        p.insertBefore(t, before); p.insertBefore(c, before);
+      });
+    }
+    function panelFor(s) {
+      var p = el('div', { class: 'tl-auth', 'data-tokenlock-mode': st.ios ? 'ios' : 'qr' });
+      var m = el('p', { class: 'tl-auth-match' }, 'Match code ');
+      var code = el('b', { 'data-tokenlock-match': s.match_code }); code.textContent = s.match_code; m.appendChild(code);
+      p.appendChild(m);
+      var status = el('p', { class: 'tl-auth-status', role: 'status' }); status.textContent = 'Waiting for ' + AUTH + '\u2026';
+      if (st.ios) {
+        var a = el('a', { class: 'tl-auth-open', href: s.deep_link }); a.textContent = 'Open ' + AUTH; a.hidden = true;
+        p.appendChild(a);
+      }
+      p.appendChild(status);
+      var row = el('div', { class: 'tl-auth-row' });
+      var ag = el('button', { type: 'button', class: 'tl-auth-again' }, 'Start again'); ag.hidden = true;
+      ag.onclick = function () { start(); };
+      var cn = el('button', { type: 'button', class: 'tl-auth-cancel' }, 'Cancel');
+      cn.onclick = function () { close(); };
+      row.appendChild(ag); row.appendChild(cn); p.appendChild(row);
+      if (!st.ios) addQr(p, s, status);
+      return p;
+    }
+    function show(s) {
+      if (st.panel) st.panel.remove();
+      st.s = s;
+      st.panel = panelFor(s);
+      grid.parentNode.insertBefore(st.panel, grid.nextSibling); // after the grid, before "Paste a signature instead"
+      var seq = st.seq;
+      st.timer = setTimeout(function () { poll(seq, s); }, POLL_MS);
+    }
+    function start() {
+      stop();
+      var seq = ++st.seq;
+      // iPhone / iPad: a session made when the grid was drawn lets this tap open the app with no async gap.
+      if (st.ios && fresh(st.pre)) {
+        var s = st.pre; st.pre = null; show(s);
+        location.assign(s.link); // the universal link, checked by LINK_RE in create(); never from ?next=
+        st.open = setTimeout(function () { var a = st.panel && st.panel.querySelector('.tl-auth-open'); if (a && !document.hidden) a.hidden = false; }, 1500);
+        return;
+      }
+      if (st.panel) say(''); // the line hides while a new session starts (no extra copy)
+      create().then(function (s) {
+        if (seq !== st.seq) return;
+        show(s);
+        if (st.ios) { var a = st.panel.querySelector('.tl-auth-open'); if (a) a.hidden = false; }
+      }, function (e) {
+        if (seq !== st.seq) return;
+        if (e && e.unsupported) { close(); disable(); return; }
+        if (!st.panel) {
+          st.s = null;
+          st.panel = el('div', { class: 'tl-auth' });
+          st.panel.innerHTML = '<p class="tl-auth-status tl-bad" role="status"></p><div class="tl-auth-row"><button type="button" class="tl-auth-again">Start again</button><button type="button" class="tl-auth-cancel">Cancel</button></div>';
+          st.panel.querySelector('.tl-auth-again').onclick = function () { start(); };
+          st.panel.querySelector('.tl-auth-cancel').onclick = function () { close(); };
+          grid.parentNode.insertBefore(st.panel, grid.nextSibling);
+        }
+        say((e && e.message) || AUTH_START_FAILED, 'tl-bad'); again();
+      });
+    }
+    b.onclick = function (ev) { ev.preventDefault(); start(); };
+    if (st.ios) create().then(function (s) { st.pre = s; }, function (e) { if (e && e.unsupported) disable(); st.pre = null; });
+    return { stop: function () { close(); document.removeEventListener('visibilitychange', onVisible); } };
+  }
+
   // ------------------------------------------------------------------ modal (gate.js 1.1.0 look)
   var CSS = '.pig-overlay{position:fixed;inset:0;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;z-index:2147483000;padding:16px;font-family:Montserrat,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}' +
     '.pig-box{background:#111;color:#f5f5f7;border:1px solid rgba(255,255,255,.12);border-radius:18px;max-width:440px;width:100%;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,.6);max-height:92vh;overflow:auto}' +
@@ -187,14 +386,29 @@
     '.pig-signer textarea[readonly]{color:#c7c7cc}.pig-row{display:flex;gap:8px;margin-top:10px}' +
     '.pig-btn{appearance:none;border:0;border-radius:999px;padding:11px 18px;font-weight:700;font-size:14px;line-height:1;font-family:inherit;cursor:pointer;background:#F7931A;color:#000}.pig-btn.pig-ghost{background:transparent;color:#f5f5f7;border:1px solid rgba(255,255,255,.2)}' +
     '.pig-status{min-height:20px;margin:12px 0 0;font-size:14px;line-height:1.4}.pig-err{color:#ff6b6b}.pig-ok{color:#30d158}' +
-    '.pig-note{color:#86868b;font-size:12px;line-height:1.45;margin:14px 0 0}.pig-close{float:right;background:none;border:0;color:#86868b;font-size:22px;cursor:pointer;line-height:1}';
+    '.pig-note{color:#86868b;font-size:12px;line-height:1.45;margin:14px 0 0}.pig-close{float:right;background:none;border:0;color:#86868b;font-size:22px;cursor:pointer;line-height:1}' +
+    // 0.6.13 TOKENLOCK Authenticator (the vault panel look). Colours: black, white, #F7931A, greys, #22c55e only.
+    '.pig-w.tl-auth-btn{border-color:#F7931A;background:#000;color:#fff}' +
+    '.pig-w.tl-auth-btn:disabled{border-color:rgba(255,255,255,.12);background:transparent;color:#a1a1a6}' +
+    '.tl-auth{margin:4px 0 14px;padding:16px;border:1px solid rgba(247,147,26,.55);border-radius:14px;background:#0a0a0a;text-align:center}.tl-auth p{margin:0 0 8px}' +
+    '.tl-auth-match{font-size:13px;color:#a1a1a6}.tl-auth-match b{display:inline-block;margin-left:6px;font:700 16px ui-monospace,"SF Mono",Menlo,monospace;letter-spacing:.14em;color:#fff}' +
+    '.tl-auth-qr{width:220px;max-width:70vw;margin:6px auto 10px;padding:10px;background:#fff;border-radius:12px;line-height:0}.tl-auth-qr svg{width:100%;height:auto;display:block}' +
+    '.tl-auth-open{display:block;margin:6px 0 10px;padding:14px 16px;border-radius:12px;background:#F7931A;color:#000!important;font-weight:700;text-decoration:none!important}.tl-auth-open[hidden]{display:none}' +
+    '.tl-auth-step{font-size:13.5px;color:#d2d2d7}.tl-auth-link{font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;color:#d2d2d7;word-break:break-all}' +
+    '.tl-auth-status{font-size:13.5px;color:#a1a1a6}.tl-auth-status:empty{display:none}.tl-auth-status.tl-ok{color:#22c55e;font-weight:700;font-size:16px}.tl-auth-status.tl-bad{color:#fff}' +
+    '.tl-auth.tl-done{border-color:#22c55e}' +
+    '.tl-auth.tl-done .tl-auth-row{display:none}' +
+    '.tl-auth-row{display:flex;justify-content:center;gap:8px}' +
+    '.tl-auth-row button,.tl-auth-copy{background:none;border:1px solid rgba(255,255,255,.25);color:#fff;border-radius:999px;padding:6px 14px;cursor:pointer;font-family:inherit;font-weight:600;font-size:13px}' +
+    '.tl-auth-row button.tl-auth-again{border-color:#F7931A;color:#F7931A}.tl-auth-row button[hidden]{display:none}.tl-auth-copy{margin:0 0 10px}';
   function css() { if (document.getElementById('pig-css')) return; var s = document.createElement('style'); s.id = 'pig-css'; s.textContent = CSS; document.head.appendChild(s); }
   function el(tag, attrs, html) { var e = document.createElement(tag); for (var k in (attrs || {})) e.setAttribute(k, attrs[k]); if (html != null) e.innerHTML = html; return e; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
   /**
-   * renderSigner(container, { message, address, onSigned }) -> wallet buttons + "Paste a signature instead".
+   * renderSigner(container, { message, address, onSigned, qr }) -> wallet buttons + "Paste a signature instead".
    * onSigned({ address, signature }) runs right after a wallet returns a signature (auto-submit); throw to show an error.
+   * 0.6.13 qr: { mode: 'site'|'hosted'|'own', anyName, next, done(result) } adds TOKENLOCK Authenticator as the first button.
    */
   async function renderSigner(box, o) {
     css(); await waitForWallets();
@@ -212,6 +426,7 @@
       '<p class="pig-status" role="status"></p>';
     box.appendChild(root);
     var grid = root.querySelector('.pig-wallets'), status = root.querySelector('.pig-status');
+    var auth = o.qr ? addAuthenticator(root, grid, o.qr) : null; // 0.6.13: TOKENLOCK Authenticator first (only with o.qr)
     root.querySelector('.pig-msg').value = o.message;
     var addrIn = root.querySelector('.pig-addr');
     if (o.address) { addrIn.value = o.address; addrIn.readOnly = true; }
@@ -240,7 +455,7 @@
       if (!s) return say('Paste the signature.', 'pig-err');
       try { await done({ address: a, signature: s }); } catch (e) { say(esc((e && e.message) || e), 'pig-err'); }
     };
-    return { say: say };
+    return { say: say, stop: function () { if (auth) auth.stop(); } };
   }
 
   /**
@@ -257,7 +472,8 @@
       var bx = el('div', { class: 'pig-box' });
       ov.appendChild(bx); document.body.appendChild(ov);
       var settled = false;
-      function close(err) { ov.remove(); if (settled) return; settled = true; if (err) reject(err); }
+      var ui = null;
+      function close(err) { if (ui) ui.stop(); ov.remove(); if (settled) return; settled = true; if (err) reject(err); }
       ov.addEventListener('click', function (e) { if (e.target === ov) close(new Error('closed')); });
       var c = COPY[mode];
       bx.innerHTML = '<button type="button" class="pig-close" aria-label="Close">\u00d7</button><h2>' + esc(c ? c.title : 'Sign in') + '</h2><p class="pig-sub">Loading\u2026</p><div class="pig-body"></div>' +
@@ -289,8 +505,26 @@
         body.insertAdjacentHTML('beforebegin', '<div class="pig-signer"><label>Your name on Bitcoin</label><input class="pig-name" placeholder="GOTPROOF" autocapitalize="characters" spellcheck="false"></div>');
         nameIn = bx.querySelector('.pig-name');
       }
-      var ui = await renderSigner(body, {
+      // The ending of every sign-in (wallet or TOKENLOCK Authenticator): one function, the same steps and timing.
+      async function finished(r) {
+        ui.say('Signed in as ' + esc(r.address), 'pig-ok');
+        await wait(500);
+        if (ui) ui.stop();
+        ov.remove();
+        if (!settled) { settled = true; resolve(r); }
+        location.assign(mode === 'token' ? next : safePath(r.next, next));
+      }
+      var useQr = mode === 'token' ? QR === 'site' : (QR === 'hosted' || QR === 'own');
+      ui = await renderSigner(body, {
         message: ch.message,
+        qr: useQr ? {
+          mode: mode === 'token' ? 'site' : QR, anyName: !!ch.any_name, next: next,
+          done: async function (r) {
+            // Token only: the claim answer is what /api/v1/gate/signin answers; this site checks the pass (session.php).
+            if (mode === 'token') await local(SESSION_URL, { pass: r.pass });
+            await finished(r);
+          }
+        } : null,
         onSigned: async function (s) {
           var req = { challenge_id: ch.challenge_id, address: s.address, signature: s.signature, name: nameIn ? nameIn.value.trim() : undefined };
           var r;
@@ -309,11 +543,7 @@
             req.next = next;
             r = await local(VERIFY_URL, req);
           }
-          ui.say('Signed in as ' + esc(r.address), 'pig-ok');
-          await wait(500);
-          ov.remove();
-          if (!settled) { settled = true; resolve(r); }
-          location.assign(mode === 'token' ? next : safePath(r.next, next));
+          await finished(r);
         }
       });
     });
@@ -338,6 +568,6 @@
     };
   }
 
-  window.TokenlockSignIn = { version: '0.6.12', mode: MODE, sign: sign, wallets: wallets, renderSigner: renderSigner, signIn: signIn };
+  window.TokenlockSignIn = { version: '0.6.13', mode: MODE, sign: sign, wallets: wallets, renderSigner: renderSigner, signIn: signIn };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
 })();

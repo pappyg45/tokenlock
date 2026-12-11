@@ -47,6 +47,7 @@ export function loadGate(apiBase = DEFAULT_API, siteKey?: string): Promise<void>
 /**
  * <SignInWithBitcoin siteKey="pk_…" redirectTo="/members" />
  * Opens the wallet sign-in, sends the pass to your server (which sets an HttpOnly cookie), then redirects.
+ * The popup (hosted gate.js) offers TOKENLOCK Authenticator first (0.6.13).
  */
 export function SignInWithBitcoin(props: SignInWithBitcoinProps) {
   const { siteKey, sessionUrl = '/api/tokenlock/session', apiBase = DEFAULT_API, passTtlSeconds = 3600 } = props;

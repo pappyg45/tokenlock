@@ -17,7 +17,7 @@ import { TokenlockClient, readPass, safeNext, DEFAULT_COOKIE, type ClientOptions
 export { emitSignin, isSigninLog, type SigninLogLike } from './emit.js';
 
 export const SIGNIN_LOG_SCHEMA = 1;
-export const SIGNIN_LOG_VERSION = '0.6.12';
+export const SIGNIN_LOG_VERSION = '0.6.13';
 const MAX_LINE = 16384;
 const te = new TextEncoder();
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');

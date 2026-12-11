@@ -1,6 +1,6 @@
 <?php
 /**
- * TOKENLOCK PHP drop-in 0.6.12: sign-in UI for every access mode (Token only, Approved Wallets, Approved Wallets + TOKEN).
+ * TOKENLOCK PHP drop-in 0.6.13: sign-in UI for every access mode (Token only, Approved Wallets, Approved Wallets + TOKEN).
  *
  * The access mode is decided here, on the server, and never from anything the browser sends:
  *   - no 'self_verify' block in config.php, or a signed policy in token mode → Token only (the hosted sign-in, unchanged);
@@ -16,7 +16,7 @@
  *     The same 'token_check' block also moves the Token check of Approved Wallets + TOKEN onto those servers.
  * Anything else (no GMP, policy missing, expired or invalid) fails closed: no sign-in, no pass, no granted content.
  *
- * This file is a library (blocked from the web by .htaccess). The endpoints are signin.php, challenge.php, verify.php
+ * This file is a library (blocked from the web by .htaccess). The endpoints are signin.php, challenge.php, verify.php, qr.php (0.6.13)
  * and the granted example ../holders/index.php. The browser UI is signin.js (served from this folder).
  * PHP 7.4 or later.
  */
@@ -621,28 +621,13 @@ function tokenlock_headers_retry()
     return true;
 }
 
-/** challenge.php: a one-time challenge for a local (self-verify) sign-in. JSON. */
-function tokenlock_ui_handle_challenge()
+/**
+ * 0.6.13: the challenge steps of challenge.php, callable (TOKENLOCK Authenticator QR sign-in, qr-lib.php): the options
+ * from the mode and config, tokenlock_sv_create_challenge(), and the sign-in log line. Returns the challenge; on a refusal
+ * it answers JSON and exits exactly as challenge.php always has. The caller has checked the method, origin and rate limit.
+ */
+function tokenlock_ui_make_challenge($m, $site)
 {
-    $method = isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET';
-    if ($method !== 'GET' && $method !== 'POST') {
-        tokenlock_send_json(405, array('ok' => false, 'code' => 'method', 'error' => 'GET or POST only.'));
-    }
-    tokenlock_ui_check_origin();
-    $m = tokenlock_ui_mode();
-    if (!tokenlock_ui_is_local($m['mode'])) {
-        tokenlock_ui_refuse_mode($m);
-    }
-    $site = tokenlock_ui_local_origin(); // 0.6.10: before the store is touched
-    tokenlock_ui_check_origin(true);
-    $wait = tokenlock_ui_challenge_limit(); // 0.6.10: 30 challenges per IP per 10 minutes
-    if ($wait !== null) {
-        tokenlock_log_event(array('event' => 'challenge', 'via' => 'self-verify', 'mode' => $m['mode'], 'result' => 'fail', 'code' => 'rate_limited'));
-        if (!headers_sent()) {
-            header('Retry-After: ' . (int) $wait);
-        }
-        tokenlock_send_json(429, array('ok' => false, 'code' => 'rate_limited', 'error' => 'Too many sign-in requests from this network. Try again in a few minutes.'));
-    }
     $sv = tokenlock_ui_self_verify_cfg();
     $o = array('site' => $site, 'store' => tokenlock_ui_store());
     if (isset($sv['pass_ttl_seconds'])) {
@@ -692,6 +677,32 @@ function tokenlock_ui_handle_challenge()
     }
     tokenlock_log_event($logBase + array('result' => 'pass', 'code' => 'issued', 'nonce' => $c['challenge_id'], 'nonce_expires' => $c['expires_at'],
         'nonce_issued' => isset($c['issued_at']) ? $c['issued_at'] : null));
+    return $c;
+}
+
+/** challenge.php: a one-time challenge for a local (self-verify) sign-in. JSON. */
+function tokenlock_ui_handle_challenge()
+{
+    $method = isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET';
+    if ($method !== 'GET' && $method !== 'POST') {
+        tokenlock_send_json(405, array('ok' => false, 'code' => 'method', 'error' => 'GET or POST only.'));
+    }
+    tokenlock_ui_check_origin();
+    $m = tokenlock_ui_mode();
+    if (!tokenlock_ui_is_local($m['mode'])) {
+        tokenlock_ui_refuse_mode($m);
+    }
+    $site = tokenlock_ui_local_origin(); // 0.6.10: before the store is touched
+    tokenlock_ui_check_origin(true);
+    $wait = tokenlock_ui_challenge_limit(); // 0.6.10: 30 challenges per IP per 10 minutes
+    if ($wait !== null) {
+        tokenlock_log_event(array('event' => 'challenge', 'via' => 'self-verify', 'mode' => $m['mode'], 'result' => 'fail', 'code' => 'rate_limited'));
+        if (!headers_sent()) {
+            header('Retry-After: ' . (int) $wait);
+        }
+        tokenlock_send_json(429, array('ok' => false, 'code' => 'rate_limited', 'error' => 'Too many sign-in requests from this network. Try again in a few minutes.'));
+    }
+    $c = tokenlock_ui_make_challenge($m, $site); // 0.6.13: the same steps, callable for the QR sign-in (qr-lib.php)
     tokenlock_send_json(200, array(
         'ok' => true,
         'challenge_id' => $c['challenge_id'],
@@ -720,34 +731,16 @@ function tokenlock_ui_read_input($isJson)
     return $in;
 }
 
-/** verify.php: check the signed challenge and, only when the result is valid and has a pass, set the pass cookie. */
-function tokenlock_ui_handle_verify()
+/**
+ * 0.6.13: the checking steps of verify.php, callable (TOKENLOCK Authenticator QR sign-in, qr-lib.php): the store wrapped
+ * for the log, tokenlock_sv_verify_sign_in() with the mode's policy, Token check and pass fingerprint, the token_check
+ * codes, and the sign-in log line. $in: challenge_id, address, signature, name, next (strings). Returns the sign-in
+ * result (valid, pass, code, reason, ...), or null when the check could not run (logged as 'unavailable'). Sets no
+ * cookie and sends nothing: verify.php and qr.php answer.
+ */
+function tokenlock_ui_finish_verify($in, $m, $site)
 {
-    if (!isset($_SERVER['REQUEST_METHOD']) || $_SERVER['REQUEST_METHOD'] !== 'POST') {
-        tokenlock_send_json(405, array('ok' => false, 'code' => 'method', 'error' => 'POST only.'));
-    }
-    tokenlock_ui_check_origin();
-    $ctype = isset($_SERVER['CONTENT_TYPE']) ? (string) $_SERVER['CONTENT_TYPE'] : (isset($_SERVER['HTTP_CONTENT_TYPE']) ? (string) $_SERVER['HTTP_CONTENT_TYPE'] : '');
-    $isJson = stripos($ctype, 'application/json') !== false;
-    $accept = isset($_SERVER['HTTP_ACCEPT']) ? (string) $_SERVER['HTTP_ACCEPT'] : '';
-    $wantsJson = $isJson || strpos($accept, 'application/json') !== false;
-    $in = tokenlock_ui_read_input($isJson);
-    if ($in === null) {
-        tokenlock_log_event(array('event' => 'signin', 'via' => 'self-verify', 'result' => 'fail', 'code' => 'bad_request'));
-        tokenlock_send_json(400, array('ok' => false, 'code' => 'bad_request', 'error' => 'JSON body required.'));
-    }
-    if ($in['challenge_id'] === '' || $in['address'] === '' || $in['signature'] === '') {
-        tokenlock_log_event(array('event' => 'signin', 'via' => 'self-verify', 'result' => 'fail', 'code' => 'bad_request', 'address' => $in['address']));
-        tokenlock_send_json(400, array('ok' => false, 'code' => 'bad_request', 'error' => 'Sign the message first: the address and signature are missing.'));
-    }
-    $m = tokenlock_ui_mode();
-    if (!tokenlock_ui_is_local($m['mode'])) {
-        tokenlock_ui_refuse_mode($m);
-    }
-    $site = tokenlock_ui_local_origin(); // 0.6.10
-    tokenlock_ui_check_origin(true);
     $cfg = tokenlock_config();
-    $sv = tokenlock_ui_self_verify_cfg();
     // 0.6.8: the store's take() is wrapped only to read the challenge record for the log (issued/expires, Tokens). The
     // record and the return value are passed through untouched, so single use and every check are unchanged.
     $store = tokenlock_ui_store();
@@ -780,7 +773,7 @@ function tokenlock_ui_handle_verify()
         $r = tokenlock_sv_verify_sign_in($input, $vcfg);
     } catch (Throwable $e) {
         tokenlock_ui_log_signin($m, $in, null, $taken, 'unavailable', $tcMeta);
-        tokenlock_send_json(503, array('ok' => false, 'code' => 'unavailable', 'error' => 'Could not check the signature right now. Try again.'));
+        return null;
     }
     // 0.6.9: with 'token_check' source 'self', refusals get their own codes and plain reasons (log and JSON alike):
     // not_approved (not an Approved Wallet), no_token (does not hold the Token), balance_unavailable (no balance server
@@ -789,6 +782,40 @@ function tokenlock_ui_handle_verify()
         $r = tokenlock_ui_token_check_codes($r, $taken, $tcMeta);
     }
     tokenlock_ui_log_signin($m, $in, $r, $taken, null, $tcMeta);
+    return $r;
+}
+
+/** verify.php: check the signed challenge and, only when the result is valid and has a pass, set the pass cookie. */
+function tokenlock_ui_handle_verify()
+{
+    if (!isset($_SERVER['REQUEST_METHOD']) || $_SERVER['REQUEST_METHOD'] !== 'POST') {
+        tokenlock_send_json(405, array('ok' => false, 'code' => 'method', 'error' => 'POST only.'));
+    }
+    tokenlock_ui_check_origin();
+    $ctype = isset($_SERVER['CONTENT_TYPE']) ? (string) $_SERVER['CONTENT_TYPE'] : (isset($_SERVER['HTTP_CONTENT_TYPE']) ? (string) $_SERVER['HTTP_CONTENT_TYPE'] : '');
+    $isJson = stripos($ctype, 'application/json') !== false;
+    $accept = isset($_SERVER['HTTP_ACCEPT']) ? (string) $_SERVER['HTTP_ACCEPT'] : '';
+    $wantsJson = $isJson || strpos($accept, 'application/json') !== false;
+    $in = tokenlock_ui_read_input($isJson);
+    if ($in === null) {
+        tokenlock_log_event(array('event' => 'signin', 'via' => 'self-verify', 'result' => 'fail', 'code' => 'bad_request'));
+        tokenlock_send_json(400, array('ok' => false, 'code' => 'bad_request', 'error' => 'JSON body required.'));
+    }
+    if ($in['challenge_id'] === '' || $in['address'] === '' || $in['signature'] === '') {
+        tokenlock_log_event(array('event' => 'signin', 'via' => 'self-verify', 'result' => 'fail', 'code' => 'bad_request', 'address' => $in['address']));
+        tokenlock_send_json(400, array('ok' => false, 'code' => 'bad_request', 'error' => 'Sign the message first: the address and signature are missing.'));
+    }
+    $m = tokenlock_ui_mode();
+    if (!tokenlock_ui_is_local($m['mode'])) {
+        tokenlock_ui_refuse_mode($m);
+    }
+    $site = tokenlock_ui_local_origin(); // 0.6.10
+    tokenlock_ui_check_origin(true);
+    $r = tokenlock_ui_finish_verify($in, $m, $site); // 0.6.13: the same steps, callable for the QR sign-in (qr-lib.php)
+    if ($r === null) {
+        tokenlock_send_json(503, array('ok' => false, 'code' => 'unavailable', 'error' => 'Could not check the signature right now. Try again.'));
+    }
+    $cfg = tokenlock_config();
     if (!is_array($r) || empty($r['valid']) || empty($r['pass']) || !is_string($r['pass'])) {
         $out = array(
             'ok' => false,
@@ -953,6 +980,23 @@ function tokenlock_ui_require_json()
 }
 
 /**
+ * 0.6.13: data-qr on the signin.js tag. 'site' (hosted Token only: TOKENLOCK's own QR sessions with the site key),
+ * 'hosted' (self-verify modes through the hosted mailbox), 'own' (own relay, experimental), 'off' ('qr_relay' => false).
+ */
+function tokenlock_ui_qr_attr($mode)
+{
+    $cfg = tokenlock_config();
+    $v = array_key_exists('qr_relay', $cfg) ? $cfg['qr_relay'] : 'hosted';
+    if ($v === false) {
+        return 'off';
+    }
+    if ($mode === TOKENLOCK_UI_MODE_TOKEN) {
+        return 'site';
+    }
+    return $v === 'hosted' ? 'hosted' : 'own';
+}
+
+/**
  * The sign-in page HTML (card, button, status, footnote, local signin.js). $o: mode (token|wallets|wallets_token|null),
  * ready (bool), problem_html (static HTML shown when not ready), next, fallback, site_key, api_base (Token only).
  * Never includes gate.js from another site; the pk_ site key and API base are written only in Token only mode.
@@ -995,6 +1039,8 @@ function tokenlock_ui_render_signin($o)
         if ($mode === TOKENLOCK_UI_MODE_TOKEN) {
             $attrs .= ' data-site-key="' . $h(isset($o['site_key']) ? $o['site_key'] : '') . '" data-api="' . $h(isset($o['api_base']) ? $o['api_base'] : '') . '"';
         }
+        // 0.6.13: TOKENLOCK Authenticator (the first button in the popup): data-qr site|hosted|own|off, and qr.php.
+        $attrs .= ' data-qr="' . $h(tokenlock_ui_qr_attr($mode)) . '" data-qr-url="/tokenlock/qr.php"';
         // ?v= the drop-in version, so a browser never keeps an older signin.js after an upgrade (0.6.2).
         $out .= '  <script src="/tokenlock/signin.js?v=' . $h(rawurlencode(TOKENLOCK_PHP)) . '"' . $attrs . '></script>
 ';

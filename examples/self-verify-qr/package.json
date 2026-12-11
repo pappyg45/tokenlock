@@ -1,0 +1,7 @@
+{
+  "name": "tokenlock-example-self-verify-qr",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "@tokenlock/sdk": "^0.6.13", "express": "^4.21.0" }
+}

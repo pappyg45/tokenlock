@@ -19,7 +19,7 @@
 if (defined('TOKENLOCK_PHP')) {
     return;
 }
-define('TOKENLOCK_PHP', '0.6.12');
+define('TOKENLOCK_PHP', '0.6.13');
 require_once dirname(__FILE__) . '/signin-log.php'; // 0.6.8: local sign-in log (best effort, never changes a decision)
 
 class TokenlockException extends Exception
@@ -127,7 +127,70 @@ function tokenlock_defaults()
         // 'mode', 'addresses' and/or a list file, and 'assets'. null (left out) = unchanged. A block that is present but
         // empty (array()) is a configuration error, never "off". Not combined with 'self_verify'.
         'approved_wallets_local' => null,
+        // 0.6.13: TOKENLOCK Authenticator (QR on a desktop, the app on an iPhone) in the sign-in popup (qr.php, qr-lib.php).
+        // 'hosted' (default): only the 12-minute QR hand-off goes through tokenlock.ai ('api_base'); the sign-in check
+        // stays on this server. false: no Authenticator button. 'https://relay.example.com': your own relay (experimental).
+        // Hosted Token only (no self_verify, no token_check source 'self') uses only 'false' of it.
+        'qr_relay' => 'hosted',
+        // 0.6.13: where QR sessions are kept: 'file' (default, <tokenlock-data>/qr), 'sqlite' (pdo_sqlite, a file in the
+        // same folder) or 'redis' (set 'qr_redis' to a connected Redis or Predis client). Never a weaker store on error.
+        'qr_store' => 'file',
+        'qr_dir' => '',
+        'qr_redis' => null,
     );
+}
+
+/**
+ * 0.6.13: an origin the QR hand-off may call: https (http only for localhost / 127.0.0.1, for tests), no userinfo, path,
+ * query or fragment. Returns the origin or null.
+ */
+function tokenlock_qr_relay_origin($v)
+{
+    if (!is_string($v) || $v === '' || strlen($v) > 200 || preg_match('/[\s\x5c]/', $v)) {
+        return null;
+    }
+    $u = parse_url($v);
+    if (!is_array($u) || !isset($u['scheme'], $u['host']) || isset($u['user']) || isset($u['pass']) || isset($u['query']) || isset($u['fragment'])
+        || (isset($u['path']) && $u['path'] !== '/' && $u['path'] !== '')) {
+        return null;
+    }
+    $scheme = strtolower($u['scheme']);
+    $host = strtolower($u['host']);
+    if (!preg_match('/^[a-z0-9.-]+$/', $host)) {
+        return null;
+    }
+    $loop = $host === 'localhost' || $host === '127.0.0.1';
+    if ($scheme !== 'https' && !($scheme === 'http' && $loop)) {
+        return null;
+    }
+    $port = isset($u['port']) ? (int) $u['port'] : null;
+    if ($port !== null && (($scheme === 'https' && $port === 443) || ($scheme === 'http' && $port === 80))) {
+        $port = null;
+    }
+    return $scheme . '://' . $host . ($port !== null ? ':' . $port : '');
+}
+
+/** 0.6.13: why the qr_* settings are unusable, or null. A bad value is a configuration error, never a silent default. */
+function tokenlock_qr_config_problem($cfg)
+{
+    if (array_key_exists('qr_relay', $cfg) && $cfg['qr_relay'] !== 'hosted' && $cfg['qr_relay'] !== false && tokenlock_qr_relay_origin($cfg['qr_relay']) === null) {
+        return "'qr_relay' must be 'hosted' (default), false (no TOKENLOCK Authenticator button), or your relay's https origin such as 'https://relay.example.com'.";
+    }
+    $store = array_key_exists('qr_store', $cfg) ? $cfg['qr_store'] : 'file';
+    if (!in_array($store, array('file', 'sqlite', 'redis'), true)) {
+        return "'qr_store' must be 'file' (default), 'sqlite' or 'redis'.";
+    }
+    if (isset($cfg['qr_dir']) && $cfg['qr_dir'] !== '' && (!is_string($cfg['qr_dir']) || ($cfg['qr_dir'][0] !== '/' && !preg_match('#^[A-Za-z]:[\\\\/]#', $cfg['qr_dir'])))) {
+        return "'qr_dir' must be an absolute folder path outside every web root (or '' for <tokenlock-data>/qr).";
+    }
+    $r = isset($cfg['qr_redis']) ? $cfg['qr_redis'] : null;
+    if ($store === 'redis' && (!is_object($r) || !method_exists($r, 'set') || !method_exists($r, 'get') || !method_exists($r, 'del') || !method_exists($r, 'eval'))) {
+        return "'qr_store' => 'redis' needs 'qr_redis' set to a connected Redis (phpredis) or Predis client.";
+    }
+    if ($r !== null && $store !== 'redis') {
+        return "'qr_redis' is only used with 'qr_store' => 'redis'.";
+    }
+    return null;
 }
 
 /** 0.6.1: why the 'self_verify' block is unusable, or null. Unknown keys are refused like every other option. */
@@ -1456,6 +1519,10 @@ function tokenlock_config_problem($cfg = null)
             return "'token_check' => 'assets' must name the Token(s) that unlock this site (e.g. array('TOKENLOCK')).";
         }
         // 0.6.9: no 'pass_secret' / 'pass_secret_env' = this server makes its own key (<tokenlock-data>/.pass-key-<install>).
+    }
+    $qp = tokenlock_qr_config_problem($cfg); // 0.6.13
+    if ($qp !== null) {
+        return $qp;
     }
     if (!empty($cfg['http_handler']) && !is_callable($cfg['http_handler'])) {
         return "'http_handler' must be callable.";

@@ -1,6 +1,6 @@
 <?php
 /**
- * TOKENLOCK PHP drop-in 0.6.12: the server-side Token balance check ('token_check' in config.php), shared by
+ * TOKENLOCK PHP drop-in 0.6.13: the server-side Token balance check ('token_check' in config.php), shared by
  * Token only and Approved Wallets + TOKEN when the site does its own checks ('source' => 'self').
  *
  * The site owner picks the balance servers: TOKENLOCK's own lookup (preset 'tokenlock', the default), public

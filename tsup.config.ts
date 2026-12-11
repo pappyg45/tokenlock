@@ -11,4 +11,6 @@ export default defineConfig([
   { ...shared, entry: { 'signin-log/node': 'src/signin-log/node.ts' }, noExternal: [/^@noble\//], platform: 'node' },
   // r37: the Token balance check alone (fetch only, no node: imports) for Cloudflare Workers and other edge runtimes.
   { ...shared, entry: { 'token-check': 'src/self-verify/token-check.ts' }, noExternal: [/^@noble\//], platform: 'neutral' },
+  // 0.6.13: TOKENLOCK Authenticator QR sign-in for self-verify sites (node:crypto, global fetch; bundles @noble like self-verify).
+  { ...shared, entry: { qr: 'src/qr/index.ts' }, noExternal: [/^@noble\//], platform: 'node' },
 ]);
