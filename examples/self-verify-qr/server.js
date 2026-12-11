@@ -13,7 +13,7 @@ if (!PASS_SECRET || PASS_SECRET.length < 32) throw new Error('Set TOKENLOCK_PASS
 // One Approved Wallet a line in approved-wallets.txt (see the README "Approved Wallets on your own server").
 const policy = localApprovedWallets({ mode: 'wallets', file: DATA + '/approved-wallets.txt' });
 const verifier = tokenSelfVerify({ site: SITE, store: fileNonceStore(DATA + '/nonces'), passSecret: PASS_SECRET, mode: 'wallets', policy });
-// qrRelay 'hosted' (default): only the 12-minute QR hand-off goes through tokenlock.ai; every check runs here.
+// qrRelay 'hosted' (default): only the QR hand-off goes through tokenlock.ai; every check runs here.
 // qrRelay: false turns the TOKENLOCK Authenticator button off.
 const qr = qrSessions({ verifier, site: SITE, siteName: 'My members area', store: fileQrStore(DATA + '/qr') });
 

@@ -74,6 +74,27 @@
     run: async function (name) {
       var out = [];
       var ok = function (c, n, d) { out.push([!!c, n, d == null ? '' : String(d)]); };
+      var creates = function () { return calls.filter(function (c) { return /qr-session$|op=create/.test(c.url); }).length; };
+      if (name === 'skip') { // iPhone: the popup closes before it draws its buttons: no session is made
+        document.getElementById('tokenlock-go').click();
+        var ov0 = await until(function () { return document.querySelector('.pig-close'); });
+        ov0.click(); await wait(1500);
+        ok(creates() === 0, 'skip: a popup closed before the picker made no QR session', creates());
+        return out;
+      }
+      if (name === 'reuse') { // iPhone: re-opening the popup reuses the session made for the first one
+        var g1 = await openModal();
+        await until(function () { return creates() === 1; }); await wait(200);
+        document.querySelector('.pig-close').click(); await wait(300);
+        var g2 = await openModal();
+        await wait(500);
+        ok(!!g1 && !!g2 && creates() === 1, 'reuse: one QR session for two openings of the popup', creates());
+        g2.firstChild.click();
+        var p2 = await until(function () { return document.querySelector('.tl-auth'); });
+        ok(!!p2 && p2.getAttribute('data-tokenlock-mode') === 'ios' && creates() === 1, 'reuse: the tap uses it (no new session)');
+        await wait(400);
+        return out;
+      }
       var g = await openModal();
       ok(!!g, name + ': the modal and its grid');
       if (!g) return out;
@@ -124,9 +145,10 @@
       var panel = await until(function () { return document.querySelector('.tl-auth'); });
       ok(!!panel, name + ': the panel opens');
       if (!panel) return out;
-      if (name === 'ratelimit' || name === 'startfail') {
+      if (name === 'ratelimit' || name === 'startfail' || name === 'badlink') {
         var t = await until(function () { var x = panel.querySelector('.tl-auth-status'); return x && x.textContent ? x : null; });
         ok(t && t.textContent === (name === 'ratelimit' ? 'Too many tries. Wait 42 seconds and try again.' : 'Could not start the sign-in. Try again in a moment.'), name + ': the line', t && t.textContent);
+        if (name === 'badlink') ok(!panel.querySelector('.tl-auth-qr') && !calls.some(function (c) { return /status/.test(c.url); }), 'badlink: a link whose host is not the app link\'s host is refused (no QR, no polling)');
         ok(!panel.querySelector('.tl-auth-again').hidden, name + ': Start again');
         return out;
       }
@@ -186,7 +208,7 @@
         window.__qr.waitDone = panel;
         return out;
       }
-      var want = { denied: 'This key isn\'t approved for this site.', noToken: 'This key doesn\'t hold the Token this site needs.', lookup: 'Can\'t check Tokens right now. Try again in a moment.', expired: 'This sign-in expired. Start again.' }[name];
+      var want = { denied: 'This key isn\'t approved for this site.', noToken: 'This key doesn\'t hold the Token this site needs.', lookup: 'Can\'t check Tokens right now. Try again in a moment.', expired: 'This sign-in expired. Start again.', refused: 'Sign-in refused. Try again.' }[name];
       ok(end && end.textContent === want && end.className === 'tl-auth-status tl-bad', name + ': "' + want + '"', end && end.textContent);
       ok(!panel.querySelector('.tl-auth-again').hidden && panel.querySelector('.tl-auth-again').textContent === 'Start again', name + ': Start again');
       ok(!calls.some(function (c) { return /claim/.test(c.url); }), name + ': no claim');

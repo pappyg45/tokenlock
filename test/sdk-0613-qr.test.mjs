@@ -248,7 +248,7 @@ test('N7 ESM and CJS builds both load @tokenlock/sdk/qr; exports map and zero ru
 });
 
 // ------------------------------------------------------------------ N8
-test('N8 same origin only: a wrong Origin, or a cross-site browser request without one, is 403; rate limit 30 creates / 10 min / IP', async () => {
+test('N8 same origin only: a wrong Origin, or a cross-site browser request without one, is 403; rate limit 90 creates / 10 min / IP (their own bucket)', async () => {
   const qr = qrFor(verifierFor('wallets', { listed: [freshKey().p2wpkh] }));
   const url = 'https://shop.example/api/tokenlock/qr/create';
   const r1 = await qr.handle(new Request(url, { method: 'POST', headers: { origin: 'https://evil.example' } }));
@@ -267,7 +267,7 @@ test('N8 same origin only: a wrong Origin, or a cross-site browser request witho
   assert.deepEqual([r5.status, (await r5.json()).status], [404, 'not_found'], 'a wrong poll key');
   const lim = qrFor(verifierFor('wallets', { listed: [freshKey().p2wpkh] }));
   let last;
-  for (let i = 0; i < 31; i++) last = await lim.handle(new Request(url, { method: 'POST', headers: { origin: SITE } }), undefined, { ip: '203.0.113.9' });
+  for (let i = 0; i < 91; i++) last = await lim.handle(new Request(url, { method: 'POST', headers: { origin: SITE } }), undefined, { ip: '203.0.113.9' });
   assert.equal(last.status, 429); assert.ok(Number(last.headers.get('retry-after')) > 0);
   const other = await lim.handle(new Request(url, { method: 'POST', headers: { origin: SITE } }), undefined, { ip: '203.0.113.10' });
   assert.equal(other.status, 200, 'another IP is not limited');
@@ -298,6 +298,15 @@ test('own relay (experimental): your server answers the two app routes; the app 
     const [, c3] = await qr.create();
     await assert.rejects(appSignIn(c3.link, { key: A, tamper: (m) => m.replace('Sign in', 'Sign out') }), (e) => e.code === 'other');
     assert.equal((await qr.status(c3.session_id, c3.poll_key))[1].status, 'pending');
+    // a few sign-in tries per session: after 10, even a good signature is refused (429)
+    const [, c4] = await qr.create();
+    const routes = qr.appRoutes();
+    const [, s4] = await routes.get(c4.session_id);
+    const tries = [];
+    for (let i = 0; i < 10; i++) tries.push((await routes.signin(c4.session_id, { address: A.p2wpkh, challenge_id: s4.challenge_id, signature: signLegacy(A, s4.message + 'x') }))[0]);
+    assert.deepEqual([...new Set(tries)], [401]);
+    assert.equal((await routes.signin(c4.session_id, { address: A.p2wpkh, challenge_id: s4.challenge_id, signature: signLegacy(A, s4.message) }))[0], 429);
+    assert.equal((await qr.status(c4.session_id, c4.poll_key))[1].status, 'pending');
     await appSignIn(c3.link, { key: A });
     await assert.rejects(appSignIn(c3.link, { key: A }), (e) => e.code === 'expired', 'used once');
     const page = await realFetch(own + '/q/' + c3.session_id).then((r) => r.text());

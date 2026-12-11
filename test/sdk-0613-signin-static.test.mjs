@@ -26,7 +26,7 @@ test('every brief string is in the file, exactly', () => {
   for (const s of ['TOKENLOCK Authenticator', 'not available here', 'Match code ', 'Scan with ', 'Open ', 'Waiting for ', 'Verified', 'Cancel', 'Start again',
     'This sign-in expired. Start again.', "This key isn't approved for this site.", "This key doesn't hold the Token this site needs.",
     "Can't check Tokens right now. Try again in a moment.", 'Too many tries. Wait ', ' seconds and try again.', 'Could not start the sign-in. Try again in a moment.',
-    'Sign-in code for ']) {
+    'Sign-in code for ', 'Sign-in refused. Try again.']) {
     assert.ok(literals(BLOCK).some((l) => l.includes(s)), s);
   }
   assert.ok(BLOCK.includes("'Waiting for ' + AUTH + '\\u2026'") || BLOCK.includes("'Waiting for ' + esc(AUTH) + '\\u2026'"), 'Waiting for TOKENLOCK Authenticator…');
@@ -36,11 +36,11 @@ test('no other user-facing text in the Authenticator block', () => {
   const allowed = new Set(['TOKENLOCK Authenticator', 'not available here', 'Match code', 'Scan with', 'Open', 'Waiting for', 'Verified', 'Cancel', 'Start again',
     'This sign-in expired. Start again.', "This key isn't approved for this site.", "This key doesn't hold the Token this site needs.",
     "Can't check Tokens right now. Try again in a moment.", 'Too many tries. Wait', 'seconds and try again.', 'Could not start the sign-in. Try again in a moment.',
-    'Sign-in code for', 'Copy', 'Copied', '…', 'a few']);
+    'Sign-in code for', 'Copy', 'Copied', '…', 'a few', 'Sign-in refused. Try again.']);
   const found = new Set();
   for (const l of literals(BLOCK)) {
     if (/^[\w.-]+$/.test(l) && !/^[A-Z][a-z]+$/.test(l) && l !== 'Verified' && l !== 'Cancel' && l !== 'Copy' && l !== 'Copied' && l !== 'Open') continue; // ids, classes, codes
-    if (/^(\/|\?|https?:|application\/)/.test(l)) continue; // paths, query strings, content types
+    if (/^(\/|\?|https?:|tokenlock:|application\/)/.test(l)) continue; // paths, query strings, link prefixes, content types
     const pieces = l.split(/<[^>]*>/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
     for (const piece of pieces) for (const part of piece.split(/\s*(?:TOKENLOCK Authenticator)\s*/).concat(piece.includes('TOKENLOCK Authenticator') ? ['TOKENLOCK Authenticator'] : [])) {
       const t = part.trim(); if (!t || !/[A-Za-z]{2}/.test(t) && t !== '…') continue;

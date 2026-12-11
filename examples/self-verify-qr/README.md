@@ -17,7 +17,7 @@ issues its own pass, exactly as for a wallet sign-in.
 
 `qrRelay: 'hosted'` (the default) sends the QR hand-off through TOKENLOCK's hosted mailbox: the phone talks to
 tokenlock.ai, and your server reads the signature back and decides. The QR hand-off sends your site's address, the
-one-time sign-in message and the visitor's signature to tokenlock.ai for up to 12 minutes. Nothing else. Set
+one-time sign-in message and the visitor's signature to tokenlock.ai. Nothing else. Set
 `qrRelay: false` to turn the button off.
 
 `qrRelay: 'https://relay.example.com'` (experimental) answers the app's two routes on your own server
@@ -36,4 +36,5 @@ build that allows your host; today's app only opens tokenlock.ai.
 - The popup is hosted `gate.js` (1.2.0 or later): `ProveItGate.renderSigner(box, { message, onSigned, qr: { mode: 'own',
   base: '/api/tokenlock/qr', done } })`. Without `qr` it is the wallet picker as before.
 
-Sessions last 10 minutes. The app is iPhone only; on other phones and on computers the popup shows the QR code.
+A sign-in lasts 10 minutes and is used once; tokenlock.ai deletes the hand-off 2 minutes after that
+(12 minutes at most). The app is iPhone only; on other phones and on computers the popup shows the QR code.

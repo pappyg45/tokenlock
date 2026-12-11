@@ -294,10 +294,11 @@ export function qrSessions(o: QrSessionsOptions) {
   const mode: QrMode = MODE_OF[v.mode as keyof typeof MODE_OF];
   const viaHost = own ? new URL(own).hostname : null;
 
-  // Per-IP creates: 30 per 10 minutes (as PHP's tokenlock_ui_challenge_limit). Unknown IP: one shared bucket of 600.
+  // Per-IP creates: 90 per 10 minutes, a bucket of their own (an iPhone popup makes its session when the picker opens;
+  // wallet sign-in keeps its own limits). Unknown IP: one shared bucket of 600. Own relay sign-ins: 10 per session.
   const hits = new Map<string, number[]>();
-  function limited(ip: string | undefined): number | null {
-    const t = now(); const key = ip ? 'ip:' + ip : 'all'; const cap = ip ? 30 : 600;
+  function limited(ip: string | undefined, bucket?: string): number | null {
+    const t = now(); const key = bucket ?? (ip ? 'ip:' + ip : 'all'); const cap = bucket ? 10 : ip ? 90 : 600;
     const list = (hits.get(key) ?? []).filter((x) => x > t - 600_000);
     if (list.length >= cap) { hits.set(key, list); return Math.max(1, Math.ceil((list[0] + 600_000 - t) / 1000)); }
     list.push(t); hits.set(key, list);
@@ -458,6 +459,7 @@ export function qrSessions(o: QrSessionsOptions) {
         try { rec = await store.get(id); } catch { return fail(503, 'unavailable'); }
         if (!rec) return fail(404, 'not_found');
         if (rec.state !== 'pending' || expired(rec)) return fail(410, 'expired');
+        if (limited(undefined, 'signin:' + id) !== null) return fail(429, 'rate_limited'); // a few tries per session, then refused
         const b = body as Record<string, unknown>;
         if (!b || typeof b !== 'object' || Array.isArray(b) || Object.keys(b).sort().join(',') !== 'address,challenge_id,signature') return fail(400, 'bad_request');
         if (b.challenge_id !== rec.challenge_id) return fail(400, 'bad_challenge');

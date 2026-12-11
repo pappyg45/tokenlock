@@ -70,6 +70,7 @@ async function run(name, { mode = 'wallets', qr = 'hosted', ua = DESKTOP, plan =
   await page.evaluate((p) => Object.assign(window.__qr.plan, p), plan);
   const checks = await page.evaluate((n) => window.__qr.run(n), name);
   for (const [c, n, d] of checks) ok(c, `[${mode}/${qr}] ${n}`, d);
+  if (name === 'reuse') ok(outside.filter((u) => u === 'https://tokenlock.ai/q/AbCdEfGhIjKlMnOpQrStUvWxYz012345').length === 1, `[${mode}] reuse: the tap opens the reused session's link`, JSON.stringify(outside));
   if (name === 'iphone') ok(outside.includes('https://tokenlock.ai/q/AbCdEfGhIjKlMnOpQrStUvWxYz012345'), `[${mode}] iphone: the tap opens https://tokenlock.ai/q/<id> (the universal link)`, JSON.stringify(outside));
   ok(errors.length === 0, `[${mode}/${qr}] ${name}: no page errors`, errors.join(' | '));
   if (shot && SHOTS) {
@@ -93,6 +94,12 @@ await run('unsupported', { plan: { create: 400 }, shot: '7-not-available' });
 await run('anyname', { mode: 'token', qr: 'site', plan: { anyName: true } });
 await run('qrfail', { plan: { qrFail: true }, shot: '8-qr-failed' });
 await run('ratelimit', { plan: { create: 429 } });
+await run('refused', { plan: { status: ['pending', 'denied'], deny: 'captcha_required' } });
+await run('refused', { mode: 'token_self', plan: { status: ['denied'], deny: 'refused' } });
+await run('badlink', { plan: { link: 'https://evil.example/q/AbCdEfGhIjKlMnOpQrStUvWxYz012345' } });
+await run('reuse', { ua: IPHONE });
+await run('reuse', { mode: 'token', qr: 'site', ua: IPHONE });
+await run('skip', { ua: IPHONE });
 await run('startfail', { plan: { create: 503 } });
 await run('cancel', {});
 await run('close', {});

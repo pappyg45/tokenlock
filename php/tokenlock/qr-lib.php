@@ -28,6 +28,8 @@ define('TOKENLOCK_QR_KEEP_MS', 120000); // a record outlives its challenge so a 
 define('TOKENLOCK_QR_MAX_BYTES', 65536);
 define('TOKENLOCK_QR_ID_RE', '/^[A-Za-z0-9_-]{16,64}$/D');
 define('TOKENLOCK_QR_POLL_RE', '/^[A-Za-z0-9_-]{32}$/D');
+define('TOKENLOCK_QR_CREATE_LIMIT', 90); // QR session creates per IP per 10 minutes (separate from challenge.php's 30)
+define('TOKENLOCK_QR_SIGNIN_TRIES', 10); // own relay: sign-in attempts per session
 
 /** 'hosted', 'off' or the own relay's origin. */
 function tokenlock_qr_relay_setting($cfg = null)
@@ -470,7 +472,8 @@ function tokenlock_qr_create($m, $site, $store)
 {
     $relay = tokenlock_qr_relay_setting();
     $modeName = tokenlock_qr_mode_name($m['mode']);
-    $wait = tokenlock_ui_challenge_limit(); // the same bucket as challenge.php: 30 per IP per 10 minutes
+    // Its own bucket (not challenge.php's): an iPhone popup makes its session when the picker opens.
+    $wait = tokenlock_ui_challenge_limit(null, 'qr_create', TOKENLOCK_QR_CREATE_LIMIT);
     if ($wait !== null) {
         if (!headers_sent()) {
             header('Retry-After: ' . (int) $wait);
@@ -687,6 +690,9 @@ function tokenlock_qr_app_signin($id, $m, $site, $store)
     }
     if ($rec['state'] !== 'pending' || tokenlock_qr_expired($rec)) {
         tokenlock_qr_answer(410, array('ok' => false, 'code' => 'expired'));
+    }
+    if (tokenlock_ui_challenge_limit(null, 'qr_signin', TOKENLOCK_QR_SIGNIN_TRIES, 'session:' . $id) !== null) {
+        tokenlock_qr_answer(429, array('ok' => false, 'code' => 'rate_limited')); // a few tries per session, then refused
     }
     $b = json_decode((string) file_get_contents('php://input', false, null, 0, 16384), true);
     $keys = is_array($b) ? array_keys($b) : array();

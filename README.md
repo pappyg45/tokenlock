@@ -4,7 +4,7 @@
 
 Control what your partners and their AI agents can access. Give a vendor access to a private portal, or let its agent read one API endpoint. Your partner signs in with a Bitcoin wallet. You choose which wallets qualify and what each can do. Your content stays on your server.
 
-Visitors sign a one-time message with TOKENLOCK Authenticator, XCP Wallet, Horizon, Unisat, Xverse and Leather. Any Bitcoin wallet that signs BIP-322 messages works too. Nothing is paid or sent, and the private key never leaves the wallet or the app. They get a short-lived pass. Your middleware checks the pass with your secret key on every request to a locked path. You can revoke a pass, or sign a wallet out everywhere, from the [dashboard](https://tokenlock.ai/dashboard). For a Token only site that needs that revoke to take effect on the very next request, set `cache: false`.
+Visitors sign a one-time message with TOKENLOCK Authenticator, XCP Wallet, Unisat, Xverse, Leather and Horizon Wallet. Any Bitcoin wallet that signs BIP-322 messages works too. Nothing is paid or sent, and the private key never leaves the wallet or the app. They get a short-lived pass. Your middleware checks the pass with your secret key on every request to a locked path. You can revoke a pass, or sign a wallet out everywhere, from the [dashboard](https://tokenlock.ai/dashboard). For a Token only site that needs that revoke to take effect on the very next request, set `cache: false`.
 
 You choose the access rule in the dashboard, not in code:
 
@@ -79,14 +79,14 @@ Full example: `examples/self-verify-qr/`. Stores: `memoryQrStore()`, `fileQrStor
 - `'hosted'` (default): the phone talks to TOKENLOCK's hosted mailbox; your server posts its challenge there, reads
   the signature back and checks everything itself (signature, Approved Wallets, Token balances on your servers, its own
   single-use nonce) and issues its own pass. The mailbox never decides. The QR hand-off sends your site's address, the
-  one-time sign-in message and the visitor's signature to tokenlock.ai for up to 12 minutes. Nothing else. Set
+  one-time sign-in message and the visitor's signature to tokenlock.ai. Nothing else. Set
   `qrRelay: false` to turn the button off.
 - `false`: no TOKENLOCK Authenticator button; the routes answer 404 `qr_off`.
 - `'https://relay.example.com'` (experimental): your server answers the app's two routes itself (Node `qr.appExpress()`;
   PHP rewrite lines in `php/README.md`). Needs a TOKENLOCK Authenticator build that allows your host; today's app only
   opens tokenlock.ai.
 
-**Limits.** A session lasts 10 minutes and is used once. The app is iPhone only; elsewhere the popup shows the QR code.
+**Limits.** A sign-in lasts 10 minutes and is used once; tokenlock.ai deletes the hand-off 2 minutes after that (12 minutes at most). The app is iPhone only; elsewhere the popup shows the QR code.
 A site set to accept any name (`any_name`) shows the button disabled ("not available here").
 
 ## 0.6.12: passes follow the access rules; owner-signed lists (npm and PHP drop-in)
@@ -509,7 +509,7 @@ export default function SignIn() {
 }
 ```
 
-The button opens a picker (TOKENLOCK Authenticator first, then XCP Wallet, Horizon, Unisat, Xverse and Leather, and other browser wallets when installed) and always lets people paste a signature from any wallet with "Sign message" (Sparrow, Electrum, Bitcoin Core).
+The button opens a picker (TOKENLOCK Authenticator first, then XCP Wallet, Unisat, Xverse, Leather and Horizon Wallet, and other browser wallets when installed) and always lets people paste a signature from any wallet with "Sign message" (Sparrow, Electrum, Bitcoin Core).
 
 ## 5. Who is signed in: `getPass`
 

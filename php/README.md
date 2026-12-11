@@ -2,7 +2,7 @@
 
 **Zero-trust access for the token era.** Lock a section of a PHP site behind a Bitcoin wallet sign-in. Your content stays on your server.
 
-Visitors sign a one-time message with TOKENLOCK Authenticator, XCP Wallet, Horizon, Unisat, Xverse and Leather. Any Bitcoin wallet that signs BIP-322 messages works too. Nothing is paid or sent, and the private key never leaves the wallet or the app. They get a short-lived pass. Your page checks that pass with your secret key before anything is shown. You can revoke a pass, or sign a wallet out everywhere, from the [dashboard](https://tokenlock.ai/dashboard). For a Token only site that needs that revoke to take effect on the very next request, set `'cache' => false`.
+Visitors sign a one-time message with TOKENLOCK Authenticator, XCP Wallet, Unisat, Xverse, Leather and Horizon Wallet. Any Bitcoin wallet that signs BIP-322 messages works too. Nothing is paid or sent, and the private key never leaves the wallet or the app. They get a short-lived pass. Your page checks that pass with your secret key before anything is shown. You can revoke a pass, or sign a wallet out everywhere, from the [dashboard](https://tokenlock.ai/dashboard). For a Token only site that needs that revoke to take effect on the very next request, set `'cache' => false`.
 
 You choose the access rule in the [TOKENLOCK dashboard](https://tokenlock.ai/dashboard), not in this code:
 
@@ -33,7 +33,7 @@ It is on by default. Settings in `config.php` (see `config.sample.php`):
 
 | Setting | Values | Default |
 |---|---|---|
-| `'qr_relay'` | `'hosted'`: only the 12-minute QR hand-off goes through tokenlock.ai; every check stays on your server. `false`: no TOKENLOCK Authenticator button. `'https://relay.example.com'`: your own relay (experimental, below). | `'hosted'` |
+| `'qr_relay'` | `'hosted'`: only the QR hand-off goes through tokenlock.ai; every check stays on your server. `false`: no TOKENLOCK Authenticator button. `'https://relay.example.com'`: your own relay (experimental, below). | `'hosted'` |
 | `'qr_store'` | `'file'`, `'sqlite'` (needs `pdo_sqlite`) or `'redis'` (set `'qr_redis'` to a connected phpredis or Predis client) | `'file'` |
 | `'qr_dir'` | an absolute folder outside every web root, for the file and sqlite stores | `<tokenlock-data>/qr` |
 
@@ -42,9 +42,9 @@ quietly replaced by a default. Hosted Token only uses just `'qr_relay' => false`
 checked).
 
 **What leaves your server.** The QR hand-off sends your site's address, the one-time sign-in message and the visitor's
-signature to tokenlock.ai for up to 12 minutes. Nothing else. Set `'qr_relay' => false` to turn the button off.
+signature to tokenlock.ai. Nothing else. Set `'qr_relay' => false` to turn the button off.
 
-**Limits.** A session lasts 10 minutes and is used once. The app is iPhone only; elsewhere the popup shows the QR code.
+**Limits.** A sign-in lasts 10 minutes and is used once; tokenlock.ai deletes the hand-off 2 minutes after that (12 minutes at most). The app is iPhone only; elsewhere the popup shows the QR code.
 `qr.php` uses `curl` for the relay call.
 
 **Own relay (experimental).** With `'qr_relay' => 'https://your-site.example'` your server answers the app's two routes

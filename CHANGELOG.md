@@ -22,10 +22,11 @@ nothing to do for hosted sites** (they get TOKENLOCK Authenticator from `gate.js
   1.5 s. Elsewhere the popup shows a QR code of the same link and a match code that the app shows too. The browser polls
   every 1.5 s (3 s while hidden), then claims the pass once and ends the way a wallet sign-in ends. The app signs the
   same 8-line message with its signing key.
-- **`qrRelay` (npm) / `'qr_relay'` (PHP).** `'hosted'` (default): only the 12-minute hand-off goes through TOKENLOCK's
+- **`qrRelay` (npm) / `'qr_relay'` (PHP).** `'hosted'` (default): only the hand-off goes through TOKENLOCK's
   hosted mailbox. Your server posts its challenge, reads the signature back and checks everything itself (signature,
   Approved Wallets, Token balances, its own single-use nonce); the mailbox never decides. What leaves your server: the
-  site's address, the one-time sign-in message and the visitor's signature, for up to 12 minutes. `false`: no button
+  site's address, the one-time sign-in message and the visitor's signature, deleted 2 minutes after the 10-minute
+  sign-in ends. `false`: no button
   (every route answers 404 `qr_off`). An https origin: your own relay answering the app's two routes (experimental;
   today's app only opens tokenlock.ai). Hosted Token only (PHP `token` mode, `gate.js`) uses TOKENLOCK's own QR
   sessions with the site key and is not affected by `qrRelay` except `false`.
@@ -33,7 +34,7 @@ nothing to do for hosted sites** (they get TOKENLOCK Authenticator from `gate.js
   site, siteName, store, qrRelay, hostedRelay, fetch, timeoutMs })` with `handle()` (web-standard), `express()`,
   `appRoutes()` / `appExpress()` (own relay); stores `memoryQrStore()`, `fileQrStore(dir)` (0700 / 0600, atomic) and
   `redisQrStore(client)` (compare-and-set in one script). Bad options throw `bad_config` at construction. Browser
-  routes are same-origin only; 30 creates per IP per 10 minutes (429 with `Retry-After`). Poll keys are 24 random bytes,
+  routes are same-origin only; 90 creates per IP per 10 minutes, a bucket of their own (429 with `Retry-After`). Poll keys are 24 random bytes,
   kept only as SHA-256. An any-name site answers 400 `qr_not_supported`. Example: `examples/self-verify-qr/`.
 - **New PHP files.** `qr.php` (`?op=create`, `?op=status&id=…` with `X-Poll-Key`, `?op=claim&id=…`; the own-relay
   routes `session`, `signin` and `q`), `qr-lib.php` (blocked by `.htaccess`) and `qrcode.js` (qrcode-generator 1.4.4,
@@ -42,6 +43,11 @@ nothing to do for hosted sites** (they get TOKENLOCK Authenticator from `gate.js
   `qr_*` values are 500 `bad_config` and no button, never a silent default. `signin-ui.php`: the challenge and verify
   handlers are split into callable functions with the same outputs, and the script tag gets `data-qr` and
   `data-qr-url`.
+- **Review follow-ups.** Any refusal code other than the three the app words reads "Sign-in refused. Try again."
+  (`captcha_required`, PHP `refused`, ...). The popup refuses a session whose link host is not the `host=` of its app
+  link. On an iPhone the session made ahead of the tap is kept for the page and reused when the popup opens again; none
+  is made if the popup closes before its buttons appear. QR creates have their own limit (90 per IP per 10 minutes,
+  separate from `challenge.php`'s 30). The own relay allows 10 sign-in attempts per session (then 429).
 - **Refusals in the popup.** "This key isn't approved for this site.", "This key doesn't hold the Token this site
   needs.", "Can't check Tokens right now. Try again in a moment.", "This sign-in expired. Start again.", "Too many
   tries. Wait N seconds and try again." and "Could not start the sign-in. Try again in a moment.", each with Start again.

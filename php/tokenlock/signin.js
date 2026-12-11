@@ -189,8 +189,11 @@
   var AUTH_REFUSED = {
     not_on_approved_list: 'This key isn\'t approved for this site.',
     not_token_holder: 'This key doesn\'t hold the Token this site needs.',
-    lookup_failed: 'Can\'t check Tokens right now. Try again in a moment.'
+    lookup_failed: 'Can\'t check Tokens right now. Try again in a moment.',
+    refused: 'Sign-in refused. Try again.' // any other refusal (captcha_required, refused, ...)
   };
+  /** The three refusals the app words get their own line; any other code is the plain refusal. */
+  function refusal(code) { return code === 'not_on_approved_list' || code === 'not_token_holder' || code === 'lookup_failed' ? AUTH_REFUSED[code] : AUTH_REFUSED.refused; }
   var AUTH_EXPIRED = 'This sign-in expired. Start again.';
   var AUTH_START_FAILED = 'Could not start the sign-in. Try again in a moment.';
   function isIOS() {
@@ -201,6 +204,10 @@
   var POLLKEY_RE = /^[A-Za-z0-9_-]{32}$/;
   var LINK_RE = /^https:\/\/[A-Za-z0-9.-]+(:\d{1,5})?\/q\/[A-Za-z0-9_-]{16,64}$|^http:\/\/(127\.0\.0\.1|localhost)(:\d{1,5})?\/q\/[A-Za-z0-9_-]{16,64}$/;
   var DEEP_RE = /^tokenlock:\/\/q\/[A-Za-z0-9_-]{16,64}\?host=[A-Za-z0-9.%-]+$/;
+  /** The link and the app link name the same host and the same session id (the app opens the host it is given). */
+  function sameHost(d) {
+    try { return new URL(d.link).host === decodeURIComponent(d.deep_link.split('?host=')[1]) && d.deep_link.indexOf('tokenlock://q/' + d.link.split('/q/')[1] + '?') === 0; } catch (e) { return false; }
+  }
   /** QR codes: qrcode.js from this folder, loaded once, only when a computer needs one. */
   var qrLoad = null;
   function loadQr() {
@@ -245,6 +252,9 @@
       claim: function (s) { return qfetch(QR_URL + '?op=claim&id=' + encodeURIComponent(s.session_id), { method: 'POST', credentials: same.credentials, headers: same.headers, body: JSON.stringify({ poll_key: s.poll_key, next: q.next || '' }) }); }
     };
   }
+  // iPhone / iPad: one session made ahead of the tap, kept for the page, so re-opening the popup reuses it (no new create)
+  // while it has more than a minute left. key: where the session was made (mode and URL).
+  var PRE = { key: '', s: null, p: null };
   /**
    * The Authenticator button (first in the grid) and its panel. q: { mode, anyName, next, done(result) }. done runs the
    * same ending as a wallet sign-in; it throws to show an error. Returns { stop }.
@@ -257,12 +267,14 @@
     function disable() { b.disabled = true; b.innerHTML = esc(AUTH) + '<small>not available here</small>'; }
     if (q.anyName) { disable(); return { stop: function () {} }; }
     function fresh(s) { return s && Date.parse(s.expires_at) - Date.now() > 60000; }
+    var preKey = q.mode + '|' + (q.mode === 'site' ? API : QR_URL);
+    function takePre() { var s = st.pre; st.pre = null; if (PRE.s === s) { PRE.s = null; PRE.p = null; } return s; }
     function create() {
       return ops.create().then(function (d) {
         if (d.__status === 429) throw new Error('Too many tries. Wait ' + (/^\d{1,5}$/.test(d.__retry || '') ? d.__retry : 'a few') + ' seconds and try again.');
         if (d.__status === 400 && d.code === 'qr_not_supported') { var e = new Error('qr_not_supported'); e.unsupported = true; throw e; }
         if (!d.ok || !SESSION_RE.test(d.session_id || '') || !POLLKEY_RE.test(d.poll_key || '') || !LINK_RE.test(d.link || '') || !DEEP_RE.test(d.deep_link || '')
-          || !/^[A-HJ-NP-Z2-9]{4,8}$/.test(d.match_code || '')) throw new Error(AUTH_START_FAILED);
+          || !/^[A-HJ-NP-Z2-9]{4,8}$/.test(d.match_code || '') || !sameHost(d)) throw new Error(AUTH_START_FAILED);
         return d;
       }, function (e) { throw (e && e.message === AUTH_START_FAILED) ? e : new Error(AUTH_START_FAILED); });
     }
@@ -273,7 +285,7 @@
     function finish(seq, s) {
       ops.claim(s).then(function (r) {
         if (seq !== st.seq) return;
-        if (r.__status === 409 && r.code === 'denied') { say(AUTH_REFUSED[r.reason] || AUTH_REFUSED.not_on_approved_list, 'tl-bad'); return again(); }
+        if (r.__status === 409 && r.code === 'denied') { say(refusal(r.reason), 'tl-bad'); return again(); }
         var good = q.mode === 'site' ? (r.valid === true && typeof r.pass === 'string') : (r.ok === true);
         if (r.__status !== 200 || !good) { say(r.__status === 410 || r.__status === 404 ? AUTH_EXPIRED : AUTH_START_FAILED, 'tl-bad'); return again(); }
         say('Verified', 'tl-ok');
@@ -287,7 +299,7 @@
       ops.status(s).then(function (d) {
         if (seq !== st.seq) return;
         if (d.status === 'approved') return finish(seq, s);
-        if (d.status === 'denied') { say(AUTH_REFUSED[d.code] || (d.code === 'expired' ? AUTH_EXPIRED : AUTH_REFUSED.not_on_approved_list), 'tl-bad'); return again(); }
+        if (d.status === 'denied') { say(d.code === 'expired' ? AUTH_EXPIRED : refusal(d.code), 'tl-bad'); return again(); }
         if (d.status === 'expired' || d.status === 'not_found' || Date.now() >= Date.parse(s.expires_at)) { say(AUTH_EXPIRED, 'tl-bad'); return again(); }
         st.timer = setTimeout(function () { poll(seq, s); }, document.hidden ? POLL_MS * 2 : POLL_MS);
       }, function () { if (seq === st.seq) st.timer = setTimeout(function () { poll(seq, s); }, POLL_MS * 2); });
@@ -344,7 +356,7 @@
       var seq = ++st.seq;
       // iPhone / iPad: a session made when the grid was drawn lets this tap open the app with no async gap.
       if (st.ios && fresh(st.pre)) {
-        var s = st.pre; st.pre = null; show(s);
+        var s = takePre(); show(s);
         location.assign(s.link); // the universal link, checked by LINK_RE in create(); never from ?next=
         st.open = setTimeout(function () { var a = st.panel && st.panel.querySelector('.tl-auth-open'); if (a && !document.hidden) a.hidden = false; }, 1500);
         return;
@@ -369,8 +381,19 @@
       });
     }
     b.onclick = function (ev) { ev.preventDefault(); start(); };
-    if (st.ios) create().then(function (s) { st.pre = s; }, function (e) { if (e && e.unsupported) disable(); st.pre = null; });
-    return { stop: function () { close(); document.removeEventListener('visibilitychange', onVisible); } };
+    // The session made ahead of the tap: the page's fresh one if there is one; none at all if the popup closed before it
+    // drew this button; one made while the popup closes is kept for the next opening (never polled).
+    if (st.ios) {
+      if (PRE.key === preKey && fresh(PRE.s)) st.pre = PRE.s;
+      else if (document.body && document.body.contains(grid)) {
+        if (PRE.key !== preKey || !PRE.p || (PRE.s && !fresh(PRE.s))) {
+          PRE.key = preKey; PRE.s = null;
+          PRE.p = create().then(function (s) { if (PRE.key === preKey) PRE.s = s; return s; }, function (e) { if (PRE.key === preKey) PRE.p = null; throw e; });
+        }
+        PRE.p.then(function (s) { if (!st.gone && fresh(s) && PRE.s === s) st.pre = s; }, function (e) { if (e && e.unsupported && !st.gone) disable(); });
+      }
+    }
+    return { stop: function () { st.gone = true; close(); document.removeEventListener('visibilitychange', onVisible); } };
   }
 
   // ------------------------------------------------------------------ modal (gate.js 1.1.0 look)

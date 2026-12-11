@@ -295,7 +295,7 @@ it never evaluates a list or a balance and never issues a pass. The site's serve
 mailbox's poll key (never given to the browser), claims `{ address, signature, challenge_id }` once, and verifies
 everything itself (`tokenSelfVerify().verify` / `tokenlock_sv` sign-in: signature, then list or holdings, then its own
 single-use nonce). A signature for another message or nonce is refused locally. Sent to tokenlock.ai: the site's
-address, the one-time message and the visitor's signature, kept at most 12 minutes.
+address, the one-time message and the visitor's signature, deleted 2 minutes after the 10-minute sign-in ends.
 
 **Browser routes on the site** (same origin only; no CORS): `POST <qr>/create` →
 `{ ok, session_id, poll_key, link, deep_link, match_code, expires_at, mode }` (a local id and a new local poll key);

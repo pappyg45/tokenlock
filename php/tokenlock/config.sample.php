@@ -102,12 +102,12 @@ return array(
     // Each Approved Wallet in a plain list may open every page this copy protects.
 
     // 0.6.13: TOKENLOCK Authenticator (QR and phone hand-off) in the sign-in popup. On by default.
-    // 'qr_relay' => 'hosted',      // 'hosted' (default): only the 12-minute QR hand-off goes through tokenlock.ai; the check stays here.
+    // 'qr_relay' => 'hosted',      // 'hosted' (default): only the QR hand-off goes through tokenlock.ai; the check stays here.
     //                              // false: no Authenticator button.   'https://relay.example.com': your own relay (experimental).
     // 'qr_store' => 'file',        // 'file' (default), 'sqlite', or 'redis' (also set 'qr_redis' => $yourRedisObject in a PHP config)
     // 'qr_dir'   => '/home/you/tokenlock-data/qr',   // optional; default <tokenlock-data>/qr
     // The hand-off sends your site's address, the one-time sign-in message and the visitor's signature to tokenlock.ai
-    // for up to 12 minutes. Nothing else. A wrong value is a configuration error (500, reason in the error log, no button).
+    // (deleted 2 minutes after the 10-minute sign-in ends). Nothing else. A wrong value is a configuration error (500, reason in the error log, no button).
     // Token only through the TOKENLOCK API needs only 'site_key'; there 'qr_relay' => false is the one setting that counts.
 
     // Enterprise access controls (sites with registered keys): the page path, method and environment are sent

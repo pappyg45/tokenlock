@@ -506,8 +506,10 @@ define('TOKENLOCK_CHALLENGE_WINDOW_S', 600);
  * 0.6.10: count this challenge request against its IP (a keyed hash, never the IP itself), in
  * <tokenlock-data>/ratelimit/<hash>.json under flock. Returns null when allowed, or the seconds to wait. When the data
  * folder is unavailable the limit is skipped with one notice (it never blocks sign-in on its own).
+ * 0.6.13: $bucket / $limit give TOKENLOCK Authenticator its own counts (qr-lib.php); $subject counts something other than
+ * the IP (a QR session id). The defaults are the challenge bucket exactly as before (same files, same keys).
  */
-function tokenlock_ui_challenge_limit($now = null)
+function tokenlock_ui_challenge_limit($now = null, $bucket = 'challenge', $limit = TOKENLOCK_CHALLENGE_LIMIT, $subject = null)
 {
     $now = $now === null ? time() : (int) $now;
     list($data) = tokenlock_data_dir_resolve();
@@ -516,7 +518,7 @@ function tokenlock_ui_challenge_limit($now = null)
         tokenlock_notice_once('ratelimit_off', '[TOKENLOCK] challenge rate limit is off: the private data folder is not available (set data_dir).');
         return null;
     }
-    list($ip) = tokenlock_log_client_ip(tokenlock_trusted_proxies()); // the same proxies as the sign-in log
+    list($ip) = $subject === null ? tokenlock_log_client_ip(tokenlock_trusted_proxies()) : array($subject); // the same proxies as the sign-in log
     $key = tokenlock_log_ip_key($data);
     if ($key === null || !is_string($ip) || $ip === '') {
         return null;
@@ -524,7 +526,7 @@ function tokenlock_ui_challenge_limit($now = null)
     if (random_int(1, 50) === 1) {
         tokenlock_ui_ratelimit_gc($dir, TOKENLOCK_CHALLENGE_WINDOW_S, $now);
     }
-    $f = $dir . '/' . substr(hash_hmac('sha256', 'challenge|' . $ip, $key), 0, 32) . '.json';
+    $f = $dir . '/' . substr(hash_hmac('sha256', $bucket . '|' . $ip, $key), 0, 32) . '.json';
     $old = umask(0077);
     $h = @fopen($f, 'c+');
     umask($old);
@@ -538,7 +540,7 @@ function tokenlock_ui_challenge_limit($now = null)
         $list = is_array($list) ? array_values(array_filter($list, function ($t) use ($now) {
             return is_int($t) && $t > $now - TOKENLOCK_CHALLENGE_WINDOW_S && $t <= $now + 60;
         })) : array();
-        if (count($list) >= TOKENLOCK_CHALLENGE_LIMIT) {
+        if (count($list) >= $limit) {
             $wait = max(1, min($list) + TOKENLOCK_CHALLENGE_WINDOW_S - $now);
         } else {
             $list[] = $now;
