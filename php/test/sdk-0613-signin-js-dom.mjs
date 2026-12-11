@@ -36,6 +36,8 @@ function open({ mode = 'wallets', qr = 'hosted', ua = DESKTOP, src = SIGNIN, qrc
   vc.on('jsdomError', (e) => { const m = String(e && e.message || e); if (/navigation/i.test(m)) navs.push(m); else errors.push(m); });
   const dom = new JSDOM(page(mode, qr), { url: ORIGIN + '/tokenlock/signin.php', runScripts: 'outside-only', pretendToBeVisual: true, userAgent: ua, virtualConsole: vc });
   const w = dom.window;
+  // jsdom ignores the userAgent constructor option for navigator.userAgent, so set it here (signin.js reads navigator.userAgent).
+  Object.defineProperty(w.navigator, 'userAgent', { get: () => ua, configurable: true });
   // As the script tag would run it: document.currentScript is null under eval, so signin.js finds its tag by the attribute.
   if (scen) w.eval(SCEN);
   if (qrcode) w.eval(QRCODE);
