@@ -297,12 +297,15 @@ export function qrSessions(o: QrSessionsOptions) {
   // Per-IP creates: 90 per 10 minutes, a bucket of their own (an iPhone popup makes its session when the picker opens;
   // wallet sign-in keeps its own limits). Unknown IP: one shared bucket of 600. Own relay sign-ins: 10 per session.
   const hits = new Map<string, number[]>();
+  let swept = now();
   function limited(ip: string | undefined, bucket?: string): number | null {
     const t = now(); const key = bucket ?? (ip ? 'ip:' + ip : 'all'); const cap = bucket ? 10 : ip ? 90 : 600;
     const list = (hits.get(key) ?? []).filter((x) => x > t - 600_000);
     if (list.length >= cap) { hits.set(key, list); return Math.max(1, Math.ceil((list[0] + 600_000 - t) / 1000)); }
     list.push(t); hits.set(key, list);
-    if (hits.size > 50_000) for (const [k, l] of hits) if (!l.some((x) => x > t - 600_000)) hits.delete(k);
+    // Drop keys with nothing in the window: every 10 minutes (the per-session 'signin:<id>' keys of ended sessions go
+    // within one window), and at once if the map grows large.
+    if (hits.size > 50_000 || t - swept > 600_000) { swept = t; for (const [k, l] of hits) if (!l.some((x) => x > t - 600_000)) hits.delete(k); }
     return null;
   }
 
