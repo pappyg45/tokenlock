@@ -333,3 +333,40 @@ test('the session JSON passes the app validator for all three modes (mailbox), a
     assert.deepEqual((await qr.claim(c.session_id, c.poll_key)).map((x, i) => (i ? x.code : x)), [410, 'expired']);
   }
 });
+
+// ------------------------------------------------------------------ N9 (0.6.14)
+// The relay answers the phone "accepted" for any good signature, so this server tells the relay what it decided. The phone then
+// reads it (GET /:id/verdict): "Access granted" only for a real grant, "Access denied" plus the reason otherwise.
+const verdictOf = async (c) => (await guarded(c.link.replace('/q/', '/api/v1/gate/qr-session/') + '/verdict')).json();
+test('N9 the verdict the phone reads is what this server decided: granted, not listed, no Token, lookup failed', async () => {
+  const A = freshKey(), B = freshKey();
+  let r = await run(qrFor(verifierFor('wallets', { listed: [A.p2wpkh] })), A, 'legacy');
+  assert.deepEqual(await verdictOf(r.c), { verdict: 'granted' });
+  r = await run(qrFor(verifierFor('wallets', { listed: [A.p2wpkh] })), B, 'bip322');
+  assert.equal(r.app.ack.code, 'accepted', 'the app still hears accepted from the mailbox');
+  assert.deepEqual(await verdictOf(r.c), { verdict: 'denied', code: 'not_on_approved_list' }, 'the 11:54 bug: a refused key is not "Access granted"');
+  r = await run(qrFor(verifierFor('wallets_token', { listed: [A.p2wpkh, B.p2wpkh], holders: [A.p2wpkh] })), B, 'legacy');
+  assert.deepEqual(await verdictOf(r.c), { verdict: 'denied', code: 'not_token_holder' });
+  r = await run(qrFor(verifierFor('token', { holders: [A.p2wpkh], down: true })), A, 'legacy');
+  assert.deepEqual(await verdictOf(r.c), { verdict: 'denied', code: 'lookup_failed' });
+  assert.ok(!JSON.stringify(await verdictOf(r.c)).includes(A.p2wpkh), 'no address in the verdict');
+});
+test('N9 a relay with no verdict route (older than 0.6.14): sign-in still works, nothing throws, the phone has no verdict', async () => {
+  mock.faults.verdict = 'off';
+  try {
+    const A = freshKey(), B = freshKey();
+    const qr = qrFor(verifierFor('wallets', { listed: [A.p2wpkh] }));
+    let r = await run(qr, A, 'legacy');
+    assert.equal(r.s.status, 'approved');
+    assert.deepEqual(await verdictOf(r.c), { ok: false, code: 'not_found' }, 'no verdict route: 404 (the app says "Signed")');
+    r = await run(qr, B, 'bip322');
+    assert.deepEqual([r.s.status, r.s.code], ['denied', 'not_on_approved_list']);
+  } finally { mock.faults.verdict = null; }
+});
+test('N9 the report carries only the decision: no address, signature or pass', async () => {
+  const before = mock.hits.length;
+  const A = freshKey();
+  await run(qrFor(verifierFor('wallets', { listed: [A.p2wpkh] })), A, 'legacy');
+  const posts = mock.hits.slice(before).filter((h) => h.method === 'POST' && h.path.endsWith('/verdict'));
+  assert.equal(posts.length, 1, 'exactly one report per decided sign-in');
+});

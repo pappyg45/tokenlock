@@ -5,8 +5,11 @@
 //   POST /api/v1/gate/qr-session/:id/signin       the app's signature: checked over the exact message, nonce single use, state "signed"
 //   GET  /api/v1/gate/qr-session/:id/status       X-Poll-Key: pending | signed | expired
 //   POST /api/v1/gate/qr-session/:id/claim        {poll_key}: the signature, once
+//   POST /api/v1/gate/qr-session/:id/verdict      {poll_key, verdict: granted|denied, code?}: the site's decision, once (0.6.14)
+//   GET  /api/v1/gate/qr-session/:id/verdict      what the app reads: {verdict: pending} | {verdict: granted} | {verdict: denied, code}
 // The mailbox only checks "a valid signature over this exact message"; it never evaluates a list and never mints a pass.
 // Faults (tests): claimFault 'other-signature' | 'other-nonce' | 'garbage' | 'http-500'; statusFault 'down'.
+// faults.verdict = 'off' makes both verdict routes 404, like a relay older than 0.6.14.
 //   node test/lib/qr-relay-mock.mjs        prints "mock <origin>" and serves until killed (PHP tests)
 import http from 'node:http';
 import { randomBytes, randomInt, createHash } from 'node:crypto';
@@ -29,7 +32,7 @@ export function startRelayMock({ now = () => Date.now(), port = 0 } = {}) {
   const sessions = new Map();
   const used = new Set();
   const hits = [];
-  const faults = { claim: null, status: null };
+  const faults = { claim: null, status: null, verdict: null };
   let origin = '';
   const json = (res, st, body, extra = {}) => { const t = JSON.stringify(body); res.writeHead(st, { 'content-type': 'application/json', 'cache-control': 'no-store', 'content-length': Buffer.byteLength(t), ...extra }); res.end(t); };
   const server = http.createServer((req, res) => {
@@ -98,6 +101,24 @@ export function startRelayMock({ now = () => Date.now(), port = 0 } = {}) {
         if (faults.claim === 'other-nonce') out.challenge_id = 'f'.repeat(32);
         if (faults.claim === 'other-signature') out.signature = faults.signature;
         return json(res, 200, out);
+      }
+      if (p.length === 6 && p[5] === 'verdict' && faults.verdict !== 'off') {
+        const CODES = ['not_on_approved_list', 'not_token_holder', 'lookup_failed', 'expired', 'refused', 'captcha_required'];
+        if (req.method === 'GET') {
+          if (!s) return json(res, 404, { ok: false, code: 'not_found' });
+          return json(res, 200, s.verdict ? s.verdict : { verdict: 'pending' });
+        }
+        if (req.method === 'POST') {
+          if (!pollOk) return json(res, 404, { ok: false, code: 'not_found' });
+          const b = body;
+          const keys = b && typeof b === 'object' && !Array.isArray(b) ? Object.keys(b).filter((k) => k !== 'poll_key').sort().join(',') : '?';
+          const good = b && ((b.verdict === 'granted' && keys === 'verdict') || (b.verdict === 'denied' && keys === 'code,verdict' && CODES.includes(b.code)));
+          if (!good) return json(res, 400, { ok: false, code: 'bad_request' });
+          if (s.state !== 'signed') return json(res, 409, { ok: false, code: 'not_signed' });
+          if (s.verdict) return json(res, 409, { ok: false, code: 'already_set' });
+          s.verdict = b.verdict === 'granted' ? { verdict: 'granted' } : { verdict: 'denied', code: b.code };
+          return json(res, 200, { ok: true });
+        }
       }
       return json(res, 404, { ok: false, code: 'not_found' });
     });

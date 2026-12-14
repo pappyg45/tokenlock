@@ -172,6 +172,7 @@
       ok(panel.querySelector('.tl-auth-step') && panel.querySelector('.tl-auth-step').textContent === 'Scan with TOKENLOCK Authenticator', name + ': "Scan with TOKENLOCK Authenticator"');
       var stl = panel.querySelector('.tl-auth-status');
       ok(stl.textContent === 'Waiting for TOKENLOCK Authenticator…' && stl.getAttribute('role') === 'status', name + ': waiting');
+      ok(panel.getAttribute('data-tokenlock-signin') === 'https://tokenlock.ai/q/' + SESSION, name + ': the sign-in link marker the TOKENLOCK extension reads (0.6.14)');
       if (name === 'desktop') { window.__qr.waitDone = panel; return out; }
       if (name === 'cancel') {
         await wait(1700);
@@ -200,6 +201,7 @@
       var end = await until(function () { return /tl-ok|tl-bad/.test(stl.className) ? stl : null; }, 6000);
       if (name === 'verified') {
         ok(end && end.textContent === 'Verified' && end.className === 'tl-auth-status tl-ok' && panel.className === 'tl-auth tl-done', 'verified: "Verified" (green)');
+        ok(!panel.hasAttribute('data-tokenlock-signin'), 'verified: the marker is gone once the sign-in ends');
         var said = await until(function () { var s = document.querySelector('.pig-status.pig-ok'); return s && /^Signed in as /.test(s.textContent) ? s : null; });
         ok(!!said && said.textContent === 'Signed in as ' + ADDR, 'verified: then the wallet ending: "Signed in as <address>"');
         var cl = calls.filter(function (c) { return /claim/.test(c.url); });
@@ -211,6 +213,7 @@
       var want = { denied: 'This key isn\'t approved for this site.', noToken: 'This key doesn\'t hold the Token this site needs.', lookup: 'Can\'t check Tokens right now. Try again in a moment.', expired: 'This sign-in expired. Start again.', refused: 'Sign-in refused. Try again.' }[name];
       ok(end && end.textContent === want && end.className === 'tl-auth-status tl-bad', name + ': "' + want + '"', end && end.textContent);
       ok(!panel.querySelector('.tl-auth-again').hidden && panel.querySelector('.tl-auth-again').textContent === 'Start again', name + ': Start again');
+      ok(!panel.hasAttribute('data-tokenlock-signin'), name + ': the marker is gone once the sign-in is refused');
       ok(!calls.some(function (c) { return /claim/.test(c.url); }), name + ': no claim');
       window.__qr.waitDone = panel;
       return out;

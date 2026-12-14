@@ -171,7 +171,7 @@ npm `@tokenlock/sdk` stays **0.6.6**. The PHP drop-in is **0.6.7**: the Approved
 
 ## 0.6.6: sign-in errors that name the cause; Token only settings fix
 
-Current release: npm `@tokenlock/sdk` **0.6.13**, PHP drop-in **0.6.13**. No access decision changes:
+Current release: npm `@tokenlock/sdk` **0.6.14**, PHP drop-in **0.6.14**. No access decision changes:
 
 - **Self-verify reasons (Node and PHP, the same text):** `not_registered` reads "This wallet is not an Approved Wallet
   for this site." (Node used older wording), and the Approved Wallets sign-in with no policy configured reads "This

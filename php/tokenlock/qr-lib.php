@@ -1,6 +1,6 @@
 <?php
 /**
- * TOKENLOCK PHP drop-in 0.6.13: TOKENLOCK Authenticator sign-in (QR on a desktop, the app on an iPhone) for the
+ * TOKENLOCK PHP drop-in 0.6.14: TOKENLOCK Authenticator sign-in (QR on a desktop, the app on an iPhone) for the
  * self-verify modes (Approved Wallets, Approved Wallets + TOKEN, Token only with 'token_check' source 'self').
  * Blocked from the web by .htaccess; qr.php is the endpoint.
  *
@@ -558,6 +558,32 @@ function tokenlock_qr_create($m, $site, $store)
         'expires_at' => $lines[2], 'mode' => $modeName));
 }
 
+/**
+ * 0.6.14: tell the TOKENLOCK relay what this site decided, so the phone shows "Access granted" or "Access denied" and never
+ * "Access granted" for a signature this site refused (the relay only ever says "accepted" when the signature is good).
+ * One short call, best effort: if it fails, the phone says "Signed" and "Check the site". It carries no address, no
+ * signature and no pass: only granted, or denied with one of the refusal codes.
+ */
+function tokenlock_qr_report_verdict($rec, $to)
+{
+    if (!isset($rec['relay']['base'], $rec['relay']['session_id'], $rec['relay']['poll_key']) || !isset($to['state'])) {
+        return;
+    }
+    $rl = $rec['relay'];
+    if ($to['state'] === 'approved') {
+        $body = array('poll_key' => $rl['poll_key'], 'verdict' => 'granted');
+    } elseif ($to['state'] === 'denied') {
+        $body = array('poll_key' => $rl['poll_key'], 'verdict' => 'denied', 'code' => isset($to['code']) && is_string($to['code']) ? $to['code'] : 'refused');
+    } else {
+        return;
+    }
+    try {
+        tokenlock_qr_relay_call($rl['base'], 'POST', '/api/v1/gate/qr-session/' . rawurlencode($rl['session_id']) . '/verdict', $body);
+    } catch (Throwable $e) {
+        // the phone shows "Signed" instead
+    }
+}
+
 /** Check the signature here (verify.php's steps: own nonce store, list, Token check) and store the outcome. */
 function tokenlock_qr_decide($rec, $sig, $m, $site, $store)
 {
@@ -611,9 +637,12 @@ function tokenlock_qr_resolve_hosted($rec, $m, $site, $store)
         || !is_string($c['address']) || !is_string($c['signature']) || !is_string($c['challenge_id'])) {
         $to = array('state' => 'denied', 'code' => $cs === 410 ? 'expired' : 'refused');
         call_user_func($store['swap'], $rec['id'], 'resolving', $to);
+        tokenlock_qr_report_verdict($rec, $to);
         return tokenlock_qr_patch($rec, $to);
     }
-    return tokenlock_qr_decide($rec, $c, $m, $site, $store);
+    $out = tokenlock_qr_decide($rec, $c, $m, $site, $store);
+    tokenlock_qr_report_verdict($rec, $out);
+    return $out;
 }
 
 /** GET qr.php?op=status&id=... */

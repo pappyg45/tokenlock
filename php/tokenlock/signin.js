@@ -1,4 +1,4 @@
-/*! TOKENLOCK PHP drop-in 0.6.13: sign-in UI (card button, wallet modal, one-click sign, auto-submit, paste fallback).
+/*! TOKENLOCK PHP drop-in 0.6.14: sign-in UI (card button, wallet modal, one-click sign, auto-submit, paste fallback).
  * Wallet detection follows gate.js 1.1.0, but XCP Wallet is labelled "XCP Wallet" (0.6.4; was "Bitcoin wallet") (window.xcpwallet, with the
  * xcp-wallet#discover / xcp-wallet#initialized wait), then Unisat, Xverse, Leather and Horizon Wallet.
  *
@@ -45,7 +45,7 @@
   var FALLBACK = safePath(attr('data-fallback', ''), '/holders/');
   var QR = attr('data-qr', 'off'); // 0.6.13: site | hosted | own | off
   var QR_URL = safePath(attr('data-qr-url', ''), '/tokenlock/qr.php');
-  var VERSION = '0.6.13';
+  var VERSION = '0.6.14';
 
   var COPY = {
     token: { title: 'Sign in with your Token' },
@@ -281,7 +281,7 @@
     function stop() { clearTimeout(st.timer); clearTimeout(st.open); st.timer = 0; st.open = 0; }
     function close() { stop(); st.seq++; st.s = null; if (st.panel) st.panel.remove(); st.panel = null; }
     function say(text, cls) { var x = st.panel && st.panel.querySelector('.tl-auth-status'); if (x) { x.textContent = text; x.className = 'tl-auth-status' + (cls ? ' ' + cls : ''); } }
-    function again() { var a = st.panel && st.panel.querySelector('.tl-auth-again'); if (a) a.hidden = false; stop(); }
+    function again() { var a = st.panel && st.panel.querySelector('.tl-auth-again'); if (a) a.hidden = false; if (st.panel) st.panel.removeAttribute('data-tokenlock-signin'); stop(); }
     function finish(seq, s) {
       ops.claim(s).then(function (r) {
         if (seq !== st.seq) return;
@@ -289,6 +289,7 @@
         var good = q.mode === 'site' ? (r.valid === true && typeof r.pass === 'string') : (r.ok === true);
         if (r.__status !== 200 || !good) { say(r.__status === 410 || r.__status === 404 ? AUTH_EXPIRED : AUTH_START_FAILED, 'tl-bad'); return again(); }
         say('Verified', 'tl-ok');
+        st.panel.removeAttribute('data-tokenlock-signin');
         st.panel.classList.add('tl-done');
         delete r.__status; delete r.__retry;
         return Promise.resolve(q.done(r)).catch(function (e) { if (seq === st.seq) { say((e && e.message) || AUTH_START_FAILED, 'tl-bad'); again(); } });
@@ -324,7 +325,9 @@
       });
     }
     function panelFor(s) {
-      var p = el('div', { class: 'tl-auth', 'data-tokenlock-mode': st.ios ? 'ios' : 'qr' });
+      // data-tokenlock-signin: the sign-in link, for the TOKENLOCK Chrome extension (it reads it when the visitor opens it on this
+      // page, and checks the Site line against this page's origin). Removed once the sign-in ends.
+      var p = el('div', { class: 'tl-auth', 'data-tokenlock-mode': st.ios ? 'ios' : 'qr', 'data-tokenlock-signin': s.link });
       var m = el('p', { class: 'tl-auth-match' }, 'Match code ');
       var code = el('b', { 'data-tokenlock-match': s.match_code }); code.textContent = s.match_code; m.appendChild(code);
       p.appendChild(m);
@@ -591,6 +594,6 @@
     };
   }
 
-  window.TokenlockSignIn = { version: '0.6.13', mode: MODE, sign: sign, wallets: wallets, renderSigner: renderSigner, signIn: signIn };
+  window.TokenlockSignIn = { version: '0.6.14', mode: MODE, sign: sign, wallets: wallets, renderSigner: renderSigner, signIn: signIn };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
 })();

@@ -159,6 +159,11 @@ section('P1/P2 qr.php: create, the app signs, status, claim (cookie once) for wa
             same(array($app['ok'] ?? null, $app['origin'] ?? null, $app['site_name'] ?? null), array(true, 'https://good.example', 'good.example'), "$label: the app checks every line and signs");
             list($st, $s) = qr_req($T, '/tokenlock/qr.php?op=status&id=' . $c['session_id'], $cfg, array('headers' => array('X-Poll-Key' => $c['poll_key']), 'mock' => $holds));
             same(array($st, $s['status'] ?? null), array(200, 'approved'), "$label: status approved");
+            $relayVerdict = function ($cc) {
+                $mk = qr_mock();
+                return json_decode((string) @file_get_contents($mk['origin'] . '/api/v1/gate/qr-session/' . basename($cc['link']) . '/verdict'), true);
+            };
+            same($relayVerdict($c), array('verdict' => 'granted'), "$label: 0.6.14 the relay was told granted (the phone says Access granted)");
             ok(strpos(json_encode($s), $A['address']) === false && !isset($s['pass']), "$label: status carries no address or pass");
             list($st, $r, $ck) = qr_req($T, '/tokenlock/qr.php?op=claim&id=' . $c['session_id'], $cfg, array('method' => 'POST', 'headers' => $ORIGIN, 'json' => array('poll_key' => $c['poll_key'], 'next' => '/members/')));
             same(array($st, $r['ok'] ?? null, $r['address'] ?? null, $r['next'] ?? null), array(200, true, $A['address'], '/members/'), "$label: claim");
@@ -193,6 +198,7 @@ section('P1/P2 qr.php: create, the app signs, status, claim (cookie once) for wa
             same($app2['ok'] ?? null, true, "$label: the mailbox accepts the signature (it cannot know the list)");
             list(, $s2) = qr_req($T, '/tokenlock/qr.php?op=status&id=' . $c2['session_id'], $cfg, array('headers' => array('X-Poll-Key' => $c2['poll_key']), 'mock' => $holds));
             same(array($s2['status'] ?? null, $s2['code'] ?? null), array('denied', $mode === 'wallets' ? 'not_on_approved_list' : 'not_token_holder'), "$label: refused here, with the app's code");
+            same($relayVerdict($c2), array('verdict' => 'denied', 'code' => $mode === 'wallets' ? 'not_on_approved_list' : 'not_token_holder'), "$label: 0.6.14 the relay was told denied with the code (never Access granted)");
             list($st, $r3, $ck3) = qr_req($T, '/tokenlock/qr.php?op=claim&id=' . $c2['session_id'], $cfg, array('method' => 'POST', 'headers' => $ORIGIN, 'json' => array('poll_key' => $c2['poll_key'])));
             same(array($st, $r3['code'] ?? null, count($ck3)), array(409, 'denied', 0), "$label: a refused claim sets no cookie");
             list($st, $r4) = qr_req($T, '/tokenlock/qr.php?op=status&id=' . $c2['session_id'], $cfg, array('headers' => array('X-Poll-Key' => str_repeat('x', 32))));

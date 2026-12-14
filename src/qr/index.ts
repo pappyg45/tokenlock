@@ -392,6 +392,18 @@ export function qrSessions(o: QrSessionsOptions) {
     return { ...rec, ...to } as QrRecord;
   }
 
+  /**
+   * 0.6.14: tell the TOKENLOCK relay what this server decided (granted, or denied with a refusal code) so the phone shows it.
+   * Best effort and nothing else leaves: no address, no signature, no pass. If it fails the phone says "Signed" / "Check the site".
+   */
+  async function reportVerdict(rec: QrRecord, to: { state: QrState; code?: string }): Promise<void> {
+    if (!rec.relay) return;
+    const body: Record<string, string> = to.state === 'approved' ? { poll_key: rec.relay.poll_key, verdict: 'granted' }
+      : to.state === 'denied' ? { poll_key: rec.relay.poll_key, verdict: 'denied', code: to.code ?? 'refused' } : {};
+    if (!body.verdict) return;
+    try { await relay('POST', '/api/v1/gate/qr-session/' + rec.relay.session_id + '/verdict', body); } catch { /* the phone says "Signed" instead */ }
+  }
+
   /** Hosted mailbox: when the relay says "signed", fetch the signature once (compare-and-set to resolving first). */
   async function resolveHosted(rec: QrRecord): Promise<QrRecord> {
     if (!rec.relay) return rec;
@@ -410,9 +422,12 @@ export function qrSessions(o: QrSessionsOptions) {
     if (cs !== 200 || !c || c.ok !== true || typeof c.address !== 'string' || typeof c.signature !== 'string' || typeof c.challenge_id !== 'string') {
       const to = { state: 'denied' as QrState, code: cs === 410 ? 'expired' : 'refused' };
       await store.swap(rec.id, 'resolving', to);
+      await reportVerdict(rec, to);
       return { ...rec, ...to };
     }
-    return decide(rec, c);
+    const out = await decide(rec, c);
+    await reportVerdict(rec, out);
+    return out;
   }
 
   async function status(id: string, pollKey: unknown): Promise<Ans> {
