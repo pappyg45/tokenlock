@@ -71,3 +71,46 @@ button:disabled { opacity: .65; cursor: default; }
 }
 .meta { color: var(--muted); font-size: .9rem; margin: 0 0 22px; }
 a.signout { color: var(--muted); font-weight: 600; }
+
+/* 0.6.15: media inside the card never runs past its edge (videos, images, embedded frames, audio). */
+.card video, .card img, .card iframe, .card audio, .card svg, .card canvas {
+  max-width: 100%;
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 10px;
+}
+.card audio { height: auto; }
+.card iframe { aspect-ratio: 16 / 9; }
+
+/* 0.6.15: dark card, the same dark and orange as the sign-in popup. Use <body class="tl-dark"> or <div class="card dark">. */
+body.tl-dark {
+  --bg: #0a0a0a;
+  --card: #111111;
+  --text: #f5f5f7;
+  --muted: #a1a1a6;
+  --line: rgba(255, 255, 255, .12);
+  --accent: #F7931A;
+  --accent-dark: #e0860f;
+  --ok: #30d158;
+  --ok-bg: rgba(48, 209, 88, .14);
+  background: var(--bg);
+  color: var(--text);
+}
+.card.dark {
+  background: #111111;
+  color: #f5f5f7;
+  border: 1px solid rgba(255, 255, 255, .12);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, .6);
+  --text: #f5f5f7;
+  --muted: #a1a1a6;
+  --line: rgba(255, 255, 255, .12);
+  --accent: #F7931A;
+  --accent-dark: #e0860f;
+  --ok: #30d158;
+  --ok-bg: rgba(48, 209, 88, .14);
+}
+body.tl-dark .card { background: #111111; border: 1px solid rgba(255, 255, 255, .12); box-shadow: 0 20px 60px rgba(0, 0, 0, .6); }
+body.tl-dark button, body.tl-dark .btn, .card.dark button, .card.dark .btn { background: #F7931A; color: #000; }
+body.tl-dark .addr, .card.dark .addr { background: #000; border-color: rgba(255, 255, 255, .16); color: #f5f5f7; }
+body.tl-dark .status.err, .card.dark .status.err { color: #ff6b6b; }

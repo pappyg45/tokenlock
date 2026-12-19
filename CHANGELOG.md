@@ -18,6 +18,39 @@ signature verifiers, passes, the 10-minute nonce and the 24 h pass maximum are u
   `data-tokenlock-signin="https://tokenlock.ai/q/<id>"` while a sign-in is open (removed when it ends), so the extension
   (0.4.1 or later) can find it when the visitor opens the extension on your page.
 
+## 0.6.15 candidate (npm; not released): serverless self-verify fixes
+
+Local candidate on a branch. Version numbers still say 0.6.14 until the release is approved. Nothing that already
+worked changes: every new helper is opt-in, and existing calls keep their answers.
+
+- **Origin behind a proxy.** `requestOrigin(request, { site?, allowedHosts?, trustForwarded? })` reads
+  `X-Forwarded-Host` + `X-Forwarded-Proto` (first comma-separated value, scheme and host checked) and `Host` before
+  `request.url`, so a Vercel/Astro request whose `request.url` is `https://localhost` no longer signs
+  `Site: https://localhost`. Real local development still gets `http://localhost:PORT`. `site` pins the origin;
+  `allowedHosts` accepts only your own hosts.
+- **Pass cookie Path.** `cookiePath()` (core, used by `passCookie` / `clearPassCookie`) and `passCookiePath()` /
+  `passCookieHeader()` / `clearPassCookieHeader()` default to `Path=/` and drop trailing slashes (`/wallets/` becomes
+  `/wallets`), so a 308 from `/wallets/` to `/wallets` no longer drops the pass cookie. An explicit `Path=/wallets/`
+  now becomes `/wallets`.
+- **Live access mode.** `liveSelfVerify({ policy: signedPolicy(...), ... })` reads the signed policy on every challenge
+  and verify and follows the dashboard mode (Token only, Approved Wallets, Approved Wallets + TOKEN), as the PHP
+  drop-in does. `current()` gives `mode_name` for the page copy. `policyAccessMode(policy)` is the same rule as PHP.
+- **No caching.** `NO_STORE_HEADERS`, `noStore(response)`, `jsonNoStore(body)`, `ASTRO_DYNAMIC`, `NEXT_DYNAMIC`; the
+  Next.js example route sets `export const dynamic = 'force-dynamic'`. New example `examples/serverless-self-verify/`
+  (Astro and Next.js routes, all dynamic and no-store).
+- **Granted page.** `page.css`: `video`, `img`, `iframe`, `audio` and other media stay inside the card
+  (`max-width: 100%; width: 100%; height: auto`); dark card option (`body.tl-dark` or `class="card dark"`) in the
+  dark and orange of the sign-in popup.
+- **Sign-in log on diskless hosts.** `objectStoreLog(store)` keeps the log in an async object store (Vercel Blob and
+  similar: `get` + `put`), next to `kvLog` (Vercel KV / Upstash) and `fileLog`. The npm admin viewer has a
+  **Sign out** button (`signOutPath`).
+- **Admin sign-in for the log viewer.** `adminLogSignIn({ site, passSecret, admins, store? })` signs admins in with a
+  one-time message checked against the admin wallet list only, never the site's access policy. Its admin pass
+  (`tla1.`, own cookie `tokenlock_admin`) is never a site pass. `signinLogViewer({ ..., adminSignIn: { identify,
+  page } })` accepts that admin cookie and sends signed-out visitors to the admin sign-in page, so switching the site
+  between Token only and Approved Wallets, or having no Approved Wallets policy, can never lock an admin out.
+- Tests: `test/sdk-0615-serverless.test.mjs`.
+
 ## 0.6.13 (npm and PHP drop-in): TOKENLOCK Authenticator in every sign-in popup
 
 Versions 0.6.13: `package.json`, `package-lock.json`, `src/core.ts` `VERSION`, `SIGNIN_LOG_VERSION`,

@@ -478,14 +478,22 @@ export function authorizeResource(resource: unknown): Resource | 'bad_path' {
 }
 
 export interface CookieOptions { name?: string; path?: string; secure?: boolean; maxAgeSeconds?: number; sameSite?: 'Lax' | 'Strict' }
+/**
+ * 0.6.15: the Path of a pass cookie. Default '/'. Trailing slashes are dropped ('/wallets/' -> '/wallets'): a host that
+ * redirects /wallets/ to /wallets would otherwise answer without a cookie set for '/wallets/'. Unclean paths answer '/'.
+ */
+export function cookiePath(path?: string): string {
+  if (typeof path !== 'string' || !/^\/[A-Za-z0-9._~\-\/%]*$/.test(path) || path.startsWith('//')) return '/';
+  return path.replace(/\/+$/, '') || '/';
+}
 /** Set-Cookie value for a verified pass: HttpOnly, Secure, SameSite=Lax, ends when the pass ends. */
 export function passCookie(pass: string, info: PassInfo, o: CookieOptions = {}): string {
   const left = Math.floor(((Date.parse(info.expires_at || '') || 0) - Date.now()) / 1000);
   const maxAge = Math.max(0, Math.min(left, o.maxAgeSeconds ?? 86400));
-  return `${o.name || DEFAULT_COOKIE}=${encodeURIComponent(pass)}; Path=${o.path || '/'}; Max-Age=${maxAge}; HttpOnly;${o.secure === false ? '' : ' Secure;'} SameSite=${o.sameSite || 'Lax'}`;
+  return `${o.name || DEFAULT_COOKIE}=${encodeURIComponent(pass)}; Path=${cookiePath(o.path)}; Max-Age=${maxAge}; HttpOnly;${o.secure === false ? '' : ' Secure;'} SameSite=${o.sameSite || 'Lax'}`;
 }
 export function clearPassCookie(o: CookieOptions = {}): string {
-  return `${o.name || DEFAULT_COOKIE}=; Path=${o.path || '/'}; Max-Age=0; HttpOnly;${o.secure === false ? '' : ' Secure;'} SameSite=${o.sameSite || 'Lax'}`;
+  return `${o.name || DEFAULT_COOKIE}=; Path=${cookiePath(o.path)}; Max-Age=0; HttpOnly;${o.secure === false ? '' : ' Secure;'} SameSite=${o.sameSite || 'Lax'}`;
 }
 /** Secure cookies everywhere except plain-http localhost during development. */
 export function wantsSecure(url: string): boolean {

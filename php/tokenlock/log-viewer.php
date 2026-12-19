@@ -205,6 +205,7 @@ h1 {
   white-space: nowrap;
 }
 .btn:hover { filter: brightness(1.05); }
+.actions { display: inline-flex; gap: 8px; } .btn-ghost { background: #fff; color: #111; border: 1px solid #d0d0d0; } .btn-ghost:hover { border-color: #111; }
 .chain { margin: 0 0 14px; color: #555; font-size: .85rem; }
 .chain-broken { color: #9b2c2c; font-weight: 650; }
 .tablewrap {

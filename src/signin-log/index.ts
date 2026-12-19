@@ -575,6 +575,88 @@ export function memoryKvStore(): KvStore & { dump(): Record<string, unknown> } {
   };
 }
 
+// ------------------------------------------------------------------ object-store sink (serverless, 0.6.15)
+/**
+ * 0.6.15: a pluggable async store for diskless hosts. One JSONL object per month, like the files.
+ *   Vercel Blob: wrap `put` / `get` (read the text of the blob) with access 'private' where available.
+ *   Any object store or async key-value store with get + put works (S3, R2, KV with string values).
+ * `list(prefix)` is optional (used to find months). Without it, read() walks back month by month from now.
+ */
+export interface ObjectLogStore {
+  get(key: string): Promise<string | null | undefined>;
+  put(key: string, value: string): Promise<unknown>;
+  list?(prefix: string): Promise<string[]>;
+}
+/**
+ * A sink that keeps the sign-in log in an async object store (Vercel Blob and similar), for hosts with no disk.
+ * Appends in one process are queued so they do not overwrite each other; two instances writing at the same moment can
+ * still race, and a lost line shows up as a chain break in the viewer.
+ */
+export function objectStoreLog(store: ObjectLogStore, o: { prefix?: string } = {}): SigninLogSink {
+  const prefix = typeof o.prefix === 'string' && /^[A-Za-z0-9:_./-]{0,120}$/.test(o.prefix) ? o.prefix : 'tokenlock/signin-log/';
+  if (!store || typeof store.get !== 'function' || typeof store.put !== 'function') {
+    logNotice('objectStoreLog needs a store with get and put.');
+    return { name: 'object-store', append: async () => false };
+  }
+  const text = async (k: string): Promise<string | null> => { const v = await store.get(k); return typeof v === 'string' ? v : v == null ? null : String(v); };
+  let queue: Promise<unknown> = Promise.resolve();
+  return {
+    name: 'object-store',
+    append(rec, ctx) {
+      const job = queue.then(async () => {
+        const name = monthName(ctx.now), key = prefix + name;
+        const cur = (await text(key)) || '';
+        const lines = cur.split('\n').filter((l) => l !== '');
+        const bytes = te.encode(cur).length;
+        let r = rec;
+        if (bytes >= ctx.maxBytes) {
+          let lastRec: any = null; try { lastRec = lines.length ? JSON.parse(lines[lines.length - 1]) : null; } catch { /* not JSON */ }
+          if (lastRec && lastRec.event === 'log_full') return false;
+          r = fullRecord(rec, ctx.maxBytes);
+          logNotice('this month reached maxBytes; logging stops until next month.');
+        }
+        const line = chainLine(r, lines.length ? lines[lines.length - 1] : null, name);
+        if (line === null) return false;
+        await store.put(key, (lines.length ? lines.join('\n') + '\n' : '') + line + '\n');
+        return r === rec;
+      });
+      queue = job.catch(() => undefined);
+      return job;
+    },
+    async ipKey() {
+      const k = prefix + 'ip-key';
+      const have = await text(k);
+      if (have && HEX64.test(have.trim())) return have.trim();
+      const fresh = randomHex();
+      if (!fresh) return null;
+      await store.put(k, fresh);
+      return fresh;
+    },
+    async read({ days, limit, now }) {
+      const since = now - days * 86400e3;
+      const names: string[] = [];
+      for (let d = new Date(Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), 1)); endOfMonth(monthName(d.getTime()))! >= since; d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1))) names.push(monthName(d.getTime()));
+      const rows: SigninRecord[] = [], chains: Record<string, ChainStatus> = {};
+      for (const name of names) {
+        const cur = await text(prefix + name);
+        if (!cur) continue;
+        const lines = cur.split('\n').filter((l) => l !== '');
+        if (!lines.length) continue;
+        chains[name] = verifyChain(name, lines);
+        for (const l of [...lines].reverse()) { try { const r = JSON.parse(l); if (r && typeof r.t === 'string' && Date.parse(r.t) >= since) rows.push(r); } catch { /* broken line */ } }
+      }
+      rows.sort((a, b) => (String(b.t) < String(a.t) ? -1 : String(b.t) > String(a.t) ? 1 : 0));
+      return { rows: rows.slice(0, limit), chains };
+    },
+    async admins() { return parseAdmins(await text(prefix + 'admins.txt')); },
+  };
+}
+/** In-memory ObjectLogStore for tests and local development. */
+export function memoryObjectStore(): ObjectLogStore & { dump(): Record<string, string> } {
+  const m = new Map<string, string>();
+  return { async get(k) { return m.has(k) ? m.get(k)! : null; }, async put(k, v) { m.set(k, String(v)); }, async list(p) { return [...m.keys()].filter((k) => k.startsWith(p)); }, dump() { return Object.fromEntries(m); } };
+}
+
 // ------------------------------------------------------------------ webhook sink
 /**
  * Sends each record to your own endpoint: POST JSON, HTTPS only, no redirects followed, bounded by `timeoutMs`
@@ -713,7 +795,7 @@ h1 { font-size: 1.5rem; letter-spacing: -.02em; font-weight: 700; margin: 0 0 6p
 .pill.is-active { background: #111; color: #fff; border-color: #111; }
 .btn { display: inline-block; padding: 8px 14px; border-radius: 8px; background: #F7931A; color: #111; font-weight: 650; font-size: .85rem; text-decoration: none; white-space: nowrap; }
 .btn:hover { filter: brightness(1.05); }
-.chain { margin: 0 0 14px; color: #555; font-size: .85rem; }
+.actions { display: inline-flex; gap: 8px; } .btn-ghost { background: #fff; color: #111; border: 1px solid #d0d0d0; } .btn-ghost:hover { border-color: #111; }\n.chain { margin: 0 0 14px; color: #555; font-size: .85rem; }
 .chain-broken { color: #9b2c2c; font-weight: 650; }
 .tablewrap { width: 100%; overflow: auto; max-height: calc(100vh - 230px); border: 1px solid #d6d6d6; border-radius: 8px; background: #fff; -webkit-overflow-scrolling: touch; }
 table { width: 100%; border-collapse: collapse; font-size: .8rem; }
@@ -754,6 +836,15 @@ export interface SigninLogViewerOptions {
   signInPage?: string;
   /** Pass cookie name. Default tokenlock_pass. */
   cookieName?: string;
+  /**
+   * 0.6.15: admin sign-in that checks the admin wallet list only (adminLogSignIn() from '@tokenlock/sdk/self-verify').
+   * When given, the viewer accepts its admin cookie, and visitors who are not signed in are sent to `page`
+   * (default '/admin/signin-log/signin'), never to the site's own sign-in, so the site's access mode (Token only,
+   * Approved Wallets, or no Approved Wallets policy) can never lock an admin out. A site pass from `identify` still works.
+   */
+  adminSignIn?: { identify: (request?: unknown) => Promise<string | null | undefined>; page?: string };
+  /** 0.6.15: where the Sign out button goes. Default '/api/tokenlock/signout'. */
+  signOutPath?: string;
 }
 
 /**
@@ -766,7 +857,10 @@ export interface SigninLogViewerOptions {
  */
 export function signinLogViewer(o: SigninLogViewerOptions) {
   const cookieName = typeof o?.cookieName === 'string' && o.cookieName ? o.cookieName : DEFAULT_COOKIE;
-  const signInPage = typeof o?.signInPage === 'string' && o.signInPage.startsWith('/') ? o.signInPage : '/signin';
+  const adminPage = typeof o?.adminSignIn?.page === 'string' && /^\/(?!\/)[^\\]*$/.test(o.adminSignIn.page) ? o.adminSignIn.page : '/admin/signin-log/signin';
+  const hasAdmin = typeof o?.adminSignIn?.identify === 'function';
+  const signInPage = hasAdmin ? adminPage : typeof o?.signInPage === 'string' && o.signInPage.startsWith('/') ? o.signInPage : '/signin';
+  const signOutPath = typeof o?.signOutPath === 'string' && /^\/(?!\/)[^\\s"'<>]*$/.test(o.signOutPath) ? o.signOutPath : '/api/tokenlock/signout';
   const html = (status: number, title: string, body: string): ViewerAnswer => ({ status, headers: { ...VIEWER_HEADERS, 'content-type': 'text/html; charset=utf-8' }, body: page(title, body) });
   const closed = (status: number, msg: string) => html(status, 'Sign-in log', `<h1>Sign-in log</h1><p>${msg}</p>`);
 
@@ -774,7 +868,7 @@ export function signinLogViewer(o: SigninLogViewerOptions) {
     const method = String(request?.method || 'GET').toUpperCase();
     if (method !== 'GET' && method !== 'HEAD') return { status: 405, headers: { ...VIEWER_HEADERS, allow: 'GET, HEAD', 'content-type': 'text/plain; charset=utf-8' }, body: 'GET only.\n' };
     const log = o?.log;
-    if (!log || typeof log.read !== 'function' || !log.enabled || typeof o.identify !== 'function') return closed(503, 'The sign-in log is off or not set up on this server. The reason is in the server log.');
+    if (!log || typeof log.read !== 'function' || !log.enabled || (typeof o.identify !== 'function' && !hasAdmin)) return closed(503, 'The sign-in log is off or not set up on this server. The reason is in the server log.');
     let admins: string[] = [];
     try { admins = await log.admins(); } catch { admins = []; }
     if (!admins.length) return closed(503, 'No admin wallets are set, so this page is closed. Add your wallet address to <code>admins</code> in your sign-in log settings, or to <code>admins.txt</code> in the log folder (one address a line).');
@@ -782,7 +876,9 @@ export function signinLogViewer(o: SigninLogViewerOptions) {
     let url: URL; try { url = new URL(rawUrl, 'http://localhost'); } catch { url = new URL('http://localhost/'); }
     const pass = readPass(request, cookieName);
     let addr: string | null = null, unavailable = false;
-    if (pass) { try { addr = (await o.identify(pass, request)) || null; } catch { unavailable = true; } }
+    // 0.6.15: the admin cookie first (admin list only, no access policy), then the site pass.
+    if (hasAdmin) { try { addr = (await o.adminSignIn!.identify(request)) || null; } catch { addr = null; } }
+    if (!addr && pass && typeof o.identify === 'function') { try { addr = (await o.identify(pass, request)) || null; } catch { unavailable = !hasAdmin; } }
     if (unavailable) return closed(503, 'Your sign-in could not be checked right now. Try again in a minute.');
     if (!addr) {
       const to = signInPage + '?next=' + encodeURIComponent(safeNext(url.pathname, '/'));
@@ -802,7 +898,7 @@ export function signinLogViewer(o: SigninLogViewerOptions) {
     const csv = q.get('format') === 'csv';
     await log.record({ event: csv ? 'viewer_csv' : 'viewer_open', result: 'pass', code: 'admin', address: addr }, request);
     if (csv) return { status: 200, headers: { ...VIEWER_HEADERS, 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="signins-${new Date().toISOString().slice(0, 10)}.csv"` }, body: toCsv(rows) };
-    return html(200, 'Sign-in log', renderLogPage(rows, data.chains, { result, event, retentionDays: log.settings.retentionDays }));
+    return html(200, 'Sign-in log', renderLogPage(rows, data.chains, { result, event, retentionDays: log.settings.retentionDays, signOutPath }));
   }
   async function toResponse(request: Request): Promise<Response> {
     const r = await respond(request);
@@ -825,7 +921,7 @@ export function signinLogViewer(o: SigninLogViewerOptions) {
 }
 
 /** The table page (escaped). Exported so the look can be checked with sample data. */
-export function renderLogPage(rows: Record<string, any>[], chains: Record<string, ChainStatus>, o: { result?: string; event?: string; retentionDays: number }): string {
+export function renderLogPage(rows: Record<string, any>[], chains: Record<string, ChainStatus>, o: { result?: string; event?: string; retentionDays: number; signOutPath?: string }): string {
   const result = o.result || '', event = o.event || '';
   let chain = '';
   for (const [f, c] of Object.entries(chains)) chain += (chain ? ' \u00b7 ' : '') + `${esc(f)}: ${esc(c.lines)} lines, ` + (c.ok ? 'chain OK' : `<span class="chain-broken">chain broken</span> at line ${esc(c.broken_at)}`);
@@ -834,7 +930,8 @@ export function renderLogPage(rows: Record<string, any>[], chains: Record<string
   const filters = '<div class="toolbar"><nav class="filters" aria-label="Filters">'
     + pill('all', qs({ result: '' }), result === '') + pill('pass', qs({ result: 'pass' }), result === 'pass') + pill('fail', qs({ result: 'fail' }), result === 'fail')
     + pill('sign-ins only', qs({ event: 'signin' }), event === 'signin') + pill('every event', qs({ event: '' }), event === '')
-    + `</nav><a class="btn" href="${esc(qs({ format: 'csv' }))}">Download CSV</a></div>`;
+    + `</nav><span class="actions"><a class="btn" href="${esc(qs({ format: 'csv' }))}">Download CSV</a>`
+    + (o.signOutPath ? ` <a class="btn btn-ghost" href="${esc(o.signOutPath)}">Sign out</a>` : '') + '</span></div>';
   let tr = '';
   for (const r of rows.slice(0, 500)) {
     const g = (k: string) => (r && ['string', 'number', 'boolean'].includes(typeof r[k]) ? String(r[k]) : '');

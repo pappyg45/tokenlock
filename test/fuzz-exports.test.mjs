@@ -576,6 +576,14 @@ H['self-verify.localApprovedWallets'] = async () => {
 
 // ---------------------------------------------------------------- classification of every export
 const SUPPORT = { // no allow/deny answer of their own; fuzzed generically for crashes and hangs
+  // 0.6.15 serverless helpers and the admin log sign-in (covered in test/sdk-0615-serverless.test.mjs)
+  cookiePath: 'pass cookie Path normaliser (string)', passCookiePath: 'pass cookie Path normaliser (string)', passCookieHeader: 'string builder', clearPassCookieHeader: 'string builder',
+  ADMIN_COOKIE: 'constant', ASTRO_DYNAMIC: 'constant', MODE_NAMES: 'constant', NEXT_DYNAMIC: 'constant', NO_STORE_HEADERS: 'constant',
+  noStore: 'adds no-store headers to a Response', jsonNoStore: 'JSON Response builder', requestOrigin: 'request → public origin (string or null)',
+  policyAccessMode: 'signed policy → mode name (no access decision)', liveSelfVerify: 'mode-following wrapper around tokenSelfVerify (decisions stay in tokenSelfVerify / verifySignIn)',
+  adminAddressList: 'admin list parser', issueAdminPass: 'admin-log pass builder', readAdminPass: 'admin-log pass reader (null unless valid; checked by the viewer admin list)',
+  adminLogSignIn: 'admin sign-in for the log viewer (admin list only; covered in sdk-0615 tests)',
+  objectStoreLog: 'sign-in log sink (object store)', memoryObjectStore: 'in-memory object store',
   DEFAULT_API: 'constant', DEFAULT_COOKIE: 'constant', DENIED_CODES: 'constant', ENVIRONMENT_RE: 'constant (used by validateResource, fuzzed there)', FORBIDDEN_CODES: 'constant', MAX_ANSWER_BYTES: 'constant', MAX_POLICY_BYTES: 'constant (2 MiB policy payload limit, enforced in verifyPolicyBundle)', METHOD_RE: 'constant (used by validateResource)',
   POLICY_REQUIRED_REASON: 'constant', REMOVED_OPTIONS: 'constant', RESOURCE_KEYS: 'constant', SECRET_KEY_RE: 'constant (used by checkClientOptions)', VERSION: 'constant', TokenlockError: 'error class', badConfig: 'error factory',
   clearCache: 'cache reset', clearPassCookie: 'string builder', passCookie: 'string builder', createChallenge: 'starts a sign-in (no access decision)', headerOf: 'header read', parseCookies: 'cookie parse', readPass: 'cookie read', validApiBase: 'URL check (used by checkClientOptions, fuzzed there)', wantsSecure: 'cookie flag', isApiRequest: 'chooses JSON vs redirect after a denial',

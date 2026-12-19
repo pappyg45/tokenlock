@@ -768,3 +768,4 @@ export * from './token-check.js';
 export * from './token-signin.js';
 export { localApprovedWallets, type LocalApprovedWalletsOptions, type ApprovedWalletsMode } from './approved-wallets.js'; // 0.6.11
 export { approvedWalletsText, parseApprovedWalletsSignature, type ApprovedWalletsTextInput } from './approved-wallets.js'; // 0.6.12
+export * from './serverless.js'; // 0.6.15: serverless helpers (origin, cookie Path, live policy, no-store, admin log sign-in)
