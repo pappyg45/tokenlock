@@ -213,9 +213,9 @@ that holds the copy, its sign-in page and its after-sign-in page (`/` for `/toke
 pages elsewhere, for example a copy at `/wallets/tokenlock` locking pages under `/members/`, set
 `'cookie_path' => '/'` (or a folder above all of them), or the browser will not send the pass to those pages.
 
-## Upgrading to 0.6.14 (current)
+## Upgrading to 0.6.15 (current)
 
-Current release: **0.6.14** (PHP drop-in 0.6.14; npm SDK 0.6.14). Upload the whole `tokenlock/` folder from this release,
+Current release: **0.6.15** (PHP drop-in 0.6.15; npm SDK 0.6.15). Upload the whole `tokenlock/` folder from this release,
 keeping your own `config.php`.
 
 - **TOKENLOCK Authenticator** is the first button in the sign-in popup (on by default; `'qr_relay' => false` turns it
@@ -223,7 +223,7 @@ keeping your own `config.php`.
 - New files: `qr.php`, `qr-lib.php` (blocked from the web by `.htaccess`) and `qrcode.js`. `signin.js` and
   `signin-ui.php` must come from the same release.
 - Files: `qr.php`, `qr-lib.php`, `qrcode.js`, `signin.js`, `signin-ui.php`, `tokenlock.php`, `.htaccess`,
-  `config.sample.php`, and the version banners (`signin.js?v=0.6.14`). No change to the message signed, the signature
+  `config.sample.php`, and the version banners (`signin.js?v=0.6.15`). No change to the message signed, the signature
   checks, the pass or its limits.
 
 ## Upgrading to 0.6.12

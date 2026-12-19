@@ -1,6 +1,6 @@
 <?php
 /**
- * TOKENLOCK PHP drop-in 0.6.14: TOKENLOCK Authenticator sign-in (QR on a desktop, the app on an iPhone) for the
+ * TOKENLOCK PHP drop-in 0.6.15: TOKENLOCK Authenticator sign-in (QR on a desktop, the app on an iPhone) for the
  * self-verify modes (Approved Wallets, Approved Wallets + TOKEN, Token only with 'token_check' source 'self').
  * Blocked from the web by .htaccess; qr.php is the endpoint.
  *

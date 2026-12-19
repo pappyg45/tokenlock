@@ -1,4 +1,4 @@
-/*! TOKENLOCK PHP drop-in 0.6.14: QR codes for the TOKENLOCK Authenticator sign-in (signin.js loads this file only when a
+/*! TOKENLOCK PHP drop-in 0.6.15: QR codes for the TOKENLOCK Authenticator sign-in (signin.js loads this file only when a
  * visitor on a computer picks TOKENLOCK Authenticator). window.TokenlockQr.svg(text) returns an <svg> string.
  * The generator below is qrcode-generator 1.4.4 (MIT licence, Kazuhiko Arase), unchanged except: wrapped as a classic
  * script (no module syntax), and its few non-ASCII characters written as \u escapes (shipped JavaScript is plain ASCII).
@@ -2295,7 +2295,7 @@ var qrcode = function() {
 
   if (window.TokenlockQr) return;
   window.TokenlockQr = {
-    version: '0.6.14',
+    version: '0.6.15',
     /** The QR code (error correction M) of `text` as an <svg> string: scalable, 2-module margin. */
     svg: function (text) {
       var q = qrcode(0, 'M');

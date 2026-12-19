@@ -1,6 +1,6 @@
 <?php
 /**
- * TOKENLOCK PHP drop-in 0.6.14: TOKENLOCK Authenticator sign-in (QR on a desktop, the app on an iPhone) for Approved
+ * TOKENLOCK PHP drop-in 0.6.15: TOKENLOCK Authenticator sign-in (QR on a desktop, the app on an iPhone) for Approved
  * Wallets, Approved Wallets + TOKEN, and Token only when 'token_check' => 'source' is 'self'. JSON only, same origin only.
  *   POST qr.php?op=create, GET qr.php?op=status&id=... (X-Poll-Key), POST qr.php?op=claim&id=... (sets the pass cookie once)
  * The check stays on this server; only the 12-minute QR hand-off goes through tokenlock.ai ('qr_relay' => 'hosted').

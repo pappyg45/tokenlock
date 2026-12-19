@@ -1,27 +1,12 @@
 # Changelog
 
-## 0.6.14 (npm and PHP drop-in): the phone shows what the site decided
+## 0.6.15 (npm and PHP drop-in): serverless self-verify helpers and admin sign-in for the sign-in log
 
-Versions 0.6.14: `package.json`, `package-lock.json`, `src/core.ts` `VERSION`, `SIGNIN_LOG_VERSION`,
+Versions 0.6.15: `package.json`, `package-lock.json`, `src/core.ts` `VERSION`, `SIGNIN_LOG_VERSION`,
 `examples/cloudflare-worker/worker.js`, PHP `TOKENLOCK_PHP`, `signin.js` and the PHP file banners. Message formats,
-signature verifiers, passes, the 10-minute nonce and the 24 h pass maximum are unchanged. **PHP: upload the whole
-`tokenlock/` folder from this release.** npm: self-verify sites that use `@tokenlock/sdk/qr` update the package.
-
-- **Fix: the app said "Access granted" for a key the site refused.** With the hosted hand-off, TOKENLOCK's relay answers
-  the phone "accepted" for any good signature, because only your server knows your list. Your server now tells the relay
-  what it decided (`POST /api/v1/gate/qr-session/<id>/verdict`: `granted`, or `denied` with a refusal code; no address,
-  signature or pass) and the app reads it (`GET .../verdict`). The app shows "Access granted", "Access denied" plus the
-  reason, or, when it hears nothing, "Signed" and "Check the site". The report is best effort: if it fails, nothing else
-  changes. It needs the TOKENLOCK app build that reads the verdict (iOS build 16) and the relay route; with an older app or
-  relay, sign-in works exactly as before. This applies to `qr.php` / `qr-lib.php` and to `@tokenlock/sdk/qr`.
-- **The sign-in panel carries its link for the TOKENLOCK Chrome extension.** The QR panel in `signin.js` now has
-  `data-tokenlock-signin="https://tokenlock.ai/q/<id>"` while a sign-in is open (removed when it ends), so the extension
-  (0.4.1 or later) can find it when the visitor opens the extension on your page.
-
-## 0.6.15 candidate (npm; not released): serverless self-verify fixes
-
-Local candidate on a branch. Version numbers still say 0.6.14 until the release is approved. Nothing that already
-worked changes: every new helper is opt-in, and existing calls keep their answers.
+signature verifiers, passes, the 10-minute nonce and the 24 h pass maximum are unchanged. Every new helper is opt-in,
+and existing calls keep their answers. npm: self-verify sites on Vercel, Astro or Next.js update the package.
+**PHP: upload the whole `tokenlock/` folder from this release** (only `page.css` and the version banners changed).
 
 - **Origin behind a proxy.** `requestOrigin(request, { site?, allowedHosts?, trustForwarded? })` reads
   `X-Forwarded-Host` + `X-Forwarded-Proto` (first comma-separated value, scheme and host checked) and `Host` before
@@ -50,6 +35,24 @@ worked changes: every new helper is opt-in, and existing calls keep their answer
   page } })` accepts that admin cookie and sends signed-out visitors to the admin sign-in page, so switching the site
   between Token only and Approved Wallets, or having no Approved Wallets policy, can never lock an admin out.
 - Tests: `test/sdk-0615-serverless.test.mjs`.
+
+## 0.6.14 (npm and PHP drop-in): the phone shows what the site decided
+
+Versions 0.6.14: `package.json`, `package-lock.json`, `src/core.ts` `VERSION`, `SIGNIN_LOG_VERSION`,
+`examples/cloudflare-worker/worker.js`, PHP `TOKENLOCK_PHP`, `signin.js` and the PHP file banners. Message formats,
+signature verifiers, passes, the 10-minute nonce and the 24 h pass maximum are unchanged. **PHP: upload the whole
+`tokenlock/` folder from this release.** npm: self-verify sites that use `@tokenlock/sdk/qr` update the package.
+
+- **Fix: the app said "Access granted" for a key the site refused.** With the hosted hand-off, TOKENLOCK's relay answers
+  the phone "accepted" for any good signature, because only your server knows your list. Your server now tells the relay
+  what it decided (`POST /api/v1/gate/qr-session/<id>/verdict`: `granted`, or `denied` with a refusal code; no address,
+  signature or pass) and the app reads it (`GET .../verdict`). The app shows "Access granted", "Access denied" plus the
+  reason, or, when it hears nothing, "Signed" and "Check the site". The report is best effort: if it fails, nothing else
+  changes. It needs the TOKENLOCK app build that reads the verdict (iOS build 16) and the relay route; with an older app or
+  relay, sign-in works exactly as before. This applies to `qr.php` / `qr-lib.php` and to `@tokenlock/sdk/qr`.
+- **The sign-in panel carries its link for the TOKENLOCK Chrome extension.** The QR panel in `signin.js` now has
+  `data-tokenlock-signin="https://tokenlock.ai/q/<id>"` while a sign-in is open (removed when it ends), so the extension
+  (0.4.1 or later) can find it when the visitor opens the extension on your page.
 
 ## 0.6.13 (npm and PHP drop-in): TOKENLOCK Authenticator in every sign-in popup
 
